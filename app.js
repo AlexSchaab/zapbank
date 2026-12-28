@@ -2,9 +2,9 @@ import * as B from './bank.js';
 import { CardReader, CODES, defaultScale } from './card.js';
 import { drawEmil } from './games.js';
 import { along, drawEdge, geometry, turned } from './rand.js';
-import { GAMES, CALM, ARCADE, LEVELS, levelOf, play, wide } from './play.js';
+import { GAMES, CALM, ARCADE, AUSBRUCH, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 7; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 8; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -97,8 +97,8 @@ function start() {
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
-    btn('40 Minispiele üben', practice),
-    btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', {}, `Fanprojekt, nicht mit Hasbro verbunden. Version ${VERSION}`))));
+    btn('41 Minispiele üben', practice),
+    btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
   const k = h / 130;
@@ -127,13 +127,23 @@ const face = (color) => `r${game ? turnOf(color) : 0}`;
 // Reihenfolge rund um den Tisch, im Uhrzeigersinn ab oben links
 const around = ({ side, at }) => [2 + 1 - at, 3 + 1 - at, at, 1 + at][side];
 
+// ---- Zusatzfunktionen: beim Start und im Menü an- und ausschaltbar, die letzte Wahl wird gemerkt ----
+const OPTIONS = [
+  ['casino', 'Casino', 'Vor dem Würfeln darf jeder einmal zocken. Wer gewinnt, steigt auf.', false],
+  ['minis', 'Minispiele auf Ereignisfeldern', 'Aus: Emil bringt dort einfach Geld oder eine Rechnung.', true],
+  ['rand', 'Brett am Bildschirmrand', 'Das Gerät liegt in der Brettmitte und zeigt auf die echten Felder.', true],
+];
+const lastOptions = () => Object.fromEntries(OPTIONS.map(([k, , , d]) => [k, store.get('options', {})[k] ?? d]));
+const opt = (k) => game.options?.[k] ?? OPTIONS.find((o) => o[0] === k)[3];
+const switches = (values, change) => el('div', { className: 'opts' }, OPTIONS.map(([k, name, text]) => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: values[k], onchange: (e) => { values[k] = e.target.checked; store.set('options', { ...values }); change?.(k); } }), el('span', {}, el('b', {}, name), el('small', {}, text)))));
+
 // ---- Lage auf dem echten Brett ----
 let aim = null; // Feld, auf das der Pfeil zeigt, wenn es nicht das eigene ist
-const lageNow = () => { const l = store.get('lage', null); return l?.size && (!game || game.fixed) ? turned(l, angleNow()) : null; };
+const lageNow = () => { const l = store.get('lage', null); return l?.size && (!game || (game.fixed && opt('rand'))) ? turned(l, angleNow()) : null; };
 const geo = (l) => geometry(l, innerWidth, innerHeight, scale);
 const edge = () => el('canvas', { className: 'rand', 'aria-hidden': 'true' });
 const colorOfPlayer = (c) => COLORS[c].bg;
-const paintEdge = (cv, l, more) => drawEdge(cv, geo(l), { name: nameOf, props: game?.props, owner: colorOfPlayer, ...more });
+const paintEdge = (cv, l, more) => drawEdge(cv, geo(l), { props: game?.props, owner: colorOfPlayer, ...more });
 // Das Brett am Rand: alle Figuren, und ein Pfeil auf das Feld dessen, der gerade dran ist
 function rim(color, size) {
   const l = lageNow(), p = game && current(game); if (!l || !p) return null;
@@ -160,7 +170,7 @@ function align(next) {
   el('div', { className: 'panel' }, el('h2', {}, 'Gerät in die Brettmitte legen'), label, btn('Brett weiterdrehen', () => { l.rot = (l.rot + 1) % 4; draw(); }),
     P('Wie lang ist eine Kante deines Bretts?'), el('div', { className: 'row step' }, btn('−', () => grow(-0.5), '', { 'aria-label': 'Kleiner' }), size, btn('+', () => grow(0.5), '', { 'aria-label': 'Größer' })), warn,
     P('Die Felder am Rand sollen zu den echten Feldern daneben passen. Zieh sie auf der weißen Fläche mit dem Finger zurecht.'), test,
-    el('div', { className: 'row' }, btn('Ohne Brett', () => { stop(); store.set('lage', { off: true }); next(); }), btn('Fertig', () => { stop(); store.set('lage', l); next(); }, 'dark'))));
+    el('div', { className: 'row' }, btn('Ohne Brett', () => { stop(); game.options = { ...lastOptions(), ...game.options, rand: false }; store.set('options', game.options); save(); next(); }), btn('Fertig', () => { stop(); store.set('lage', l); next(); }, 'dark'))));
   show(box, cv); draw();
 }
 
@@ -169,18 +179,18 @@ function setup() {
   const old = store.get('people', {}), SEATS = [{ side: 2, at: 0.5 }, { side: 0, at: 0.5 }, { side: 1, at: 0.5 }, { side: 3, at: 0.5 }];
   const rows = Object.entries(COLORS).map(([color, c], i) => ({ color, c, on: old[color]?.on ?? i < 2, name: old[color]?.name || c.name, age: old[color]?.age || '', seat: old[color]?.seat || SEATS[i] }));
   let fixed = store.get('fixed', Math.min(innerWidth, innerHeight) >= 600), chosen = rows.find((r) => r.on) || rows[0];
-  const money0 = el('input', { type: 'text', inputMode: 'decimal', value: '15' });
-  const go0 = el('input', { type: 'text', inputMode: 'decimal', value: '2' });
+  const money0 = el('input', { type: 'text', inputMode: 'decimal', value: store.get('money', ['15', '2'])[0] });
+  const go0 = el('input', { type: 'text', inputMode: 'decimal', value: store.get('money', ['15', '2'])[1] }), options = lastOptions();
   const go = btn('Los geht’s', () => {
     const ps = rows.filter((r) => r.on), s = parseAmount(money0.value.trim(), 'M'), g = parseAmount(go0.value.trim(), 'M');
     if (!s || !g) return toast('Bitte Beträge wie 15 oder 2,5 eingeben');
     if (ps.some((r) => r.age && !(+r.age >= 1 && +r.age <= 120))) return toast('Bitte das Alter in Jahren eingeben');
-    store.set('people', Object.fromEntries(rows.map((r) => [r.color, { on: r.on, name: r.name.trim(), age: +r.age || '', seat: r.seat }]))); store.set('fixed', fixed);
+    store.set('people', Object.fromEntries(rows.map((r) => [r.color, { on: r.on, name: r.name.trim(), age: +r.age || '', seat: r.seat }]))); store.set('fixed', fixed); store.set('money', [money0.value.trim(), go0.value.trim()]);
     if (fixed) ps.sort((a, b) => around(a.seat) - around(b.seat));
-    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat })), { start: s, go: g, fixed, angle: angleNow(), first: Math.floor(Math.random() * ps.length) });
+    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat })), { start: s, go: g, fixed, angle: angleNow(), options, first: Math.floor(Math.random() * ps.length) });
     note = ''; save(); stayAwake();
     const go2 = () => { table(); toast(`${current(game).name} fängt an`, 2500); };
-    if (fixed && !store.get('lage', null) && Math.min(innerWidth, innerHeight) >= 600) align(go2); else go2();
+    if (fixed && options.rand && !store.get('lage', null)?.size && Math.min(innerWidth, innerHeight) >= 600) align(go2); else go2();
   }, 'dark');
   // Kleines Bild des Geräts: Namen an den Rand ziehen, oder erst den Namen und dann den Rand antippen
   let grab = null;
@@ -214,6 +224,7 @@ function setup() {
   show(el('section', { className: 'screen page' }, el('div', {},
     el('h2', {}, 'Wer spielt mit?'), el('p', {}, 'Tippe auf die Farbe deiner Karte. Zwei bis vier Spieler. Das Alter bestimmt, wie schwer die Minispiele sind. Ohne Alter spielst du wie ein Erwachsener.'), list,
     el('div', { className: 'row' }, lies, moves), plan,
+    el('h2', {}, 'Was ist dabei?'), switches(options),
     el('div', { className: 'row' }, el('label', {}, 'Startgeld in Mio', money0), el('label', {}, 'Geld für „Los“ in Mio', go0)),
     el('div', { className: 'row' }, btn('Zurück', start), go))));
 }
@@ -225,7 +236,7 @@ function table() {
   const me = current(game), around = rim(me.color, 0.55), cv = around ? null : el('canvas', { className: 'ring', role: 'img', 'aria-label': 'Spielbrett mit allen Figuren' });
   const box = layout(game.players, (p) => el('button', {
     type: 'button', className: 'seat' + (p === me ? ' now' : ''), style: paint(p.color), disabled: p.out, onclick: () => (p === me ? turn() : actions(p.color)),
-  }, el('div', {}, el('b', {}, p.name), el('strong', {}, money(p.balance)), el('span', {}, where(p)), p === me && el('em', {}, 'Du bist dran'))),
+  }, el('div', {}, el('b', {}, p.name), el('strong', {}, money(p.balance)), el('span', {}, where(p) + (opt('casino') && !p.out ? `, Casino-Level ${B.casinoOf(p).level}` : '')), p === me && el('em', {}, 'Du bist dran'))),
   el('div', { className: 'mid', id: 'mitte' },
     btn('Rückgängig', () => { if (B.undo(game)) { note = ''; save(); table(); toast('Letzter Schritt zurückgenommen'); } }, '', { disabled: !game.undo.length }),
     cv, btn('Menü', menu, 'dark')));
@@ -288,7 +299,8 @@ function menu() {
     el('h2', {}, 'Menü'),
     el('div', { className: 'row' }, btn('Zurück zum Spiel', table, 'dark'), btn('Startseite', start)),
     btn('Spiel beenden und Sieger zeigen', finish),
-    game.fixed && [el('h2', {}, 'Gerät auf dem Brett'), P('Liegt das Gerät in der Mitte des Bretts, zeigen Pfeile am Rand auf die echten Felder.'), btn(lageNow() ? 'Neu ausrichten' : 'Ausrichten', () => align(table))],
+    el('h2', {}, 'Was ist dabei?'), switches(game.options = { ...Object.fromEntries(OPTIONS.map(([k]) => [k, opt(k)])) }, (k) => { save(); if (k === 'rand') menu(); }),
+    game.fixed && opt('rand') && [el('h2', {}, 'Gerät auf dem Brett'), P('Liegt das Gerät in der Mitte des Bretts, zeigen Pfeile am Rand auf die echten Felder.'), btn(lageNow() ? 'Neu ausrichten' : 'Ausrichten', () => align(table))],
     frame && [el('h2', {}, 'Querformat'), P('Das Bild bleibt im Querformat, auch wenn du das Gerät drehst.'), btn('Sperre ausschalten', () => { store.set('quer', false); reload(); })],
     store.get('quer', true) === false && [el('h2', {}, 'Querformat'), btn('Bild im Querformat festhalten', () => { store.set('quer', true); reload(); })],
     el('h2', {}, 'Letzte Buchungen'),
@@ -430,6 +442,7 @@ const done = (text) => { note = text; B.settleField(game); save(); };
 function turn() {
   const p = current(game), c = p.color;
   if (game.phase === 'land') return land();
+  if (game.bet) return gamble();
   if (game.phase === 'bail') {
     return sheet(c, el('h2', {}, 'Drei Versuche sind verbraucht'), P(`Du zahlst jetzt ${money(BAIL)} Kaution und ziehst dann ${game.dice ? `${game.dice[0] + game.dice[1]} Felder` : 'normal'}.`),
       btn('Kaution zahlen', bail, 'main'), extras(c));
@@ -439,11 +452,11 @@ function turn() {
       btn('Zug beenden', () => { B.nextTurn(game); note = ''; save(); table(); toast(`${current(game).name} ist dran`); }, 'main'), extras(c));
   }
   if (p.jail) {
-    return sheet(c, el('h2', {}, 'Du sitzt im Gefängnis'), P(`Wie kommst du raus? Versuch ${p.tries + 1} von ${MAX_TRIES}.`),
-      el('div', { className: 'acts' }, btn('Ausbruch spielen', jailbreak), btn('Auf Pasch würfeln', throwNow), btn(`Kaution: ${money(BAIL)}`, bail)), extras(c));
+    return sheet(c, el('h2', {}, 'Du sitzt im Gefängnis'), P(`Versuch ${p.tries + 1} von ${MAX_TRIES}: Such dir einen Weg aus. ${p.tries + 1 < MAX_TRIES ? 'Klappt Ausbruch oder Pasch nicht, sitzt du eine Runde länger.' : 'Klappt es diesmal nicht, musst du die Kaution zahlen.'}`),
+      el('div', { className: 'acts' }, btn('Ausbruch wagen', jailbreak, 'main'), btn('Auf Pasch würfeln', throwNow), btn(`Kaution: ${money(BAIL)}`, bail)), extras(c));
   }
   sheet(c, el('h2', {}, game.again ? 'Pasch! Noch einmal' : `${p.name}, du bist dran`), note && P(note), el('div', { className: 'big' }, money(p.balance)), P(`Du stehst auf: ${where(p)}`),
-    btn('Würfeln', throwNow, 'main'), extras(c));
+    btn('Würfeln', throwNow, 'main'), opt('casino') && !game.visited && !game.again && btn(`Erst ins Casino: Level ${B.casinoOf(p).level}`, casino), extras(c));
 }
 const extras = (c) => el('div', { className: 'pair' }, btn('Besitz und Handel', () => actions(c), 'ghost'), btn('Zum Tisch', table, 'ghost'));
 
@@ -489,9 +502,41 @@ async function bail() {
   if (forced && n) await moved(c, n); else note = 'Du bist frei';
   turn();
 }
+// ---- Casino: erst der Einsatz, dann gibt die App ein Spiel vor. Je höher der Tisch, desto schwerer. ----
+const TABLES = [
+  ['gluehwurm', 'pilzkorb', 'frost', 'laternen', 'schafe', 'angeln', 'igel'],
+  ['socken', 'blase', 'steine', 'maulwurf', 'drachen', 'schatten', 'ei', 'murmeln', 'obst'],
+  ['frosch', 'kisten', 'uhrwerk', 'sternbild', 'wolken', 'kristall', 'mauer', 'hyper', 'puck', 'takt'],
+  ['pong', 'flitzer', 'golf', 'asteroiden', 'schlange', 'kreisel', 'stadt', 'kopfueber'],
+  ['lichtspur', 'laser', 'mond', 'komet', 'rohre', 'stadt', 'asteroiden', 'kreisel'],
+];
+const EASE = [0.7, 0.85, 1, 1, 1], HASTE = [1, 1, 1, 1, 0.9], DOWN = [2, 1, 1, 0, 0], AGES = [4, 7, 11, ADULT], CHIPS = ['#1d5fbf', '#1f7a3a', '#b8470f', '#8e2c86', '#1b1420'];
+function casino() {
+  const p = current(game), k = B.casinoOf(p), top = k.level === B.STAKES.length;
+  sheet(p.color, el('h2', {}, 'Emils Casino'), el('div', { className: 'steps', role: 'img', 'aria-label': `Level ${k.level} von ${B.STAKES.length}` }, B.STAKES.map((_, i) => el('i', { className: i < k.level ? 'on' : '' }, '★'))),
+    P(`Level ${k.level}. ${top ? 'Dir stehen alle Tische offen.' : `Noch ${B.WINS - k.wins} ${B.WINS - k.wins === 1 ? 'Sieg' : 'Siege'} mit ${money(B.STAKES[k.level - 1])} bis Level ${k.level + 1}.`}`),
+    P('Wähl deinen Einsatz. Gewinnst du das Spiel, bekommst du das Doppelte zurück. Je höher der Einsatz, desto schwerer das Spiel.'),
+    el('div', { className: 'chips' }, B.STAKES.map((n, i) => btn([money(n), el('small', {}, i < k.level ? ['ganz leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer'][i] : `ab Level ${i + 1}`)], () => bet(i), '', { style: `--c:${CHIPS[i]}`, disabled: i >= k.level || p.balance < n }))),
+    btn('Lieber nicht', turn, 'ghost'));
+  app.firstChild.classList.add('casino');
+}
+async function bet(table) {
+  const c = current(game).color, recent = store.get('recent', []), left = TABLES[table].filter((id) => !recent.includes(id)), id = any(left.length ? left : TABLES[table]);
+  if (!(await askCard({ expect: c, title: 'Karte auflegen für deinen Einsatz', sub: money(B.STAKES[table]) }))) return casino();
+  if (B.placeBet(game, table, id)) { store.set('recent', [...recent, id].slice(-20)); save(); kaching(); }
+  turn();
+}
+async function gamble() {
+  const p = current(game), { table, id, n } = game.bet, g = GAMES.find((x) => x.id === id);
+  const r = await runGame(g, [{ ...p, age: AGES[Math.max(0, levelOf(p.age) - DOWN[table])] }], { ease: EASE[table], haste: HASTE[table] });
+  const up = B.settleBet(game, !!r.win); save();
+  if (r.win) { kaching(); beep(520, 660, 780, 1040); } else beep(300, 220);
+  await tell(p.color, r.win ? 'Gewonnen!' : 'Leider verloren', el('div', { className: 'big' }, r.win ? `+${money(n)}` : `−${money(n)}`), up && P(`Level ${B.casinoOf(p).level}! Du darfst jetzt auch ${money(B.STAKES[B.casinoOf(p).level - 1])} setzen.`));
+  note = ''; turn();
+}
 async function jailbreak() {
-  const p = current(game), r = await runGame(GAMES.find((g) => g.solo), [p]);
-  B.escape(game, r.win); note = r.win ? 'Emil und du seid frei! Würfle normal weiter.' : 'Nächste Runde wieder'; save();
+  const p = current(game), r = await runGame(AUSBRUCH, [p]);
+  B.escape(game, r.win); note = r.win ? 'Emil und du seid frei! Würfle normal weiter.' : 'Erwischt! Du bleibst eine Runde länger'; save();
   if (r.win) beep(520, 660, 780);
   turn();
 }
@@ -619,12 +664,16 @@ function freshGame(players) {
 }
 async function event(c) {
   if (!game.event) {
-    const x = Math.random(), kind = x < 0.5 ? 'duel' : x < 0.82 ? 'bonus' : 'bill';
+    const x = opt('minis') ? Math.random() : 0.5 + Math.random() * 0.5, kind = opt('minis') ? (x < 0.5 ? 'duel' : x < 0.82 ? 'bonus' : 'bill') : x < 0.75 ? 'bonus' : 'bill';
     game.event = { kind, text: any(EVENTS[kind]), n: kind === 'duel' ? PRIZE : any(kind === 'bonus' ? [500, 800, 1000, 1500] : [300, 500, 800]) }; save();
   }
   const e = game.event, p = player(game, c);
   const end = (text) => { game.event = null; done(text); turn(); };
   const win = (who, why) => { B.transfer(game, BANK, who, e.n, why, () => { game.event = null; B.settleField(game); }); note = `${player(game, who).name} gewinnt ${money(e.n)}`; save(); beep(520, 660, 780, 1040); turn(); };
+  if (!e.lost && !opt('minis') && e.kind !== 'duel') {
+    if (e.kind === 'bonus') { await tell(c, 'Glück gehabt!', P('Emil hat etwas gefunden und teilt mit dir.'), el('div', { className: 'big' }, `+${money(e.n)}`)); return win(c, 'Gewinn'); }
+    e.lost = true; save();
+  }
   if (!e.lost) {
     const title = { duel: 'Duell!', bonus: 'Glück gehabt!', bill: 'Oh je, eine Rechnung!' }[e.kind];
     const prize = { duel: `Der Sieger bekommt ${money(e.n)}.`, bonus: `Zu gewinnen: ${money(e.n)}`, bill: `Verlierst du, zahlst du ${money(e.n)}.` }[e.kind];
@@ -652,13 +701,13 @@ function rotsFor(players) {
   const at = game?.fixed ? players.map((p) => turnOf(p.color)) : wide() && game ? [0, 0] : [2, 0], start = at[0] === at[1] && (!wide() || at[0] % 2) ? (wide() ? [1, 3] : [2, 0]) : at, key = `${wide() ? 'quer' : 'hoch'}${start.join('')}`, saved = store.get('rots', {});
   return { rots: saved[key] || start, turn(i) { const n = [...this.rots]; n[i] = (n[i] + 1) % 4; store.set('rots', { ...saved, [key]: n }); } };
 }
-async function runGame(g, players) {
+async function runGame(g, players, more = {}) {
   const duel = players.length === 2, ready = new Set(); let draw;
   await new Promise((ok) => {
     draw = () => {
       const r = rotsFor(players), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
       const card = (p, i) => {
-        const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo ? 'das Tor' : `${g.goal[l]} Punkte`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
+        const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
         const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { ready.add(i); beep(520); if (ready.size === players.length) ok(); else draw(); }, 'main', { disabled: ready.has(i) });
         return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, duel && btn('Text drehen', () => { r.turn(i); draw(); }, 'turn')));
       };
@@ -667,7 +716,7 @@ async function runGame(g, players) {
     draw(); addEventListener('resize', draw);
   });
   removeEventListener('resize', draw); show();
-  return play(app, g, players, { rots: rotsFor(players).rots, tone: sound });
+  return play(app, g, players, { rots: rotsFor(players).rots, tone: sound, ...more });
 }
 function practice() {
   const s = store.get('practice', { a: 3, b: 3, duel: false }), AGES = [4, 7, 11, ADULT];
@@ -683,7 +732,7 @@ function practice() {
     el('h2', {}, 'Minispiele üben'),
     el('div', { className: 'row' }, btn('Allein', () => set('duel', false), s.duel ? '' : 'dark'), btn('Zu zweit', () => set('duel', true), s.duel ? 'dark' : '')),
     levels('a', s.duel ? 'Stufe unten' : 'Stufe'), s.duel && levels('b', 'Stufe oben'),
-    [['Arcade', ARCADE], ['Ruhige Spiele', CALM]].map(([t, l]) => [el('h2', {}, t), el('div', { className: 'gamelist' }, l.map((g) => btn(g.solo && s.duel ? `${g.name} (allein)` : g.name, () => run(g))))]),
+    [['Gefängnis', [AUSBRUCH]], ['Arcade', ARCADE], ['Ruhige Spiele', CALM]].map(([t, l]) => [el('h2', {}, t), el('div', { className: 'gamelist' }, l.map((g) => btn(g.solo && s.duel ? `${g.name} (allein)` : g.name, () => run(g))))]),
     btn('Zurück', start))));
   document.querySelector('.page').scrollTop = top;
 }
@@ -797,10 +846,17 @@ function offerUpdate() {
     popup('Neue Version', 'Es gibt eine neue Version von ZapBank. Spielt ruhig weiter: Ihr könnt sie nach der Partie auf der Startseite laden.', ['Alles klar', null, 'dark']);
   }
 }
+let search = null; // sucht auf Knopfdruck nach einer neuen Version
 async function watchUpdates() {
   const sw = navigator.serviceWorker, reg = await sw.register('sw.js', { updateViaCache: 'none' });
   const ready = (w) => { if (w && sw.controller) { fresh = w; asked = told = false; if (document.querySelector('.start')) start(); else offerUpdate(); } };
   const follow = (w) => w?.addEventListener('statechange', () => { if (w.state === 'installed') ready(w); });
+  search = async () => {
+    toast('Ich schaue nach …', 8000);
+    try { await reg.update(); } catch { return toast('Keine Verbindung. Versuch es später noch einmal.', 2500); }
+    if (!reg.installing && !reg.waiting) toast(`Version ${VERSION} ist die neueste`, 2500);
+  };
+  if (document.querySelector('.start')) start();
   ready(reg.waiting); follow(reg.installing);
   reg.addEventListener('updatefound', () => follow(reg.installing));
   let last = Date.now();
@@ -811,7 +867,6 @@ async function watchUpdates() {
 // Dreht das Gerät die Anzeige, wird der Tisch neu gelegt. Andere Blätter richten sich beim nächsten Schritt aus.
 addEventListener('resize', () => { if (document.querySelector('#mitte')) table(); });
 localStorage.removeItem('zapbank.photo'); // Rest der früheren Fotofunktion
-document.fonts?.load('800 17px Rubik').then(() => { if (document.querySelector('#mitte')) table(); }).catch(() => {}); // Namen am Rand mit der richtigen Schrift ausmessen
 start();
 if (store.get('version', VERSION) < VERSION) toast(`ZapBank ist jetzt auf Version ${VERSION}`, 3000);
 store.set('version', VERSION);

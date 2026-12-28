@@ -5,12 +5,13 @@
 import { COLORS } from './bank.js';
 import { TAU, abs, min, max, box, NEON } from './draw.js';
 import { CALM } from './games.js';
+import { AUSBRUCH } from './ausbruch.js';
 import { ARCADE } from './arcade.js';
 
 export const LEVELS = ['sehr leicht', 'leicht', 'mittel', 'knifflig'];
 export const levelOf = (age) => (age <= 5 ? 0 : age <= 8 ? 1 : age <= 13 ? 2 : 3);
-export const GAMES = [...CALM, ...ARCADE];
-export { CALM, ARCADE };
+export const GAMES = [...CALM, ...ARCADE, AUSBRUCH];
+export { CALM, ARCADE, AUSBRUCH };
 export const wide = () => innerWidth > innerHeight;
 const secsOf = (g, l) => (Array.isArray(g.secs) ? g.secs[l] : g.secs);
 
@@ -18,11 +19,11 @@ const label = (c, s, x, y, size, f, fit) => { c.font = `800 ${size}px Rubik, sys
 
 // players: ein Spieler oder zwei (der erste sitzt oben oder links). rots: Drehung je Spieler in Vierteldrehungen.
 // Ergebnis: allein { win, score }, im Duell { winner: 0, 1 oder -1 }
-export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {} } = {}) {
+export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {}, ease = 1, haste = 1 } = {}) {
   return new Promise((resolve) => {
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv);
-    const c = cv.getContext('2d'), duel = players.length === 2, lvs = players.map((p) => levelOf(p.age)), TIME = max(...lvs.map((l) => secsOf(game, l))) * 1000;
-    const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
+    const c = cv.getContext('2d'), duel = players.length === 2, lvs = players.map((p) => levelOf(p.age)), TIME = max(...lvs.map((l) => secsOf(game, l))) * 1000 * haste;
+    const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, ease, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
     const view = game.shared ? sharedView(me) : splitView(me);
     let last = 0, raf, beat = 4;
     const fit = () => { const q = min(devicePixelRatio || 1, 2); me.W = cv.clientWidth; me.H = cv.clientHeight; me.q = q; cv.width = me.W * q; cv.height = me.H * q; view.fit(); };
@@ -56,7 +57,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
 function splitView(me) {
   const { c, game, duel, lvs, tone, TIME } = me;
   const arenas = me.players.map((p, i) => {
-    const a = { c, lv: lvs[i], p, t: 0, score: 0, fx: [], tone, rot: me.rots[i] || 0, neon: NEON[p.color], goal: Math.ceil((game.goal[lvs[i]] * TIME) / (secsOf(game, lvs[i]) * 1000)) };
+    const a = { c, lv: lvs[i], p, t: 0, score: 0, fx: [], tone, rot: me.rots[i] || 0, neon: NEON[p.color], goal: duel ? Math.ceil((game.goal[lvs[i]] * TIME) / (secsOf(game, lvs[i]) * 1000)) : Math.ceil(game.goal[lvs[i]] * me.ease) };
     const pop = (x, y, s, f) => { a.fx.push({ x, y, s, f, at: me.t }); };
     a.text = (s, x, y, size, f = '#fff') => label(c, s, x, y, size, f, a.w * 0.94);
     a.add = (n, x, y, quiet) => {

@@ -162,9 +162,23 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 /* Gerät in der Brettmitte: Streifen und Pfeile am Bildschirmrand */
 .rand{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 .align{background:var(--paper);display:grid;place-items:center;touch-action:none}
-.rim.table{padding:82px}.rim.sheet{padding:84px}
+.rim.table{padding:46px}.rim.sheet{padding:48px}
 .rim.ends .mid{width:auto;min-height:30vh;flex-direction:column;justify-content:center}.rim.ends .mid button{flex:none;min-width:150px}
-.panel{width:min(66vw,440px);max-height:calc(100dvh - 170px);overflow:auto;display:grid;gap:12px;text-align:center}
+.panel{width:min(66vw,440px);max-height:calc(100dvh - 100px);overflow:auto;display:grid;gap:12px;text-align:center}
 .step strong{font-size:34px}.step button{font-size:28px}
 .rahmen{background:#1b1420}
 .rahmen iframe{position:fixed;left:50%;top:50%;border:0}
+
+/* Zusatzfunktionen und Casino */
+.opts{display:grid;gap:8px}
+.opts label.check{background:var(--soft);border-radius:14px;padding:10px 14px;gap:14px;cursor:pointer}
+.opts small{display:block}
+.casino{background:radial-gradient(circle at 50% 40%,#5a1230,#1b0714);color:#fff}
+.casino h2{color:#ffd23e}
+.steps{display:flex;justify-content:center;gap:8px;font-size:30px;line-height:1;color:rgba(255,255,255,.25)}
+.steps i{font-style:normal}.steps .on{color:#ffd23e}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.sheet .chips button{width:104px;height:104px;border-radius:50%;padding:6px;border:9px dashed #fff;background:var(--c);color:#fff;font-size:17px;line-height:1.15}
+.sheet .chips button small{display:block;font-weight:500;font-size:13px}
+.about{font-size:15px}.about b{white-space:nowrap}
+.small{min-height:44px;font-size:15px;padding:6px 14px}

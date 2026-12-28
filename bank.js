@@ -41,9 +41,9 @@ export function parseAmount(text, unit) {
   return r > 0 && Math.abs(r - n) < 1e-6 && r <= 10_000_000 ? r : null;
 }
 
-export function newGame(players, { start = 15000, go = 2000, fixed = false, angle = 0, first = 0 } = {}) {
+export function newGame(players, { start = 15000, go = 2000, fixed = false, angle = 0, first = 0, options = {} } = {}) {
   return {
-    v: 2, go, fixed, angle, turn: first, phase: 'roll', dice: null, doubles: 0, again: false, passed: false, from: 0, event: null,
+    v: 2, go, fixed, angle, options, visited: false, bet: null, turn: first, phase: 'roll', dice: null, doubles: 0, again: false, passed: false, from: 0, event: null,
     players: players.map((p) => ({ color: p.color, name: p.name, age: p.age || 30, seat: p.seat, balance: start, pos: 0, jail: false, tries: 0, out: false })),
     props: {}, log: [], undo: [],
   };
@@ -141,7 +141,7 @@ export function settleField(g) { g.phase = g.again && !current(g).jail && !curre
 export function nextTurn(g) {
   change(g, () => {
     do g.turn = (g.turn + 1) % g.players.length; while (current(g).out);
-    g.phase = 'roll'; g.doubles = 0; g.again = false; g.dice = null;
+    g.phase = 'roll'; g.doubles = 0; g.again = false; g.dice = null; g.visited = false; g.bet = null;
   });
 }
 
@@ -200,6 +200,24 @@ export function bankrupt(g, color, to) {
     if (current(g) === p) { g.again = false; g.phase = 'end'; }
   });
 }
+// ---- Casino ----
+// Fünf Tische. Zwei Siege am höchsten freien Tisch öffnen den nächsten. Ein Sieg verdoppelt den Einsatz.
+export const STAKES = [100, 200, 500, 1000, 2000], WINS = 2;
+export const casinoOf = (p) => (p.casino ??= { level: 1, wins: 0 });
+export function placeBet(g, table, id) {
+  const p = current(g), n = STAKES[table];
+  if (g.phase !== 'roll' || g.visited || g.bet || p.jail || table >= casinoOf(p).level) return false;
+  return transfer(g, p.color, BANK, n, 'Casino-Einsatz', () => { g.visited = true; g.bet = { table, id, n }; });
+}
+// Ergebnis: true, wenn ein neuer Tisch aufgeht
+export function settleBet(g, won) {
+  return change(g, () => {
+    const p = current(g), k = casinoOf(p), { table, n } = g.bet; let up = false; g.bet = null;
+    if (won) { book(g, BANK, p.color, n * 2, 'Casino-Gewinn'); if (table === k.level - 1 && k.level < STAKES.length && ++k.wins >= WINS) { k.level++; k.wins = 0; up = true; } }
+    return up;
+  });
+}
+
 export const alive = (g) => g.players.filter((p) => !p.out);
 // Vermögen: Geld, Kaufpreise (mit Hypothek die Hälfte) und Baukosten
 export function ranking(g, board = {}) {

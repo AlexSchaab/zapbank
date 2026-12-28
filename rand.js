@@ -46,46 +46,32 @@ export function along(g, lage, screenSide) {
   return Array.from({ length: 11 }, (_, n) => ({ i: (side * 10 + n) % 40, at: g.onSide(side, g.middle(n))[screenSide % 2] }));
 }
 
-// Streckennamen in kurze Zeilen teilen: „Chaussee-“, „straße“
-const lines = (name) => name.replace(/([a-zäöüß])(straße|platz|allee|feld|bahnhof|werk|steuer|parken|gefängnis|anlage|schafts|munikation)/g, '$1- $2').split(' ')
-  .reduce((l, t) => { if (l.length && !/-$/.test(l.at(-1)) && (l.at(-1) + t).length < 9) l[l.length - 1] += ' ' + t; else l.push(t); return l; }, []);
-export const DEEP = 78; // so breit ist der Streifen mit den Feldern
-const BAR = 20, GAP = 2;
+const DEEP = 42; // so breit ist der Streifen mit den Feldern
 
 // Zeichnet das Brett rund um den Bildschirmrand, auf eine Fläche über dem ganzen Bildschirm.
-// name: Feldname; props: Besitz; owner: Farbe eines Spielers; walk: { from, n, at }; arrow: { i, color, back, size }; tokens: [{ i, color }]
-export function drawEdge(cv, g, { name, props = {}, owner, walk, arrow, tokens = [] }) {
+// props: Besitz; owner: Farbe eines Spielers; walk: { from, n, at }; arrow: { i, color, back, size }; tokens: [{ i, color }]
+export function drawEdge(cv, g, { props = {}, owner, walk, arrow, tokens = [] }) {
   const q = Math.min(devicePixelRatio || 1, 2), c = cv.getContext('2d');
   if (cv.width !== Math.round(g.W * q) || cv.height !== Math.round(g.H * q)) { cv.width = Math.round(g.W * q); cv.height = Math.round(g.H * q); }
-  c.setTransform(q, 0, 0, q, 0, 0); c.clearRect(0, 0, g.W, g.H); c.lineJoin = 'round'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.setTransform(q, 0, 0, q, 0, 0); c.clearRect(0, 0, g.W, g.H); c.lineJoin = 'round';
   // Punkt in der Tiefe k, schräg nach innen, damit jede Grenze zu ihrem echten Feld zeigt
   const inner = (p, k) => { const flat = p.side % 2 === 0, slope = Math.max(-0.4, Math.min(0.4, flat ? p.dx / Math.abs(p.dy) : p.dy / Math.abs(p.dx))) * k; return [[p.x - slope, g.H - k], [k, p.y - slope], [p.x - slope, k], [g.W - k, p.y - slope]][p.side]; };
   const shape = (pts) => { c.beginPath(); pts.forEach((p, k) => (k ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); };
-  const write = (i, x, y, side, w) => {
-    const l = lines(name(i)); let f = 17; c.save(); c.translate(x, y); c.rotate((side * Math.PI) / 2); c.fillStyle = INK;
-    do { c.font = `800 ${f}px Rubik,sans-serif`; f -= 0.5; } while (f > 8 && (Math.max(...l.map((t) => c.measureText(t).width)) > w || l.length * f * 1.1 > DEEP - BAR - 12));
-    l.forEach((t, k) => c.fillText(t, 0, (k - (l.length - 1) / 2) * (f + 0.5) * 1.1)); c.restore();
-  };
   const spots = []; // Mitte jedes Felds am inneren Rand, für Pfeil und Figuren
   for (let i = 0; i < 40; i++) {
     const side = Math.floor(i / 10), n = i % 10, s = (side + g.rot) % 4, step = walk ? (i - walk.from + 40) % 40 : 0, on = step > 0 && step <= walk?.n, here = arrow?.i === i;
-    const paper = here ? GOLD : on ? (step <= walk.at ? GOLD : '#fff0b8') : '#fff';
-    c.strokeStyle = INK; c.lineWidth = GAP;
+    const paper = here ? GOLD : on ? (step <= walk.at ? GOLD : '#fff0b8') : colorOf(i);
+    c.strokeStyle = INK; c.lineWidth = 2;
     if (!n) { // Eckfeld
       const a = g.anchor(side, 1.5), b = g.anchor((side + 3) % 4, 10.5), X = a.side % 2 ? b : a, Y = a.side % 2 ? a : b, x = X.x < g.W / 2 ? 0 : g.W, y = Y.y < g.H / 2 ? 0 : g.H, kx = x ? g.W - DEEP : DEEP, ky = y ? g.H - DEEP : DEEP;
-      shape([[X.x, X.y], [x, y], [Y.x, Y.y], inner(Y, DEEP), [kx, ky], inner(X, DEEP)]); c.fillStyle = here || on ? paper : PLAIN[FIELDS[i].t]; c.fill(); c.stroke();
-      const wide = Math.max(DEEP, Math.abs((s % 2 ? Y.y - y : X.x - x))) * 0.88, mid = wide / 1.76; // Text liest, wer an dieser Seite sitzt
-      write(i, ...(s % 2 ? [x ? g.W - DEEP / 2 : DEEP / 2, y ? g.H - mid : mid] : [x ? g.W - mid : mid, y ? g.H - DEEP / 2 : DEEP / 2]), s, wide * 0.9);
+      shape([[X.x, X.y], [x, y], [Y.x, Y.y], inner(Y, DEEP), [kx, ky], inner(X, DEEP)]); c.fillStyle = paper; c.fill(); c.stroke();
       spots[i] = { x: kx, y: ky, a: Math.atan2(y - ky, x - kx) }; continue;
     }
     const a = g.anchor(side, n + 0.5), b = g.anchor(side, n + 1.5), m = g.field(i), o = props[i];
     shape([[a.x, a.y], [b.x, b.y], inner(b, DEEP), inner(a, DEEP)]); c.fillStyle = paper; c.fill();
-    if (FIELDS[i].own) { shape([[a.x, a.y], [b.x, b.y], inner(b, BAR), inner(a, BAR)]); c.fillStyle = colorOf(i); c.fill(); }
     if (o) { shape([inner(a, DEEP), inner(b, DEEP), inner(b, DEEP - 9), inner(a, DEEP - 9)]); c.fillStyle = owner(o.owner); c.fill(); }
     shape([[a.x, a.y], [b.x, b.y], inner(b, DEEP), inner(a, DEEP)]); c.stroke();
-    const w = Math.abs(s % 2 ? b.y - a.y : b.x - a.x), center = inner(m, (DEEP + BAR) / 2 - 2);
-    write(i, ...center, s, w - 16 - 28 * Math.min(0.4, Math.abs(s % 2 ? m.dy / m.dx : m.dx / m.dy)));
-    if (o?.houses) { const hotel = o.houses === 5, k = hotel ? 1 : o.houses; for (let h = 0; h < k; h++) { const [x, y] = inner(m, BAR / 2), d = (h - (k - 1) / 2) * 13, r = hotel ? 8 : 5; c.fillStyle = hotel ? '#ff5a4a' : '#5ee08a'; c.beginPath(); c.rect(x + (s % 2 ? 0 : d) - r, y + (s % 2 ? d : 0) - r, r * 2, r * 2); c.fill(); c.stroke(); } }
+    if (o?.houses) { const hotel = o.houses === 5, k = hotel ? 1 : o.houses; for (let h = 0; h < k; h++) { const [x, y] = inner(m, 14), d = (h - (k - 1) / 2) * 13, r = hotel ? 8 : 5; c.fillStyle = hotel ? '#ff5a4a' : '#5ee08a'; c.beginPath(); c.rect(x + (s % 2 ? 0 : d) - r, y + (s % 2 ? d : 0) - r, r * 2, r * 2); c.fill(); c.stroke(); } }
     const [x, y] = inner(m, DEEP), [ox, oy] = inner(m, 0); spots[i] = { x, y, a: Math.atan2(oy - y, ox - x) };
   }
   tokens.forEach((t) => {

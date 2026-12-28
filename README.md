@@ -1,6 +1,6 @@
 # ZapBank
 
-Inoffizielle Begleit-App für die Monopoly Zapped Edition, deren iOS-App auf neueren Geräten nicht mehr läuft. ZapBank würfelt, kennt alle Positionen und Konten, führt durch jeden Zug, liest die Bankkarten aus dem Spiel auf dem Touchscreen und bringt 40 eigene Minispiele mit. Spielbrett, Figuren, Besitzkarten, Häuser und Hotels bleiben echt auf dem Tisch. Reines HTML, CSS und JavaScript ohne Build-Schritt.
+Inoffizielle Begleit-App für die Monopoly Zapped Edition, deren iOS-App auf neueren Geräten nicht mehr läuft. ZapBank würfelt, kennt alle Positionen und Konten, führt durch jeden Zug, liest die Bankkarten aus dem Spiel auf dem Touchscreen und bringt 41 eigene Minispiele mit. Spielbrett, Figuren, Besitzkarten, Häuser und Hotels bleiben echt auf dem Tisch. Reines HTML, CSS und JavaScript ohne Build-Schritt.
 
 Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit Hasbro verbunden, von Hasbro weder geprüft noch unterstützt. MONOPOLY ist eine Marke von Hasbro.
 
@@ -8,6 +8,7 @@ Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit H
 - `bank.js`: Regeln und Spielstand: Würfeln, Felder, Miete, Häuser, Hypotheken, Handel, Rückgängig
 - `play.js`: Ablauf der Minispiele, geteilter Bildschirm und Stufen nach Alter
 - `games.js`, `arcade.js`: je 20 Minispiele (`secs` und `goal` je Spiel, `shared` = gemeinsames Feld, `most` = mehr Punkte gewinnt)
+- `ausbruch.js`: Ausbruch aus dem Gefängnis mit zufälligem Grundriss und fünf Varianten
 - `draw.js`: Zeichenhelfer
 - `rand.js`: das Brett am Bildschirmrand: Lage der echten Felder neben dem Gerät, Streifen, Pfeil und Figuren
 - `rahmen.js`: hält das Bild auf Tablets im Querformat fest, weil Safari keine Sperre kennt

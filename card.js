@@ -75,7 +75,7 @@ export class CardReader {
   constructor({ scale, home, onCard, onHint, onPoints }) {
     Object.assign(this, { scale, home, onCard, onHint, onPoints });
     this.points = [];
-    this.lastMulti = 0;
+    this.lastMulti = -1e9;
     this.handler = (e) => this.touch(e);
     this.blockClick = (e) => {
       // Ein Kartenpunkt darf keinen Knopf auslösen.
