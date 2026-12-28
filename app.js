@@ -5,9 +5,10 @@ import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { RUFE, RUNDE, padsFor, playAll, seatsFor } from './runde.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, LEVELS, levelOf, play, wide } from './play.js';
+import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 19; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 20; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -94,7 +95,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ga
 // ---- Startseite ----
 function start() {
   frame?.settle(); // hier darf man das Gerät noch andersherum hinlegen
-  const cv = el('canvas');
+  const cv = el('canvas', { onclick: overture }); // Emil antippen spielt den Auftakt noch einmal
   show(el('section', { className: 'screen start' }, el('div', {},
     cv, el('h1', {}, 'ZapBank'),
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
@@ -1135,7 +1136,11 @@ async function watchUpdates() {
 // Dreht das Gerät die Anzeige, wird der Tisch neu gelegt. Andere Blätter richten sich beim nächsten Schritt aus.
 addEventListener('resize', () => { if (document.querySelector('#mitte')) table(); });
 localStorage.removeItem('zapbank.photo'); // Rest der früheren Fotofunktion
-start();
+// Auftakt nur beim echten Öffnen: nicht nach einem Neuladen oder Update und nicht, wenn man gerade eben noch mitten in der Partie war.
+const overture = () => opening(app, () => (audio ??= new AudioContext())).then(start);
+const again = (() => { try { const v = sessionStorage.getItem('zapbank.auftakt'); sessionStorage.setItem('zapbank.auftakt', '1'); return !!v; } catch { return false; } })();
+addEventListener('visibilitychange', () => { if (document.hidden) store.set('zuletzt', app.querySelector('.start,canvas[role=button]') ? 0 : Date.now()); });
+if (again || (game && Date.now() - store.get('zuletzt', 0) < 20 * 60_000)) start(); else await overture();
 if (store.get('version', VERSION) < VERSION) toast(`ZapBank ist jetzt auf Version ${VERSION}`, 3000);
 store.set('version', VERSION);
 if ('serviceWorker' in navigator && (frame || window.top === window)) watchUpdates().catch(() => {});
