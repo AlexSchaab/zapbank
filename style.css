@@ -120,7 +120,6 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .mitte .dice{padding:0;gap:12px}.mitte .die{--s:clamp(40px,11vmin,96px)}
 .mitte .tile{padding:8px 14px;border-top-width:16px;font-size:clamp(18px,3.6vmin,32px)}
 .mitte .main{min-height:52px;width:min(100%,340px)}
-.crop{width:100%;touch-action:none;border-radius:12px}
 
 /* Minispiel erklären */
 .versus{display:grid;grid-auto-rows:1fr;padding:0;overflow:hidden}
@@ -159,3 +158,13 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 #toast.on.r1{transform:translate(-50%,-50%) rotate(90deg)}#toast.on.r2{transform:translate(-50%,-50%) rotate(180deg)}#toast.on.r3{transform:translate(-50%,-50%) rotate(-90deg)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(max-height:560px){.keys{grid-template-columns:repeat(6,1fr)}.start canvas{display:none}}
+
+/* Gerät in der Brettmitte: Streifen und Pfeile am Bildschirmrand */
+.rand{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.align{background:var(--paper);display:grid;place-items:center;touch-action:none}
+.rim.table{padding:82px}.rim.sheet{padding:84px}
+.rim.ends .mid{width:auto;min-height:30vh;flex-direction:column;justify-content:center}.rim.ends .mid button{flex:none;min-width:150px}
+.panel{width:min(66vw,440px);max-height:calc(100dvh - 170px);overflow:auto;display:grid;gap:12px;text-align:center}
+.step strong{font-size:34px}.step button{font-size:28px}
+.rahmen{background:#1b1420}
+.rahmen iframe{position:fixed;left:50%;top:50%;border:0}

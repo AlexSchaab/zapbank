@@ -9,6 +9,8 @@ Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit H
 - `play.js`: Ablauf der Minispiele, geteilter Bildschirm und Stufen nach Alter
 - `games.js`, `arcade.js`: je 20 Minispiele (`secs` und `goal` je Spiel, `shared` = gemeinsames Feld, `most` = mehr Punkte gewinnt)
 - `draw.js`: Zeichenhelfer
+- `rand.js`: das Brett am Bildschirmrand: Lage der echten Felder neben dem Gerät, Streifen, Pfeil und Figuren
+- `rahmen.js`: hält das Bild auf Tablets im Querformat fest, weil Safari keine Sperre kennt
 - `app.js`: Oberfläche
 - `sw.js`: Offline-Betrieb. Bei jeder Änderung `CACHE` und `VERSION` in `app.js` hochzählen, dann bietet die App die neue Version an.
 

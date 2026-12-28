@@ -1,9 +1,10 @@
 import * as B from './bank.js';
 import { CardReader, CODES, defaultScale } from './card.js';
 import { drawEmil } from './games.js';
+import { along, drawEdge, geometry, turned } from './rand.js';
 import { GAMES, CALM, ARCADE, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 6; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 7; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -89,6 +90,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ga
 
 // ---- Startseite ----
 function start() {
+  frame?.settle(); // hier darf man das Gerät noch andersherum hinlegen
   const cv = el('canvas');
   show(el('section', { className: 'screen start' }, el('div', {},
     cv, el('h1', {}, 'ZapBank'),
@@ -112,7 +114,8 @@ function start() {
 // ---- Sitzplätze ----
 // Seiten im Uhrzeigersinn: 0 unten, 1 links, 2 oben, 3 rechts. Das ist zugleich die Drehung des Textes in Vierteln.
 // at ist die Stelle an der Kante von 0 bis 1. Dreht das Gerät die Anzeige, wandern die Plätze mit.
-const angleNow = () => screen.orientation?.angle ?? 0;
+const frame = location.hash === '#spiel' && window.parent !== window ? window.parent.rahmen : null; // hält das Querformat fest
+const angleNow = () => frame?.angle() ?? screen.orientation?.angle ?? 0;
 function seatOf(p) {
   if (!game?.fixed || !p?.seat) return null;
   let { side, at } = p.seat;
@@ -123,6 +126,43 @@ const turnOf = (color) => seatOf(player(game, color))?.side ?? 0;
 const face = (color) => `r${game ? turnOf(color) : 0}`;
 // Reihenfolge rund um den Tisch, im Uhrzeigersinn ab oben links
 const around = ({ side, at }) => [2 + 1 - at, 3 + 1 - at, at, 1 + at][side];
+
+// ---- Lage auf dem echten Brett ----
+let aim = null; // Feld, auf das der Pfeil zeigt, wenn es nicht das eigene ist
+const lageNow = () => { const l = store.get('lage', null); return l?.size && (!game || game.fixed) ? turned(l, angleNow()) : null; };
+const geo = (l) => geometry(l, innerWidth, innerHeight, scale);
+const edge = () => el('canvas', { className: 'rand', 'aria-hidden': 'true' });
+const colorOfPlayer = (c) => COLORS[c].bg;
+const paintEdge = (cv, l, more) => drawEdge(cv, geo(l), { name: nameOf, props: game?.props, owner: colorOfPlayer, ...more });
+// Das Brett am Rand: alle Figuren, und ein Pfeil auf das Feld dessen, der gerade dran ist
+function rim(color, size) {
+  const l = lageNow(), p = game && current(game); if (!l || !p) return null;
+  const cv = edge(), i = aim ?? p.pos;
+  paintEdge(cv, l, { tokens: B.alive(game).filter((k) => k !== p || color !== p.color).map((k) => ({ i: k.pos, color: COLORS[k.color].bg })), arrow: color === p.color ? { i, color: COLORS[p.color].bg, size } : null }); return cv;
+}
+// Einmal einstellen: Gerät in die Mitte legen, Brett drehen, Größe und Versatz anpassen
+function align(next) {
+  const l = lageNow() || { size: 47.5, rot: 0, dx: 0, dy: 0 }; l.angle = angleNow();
+  const cv = edge(), size = el('strong'), warn = P(''), label = el('p', { role: 'status' }); let run = null, tour = 0;
+  const draw = () => {
+    size.textContent = `${String(l.size).replace('.', ',')} cm`; warn.textContent = l.size * 7.5 < Math.max(innerWidth, innerHeight) / scale + 17 ? 'Achtung: So groß wäre das Gerät, dass es Felder verdeckt.' : '';
+    paintEdge(cv, l, { props: {}, arrow: { i: run ? tour : 0, color: run ? '#1d5fbf' : '#d8322f' } });
+    label.textContent = run ? nameOf(tour) : 'Der rote Pfeil muss auf „Los“ zeigen.';
+  };
+  const stop = () => { clearInterval(run); run = null; };
+  const grow = (n) => { l.size = Math.min(80, Math.max(25, l.size + n)); draw(); };
+  const test = btn('Alle Felder abfahren', () => { if (run) stop(); else { tour = 0; run = setInterval(() => { if (!cv.isConnected) return stop(); tour = (tour + 1) % 40; if (!tour) stop(); draw(); }, 700); } draw(); });
+  let grab = null;
+  const box = el('section', { className: 'screen align',
+    onpointerdown: (e) => { if (!e.target.closest('.panel')) { grab = [e.clientX, e.clientY, l.dx, l.dy]; box.setPointerCapture(e.pointerId); } },
+    onpointermove: (e) => { if (grab) { l.dx = Math.max(-60, Math.min(60, grab[2] + (e.clientX - grab[0]) / scale)); l.dy = Math.max(-60, Math.min(60, grab[3] + (e.clientY - grab[1]) / scale)); draw(); } },
+    onpointerup: () => { grab = null; }, onpointercancel: () => { grab = null; } },
+  el('div', { className: 'panel' }, el('h2', {}, 'Gerät in die Brettmitte legen'), label, btn('Brett weiterdrehen', () => { l.rot = (l.rot + 1) % 4; draw(); }),
+    P('Wie lang ist eine Kante deines Bretts?'), el('div', { className: 'row step' }, btn('−', () => grow(-0.5), '', { 'aria-label': 'Kleiner' }), size, btn('+', () => grow(0.5), '', { 'aria-label': 'Größer' })), warn,
+    P('Die Felder am Rand sollen zu den echten Feldern daneben passen. Zieh sie auf der weißen Fläche mit dem Finger zurecht.'), test,
+    el('div', { className: 'row' }, btn('Ohne Brett', () => { stop(); store.set('lage', { off: true }); next(); }), btn('Fertig', () => { stop(); store.set('lage', l); next(); }, 'dark'))));
+  show(box, cv); draw();
+}
 
 // ---- Neues Spiel ----
 function setup() {
@@ -138,8 +178,9 @@ function setup() {
     store.set('people', Object.fromEntries(rows.map((r) => [r.color, { on: r.on, name: r.name.trim(), age: +r.age || '', seat: r.seat }]))); store.set('fixed', fixed);
     if (fixed) ps.sort((a, b) => around(a.seat) - around(b.seat));
     game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat })), { start: s, go: g, fixed, angle: angleNow(), first: Math.floor(Math.random() * ps.length) });
-    note = ''; save(); stayAwake(); table();
-    toast(`${current(game).name} fängt an`, 2500);
+    note = ''; save(); stayAwake();
+    const go2 = () => { table(); toast(`${current(game).name} fängt an`, 2500); };
+    if (fixed && !store.get('lage', null) && Math.min(innerWidth, innerHeight) >= 600) align(go2); else go2();
   }, 'dark');
   // Kleines Bild des Geräts: Namen an den Rand ziehen, oder erst den Namen und dann den Rand antippen
   let grab = null;
@@ -181,14 +222,14 @@ function setup() {
 const where = (p) => (p.out ? 'ausgeschieden' : p.jail ? 'im Gefängnis' : p.pos === B.JAIL ? 'nur zu Besuch' : nameOf(p.pos));
 function table() {
   if (!game) return start();
-  const cv = el('canvas', { className: 'ring', role: 'img', 'aria-label': 'Spielbrett mit allen Figuren' }), me = current(game);
-  show(layout(game.players, (p) => el('button', {
+  const me = current(game), around = rim(me.color, 0.55), cv = around ? null : el('canvas', { className: 'ring', role: 'img', 'aria-label': 'Spielbrett mit allen Figuren' });
+  const box = layout(game.players, (p) => el('button', {
     type: 'button', className: 'seat' + (p === me ? ' now' : ''), style: paint(p.color), disabled: p.out, onclick: () => (p === me ? turn() : actions(p.color)),
   }, el('div', {}, el('b', {}, p.name), el('strong', {}, money(p.balance)), el('span', {}, where(p)), p === me && el('em', {}, 'Du bist dran'))),
-  el('div', { className: 'mid' },
+  el('div', { className: 'mid', id: 'mitte' },
     btn('Rückgängig', () => { if (B.undo(game)) { note = ''; save(); table(); toast('Letzter Schritt zurückgenommen'); } }, '', { disabled: !game.undo.length }),
-    cv, btn('Menü', menu, 'dark'))));
-  drawBoard(cv);
+    cv, btn('Menü', menu, 'dark')));
+  if (around) { box.classList.add('rim'); show(box, around); } else { show(box); drawBoard(cv); }
   offerUpdate();
 }
 // Verteilt die Felder der Spieler um die Mitte: an ihre Plätze oder, ohne feste Plätze, oben und unten.
@@ -205,18 +246,13 @@ function fieldRect(i) {
   const side = Math.floor(i / 10), n = i % 10, a = n ? 10.5 - n : 10.5, w = n ? 1 : 1.5;
   return [[a, 10.5, w, 1.5], [0, a, 1.5, w], [n ? 12 - a - 1 : 0, 0, w, 1.5], [10.5, n ? 12 - a - 1 : 0, 1.5, w]][side];
 }
-let photo = null; // eigenes Foto vom Brett, liegt nur auf diesem Gerät
-function loadPhoto() {
-  const url = store.get('photo', null); photo = null; if (!url) return;
-  const im = new Image(); im.onload = () => { photo = im; const cv = document.querySelector('.ring'); if (cv) drawBoard(cv); }; im.src = url;
-}
 // walk: { from, n, at } zeigt den Weg der Figur, die gerade zieht
 function drawBoard(cv, walk) {
   const q = Math.min(devicePixelRatio || 1, 2), s = cv.clientWidth, c = cv.getContext('2d'), z = s / 12;
   cv.width = cv.height = s * q; c.scale(q * z, q * z);
   c.beginPath(); c.roundRect(0.05, 0.05, 11.9, 11.9, 0.84); c.clip(); // runde Ecken, außen bleibt es durchsichtig
   c.fillStyle = '#dcefe0'; c.fillRect(0, 0, 12, 12);
-  if (photo) { c.drawImage(photo, 0, 0, 12, 12); } else if (!walk) { // eigenes Muster: Farbstrahlen in den vier Kartenfarben und Emil in der Mitte
+  if (!walk) { // eigenes Muster: Farbstrahlen in den vier Kartenfarben und Emil in der Mitte
     c.save(); c.beginPath(); c.rect(1.5, 1.5, 9, 9); c.clip(); c.globalAlpha = 0.16;
     Object.values(COLORS).forEach((p, i) => { for (let k = 0; k < 2; k++) { const g = ((i + k * 4) * Math.PI) / 4 + 0.2; c.fillStyle = p.bg; c.beginPath(); c.moveTo(6, 6); c.arc(6, 6, 8, g, g + Math.PI / 8); c.fill(); } });
     c.globalAlpha = 0.4; drawEmil(c, 5.8, 8, 0.036); c.restore();
@@ -225,16 +261,16 @@ function drawBoard(cv, walk) {
   c.textAlign = 'center'; c.textBaseline = 'middle';
   FIELDS.forEach((f) => {
     const [x, y, w, h] = fieldRect(f.i), side = Math.floor(f.i / 10), o = game.props[f.i];
-    if (!photo) { c.fillStyle = f.own ? (f.street ? '#fff' : GROUPS[f.t][1]) : plain[f.t]; c.fillRect(x, y, w, h); }
+    c.fillStyle = f.own ? (f.street ? '#fff' : GROUPS[f.t][1]) : plain[f.t]; c.fillRect(x, y, w, h);
     const bar = (at, d, col) => { c.fillStyle = col; c.fillRect(...[[x, y + at, w, d], [x + w - at - d, y, d, h], [x, y + h - at - d, w, d], [x + at, y, d, h]][side]); };
-    if (f.street && !photo) bar(0, 0.5, GROUPS[f.t][1]);
+    if (f.street) bar(0, 0.5, GROUPS[f.t][1]);
     if (o) bar(1.08, 0.42, COLORS[o.owner].bg);
     if (o?.houses) { const n = o.houses === 5 ? 1 : o.houses; for (let k = 0; k < n; k++) { const d = o.houses === 5 ? 0.5 : (k + 0.5) / n; c.fillStyle = '#1b1420'; const [hx, hy] = [[x + w * d, y + 0.25], [x + w - 0.25, y + h * d], [x + w * d, y + h - 0.25], [x + 0.25, y + h * d]][side], e = o.houses === 5 ? 0.17 : 0.1; c.fillRect(hx - e - 0.03, hy - e - 0.03, e * 2 + 0.06, e * 2 + 0.06); c.fillStyle = o.houses === 5 ? '#ff5a4a' : '#5ee08a'; c.fillRect(hx - e, hy - e, e * 2, e * 2); } }
-    if (f.t === 'J' && !photo) { c.strokeStyle = '#1b1420'; c.lineWidth = 0.09; c.strokeRect(x + 0.45, y + 0.25, 0.8, 0.8); for (const k of [0.65, 0.85, 1.05]) { c.beginPath(); c.moveTo(x + k, y + 0.25); c.lineTo(x + k, y + 1.05); c.stroke(); } }
-    if (sign[f.t] && !photo) { c.fillStyle = '#1b1420'; c.font = `800 ${f.t === 'L' ? 0.55 : 0.75}px Rubik,sans-serif`; c.fillText(sign[f.t], x + w / 2, y + h / 2 + 0.04); }
+    if (f.t === 'J') { c.strokeStyle = '#1b1420'; c.lineWidth = 0.09; c.strokeRect(x + 0.45, y + 0.25, 0.8, 0.8); for (const k of [0.65, 0.85, 1.05]) { c.beginPath(); c.moveTo(x + k, y + 0.25); c.lineTo(x + k, y + 1.05); c.stroke(); } }
+    if (sign[f.t]) { c.fillStyle = '#1b1420'; c.font = `800 ${f.t === 'L' ? 0.55 : 0.75}px Rubik,sans-serif`; c.fillText(sign[f.t], x + w / 2, y + h / 2 + 0.04); }
     const step = walk ? (f.i - walk.from + 40) % 40 : 0;
     if (step > 0 && step <= walk.n) { c.fillStyle = step <= walk.at ? 'rgba(255,210,62,.75)' : 'rgba(255,210,62,.35)'; c.fillRect(x, y, w, h); }
-    if (!photo) { c.strokeStyle = '#1b1420'; c.lineWidth = 0.05; c.strokeRect(x, y, w, h); }
+    c.strokeStyle = '#1b1420'; c.lineWidth = 0.05; c.strokeRect(x, y, w, h);
     if (step === walk?.n && step) { c.strokeStyle = '#d8322f'; c.lineWidth = 0.16; c.strokeRect(x + 0.08, y + 0.08, w - 0.16, h - 0.16); }
   });
   if (walk) { c.fillStyle = COLORS[current(game).color].bg; c.globalAlpha = 0.92; c.fillRect(1.5, 1.5, 9, 9); c.globalAlpha = 1; c.strokeStyle = '#1b1420'; }
@@ -246,52 +282,23 @@ function drawBoard(cv, walk) {
     c.fillStyle = p.me ? '#ffd23e' : '#fff'; c.beginPath(); c.arc(px, py, r + 0.12, 0, 7); c.fill(); c.fillStyle = '#1b1420'; c.beginPath(); c.arc(px, py, r + 0.04, 0, 7); c.fill(); c.fillStyle = COLORS[p.color].bg; c.beginPath(); c.arc(px, py, r - 0.04, 0, 7); c.fill();
   }
 }
-// Foto zurechtrücken: vier Ecken auf das Brett ziehen, dann wird es gerade gezogen.
-async function takePhoto(file) {
-  const im = new Image(), url = URL.createObjectURL(file);
-  try { await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = url; }); } catch { return toast('Dieses Bild kann ich nicht öffnen', 2500); }
-  const big = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), W = Math.round(im.naturalWidth * big), H = Math.round(im.naturalHeight * big);
-  const src = el('canvas', { width: W, height: H }); src.getContext('2d').drawImage(im, 0, 0, W, H); URL.revokeObjectURL(url);
-  const m = Math.abs(W / H - 1) < 0.02 ? 0 : 0.12, pts = [[1 - m, 1 - m], [m, 1 - m], [m, m], [1 - m, m]]; // Los, Gefängnis, Frei Parken, Gehen Sie
-  const NAMES = ['LOS', 'Gefängnis', 'Frei Parken', 'In das Gefängnis'], view = el('canvas', { className: 'crop' });
-  const draw = () => {
-    const q = Math.min(devicePixelRatio || 1, 2), w = view.clientWidth, h = (w * H) / W; view.style.height = h + 'px'; view.width = w * q; view.height = h * q; const c = view.getContext('2d'); c.scale(q, q); c.drawImage(src, 0, 0, w, h);
-    c.strokeStyle = '#ffd23e'; c.lineWidth = 3; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * w, y * h) : c.moveTo(x * w, y * h))); c.closePath(); c.stroke();
-    pts.forEach(([x, y], i) => { c.beginPath(); c.arc(x * w, y * h, 15, 0, 7); c.fillStyle = i ? 'rgba(255,210,62,.55)' : 'rgba(216,50,47,.7)'; c.fill(); c.stroke(); c.font = '800 13px Rubik,sans-serif'; c.textAlign = x > 0.5 ? 'right' : 'left'; const tx = x * w + (x > 0.5 ? -20 : 20), ty = y * h + (y > 0.5 ? -14 : 24); c.lineWidth = 4; c.strokeStyle = '#1b1420'; c.strokeText(NAMES[i], tx, ty); c.fillStyle = '#fff'; c.fillText(NAMES[i], tx, ty); c.strokeStyle = '#ffd23e'; c.lineWidth = 3; });
-  };
-  let drag = -1; const at = (e) => { const b = view.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
-  view.addEventListener('pointerdown', (e) => { const [x, y] = at(e); drag = pts.map(([a, b], i) => [Math.hypot((a - x) * W, (b - y) * H), i]).sort((a, b) => a[0] - b[0])[0][1]; view.setPointerCapture(e.pointerId); });
-  view.addEventListener('pointermove', (e) => { if (drag >= 0) { pts[drag] = at(e).map((v) => Math.min(1, Math.max(0, v))); draw(); } }); view.addEventListener('pointerup', () => { drag = -1; });
-  show(el('section', { className: 'screen page' }, el('div', {}, el('h2', {}, 'Brett zurechtrücken'), P('Zieh die vier Punkte auf die Ecken deines Bretts. Der rote Punkt gehört auf „Los“.'), view,
-    btn('Weiterdrehen', () => { pts.push(pts.shift()); draw(); }), el('div', { className: 'row' }, btn('Abbrechen', menu), btn('Fertig', () => {
-      store.set('photo', flatten(src, pts.map(([x, y]) => [x * W, y * H])).toDataURL('image/jpeg', 0.8)); if (!store.get('photo', null)) return toast('Das Foto passt nicht in den Speicher', 2500);
-      loadPhoto(); table(); toast('Dein Brett liegt jetzt auf dem Tisch', 2500);
-    }, 'dark'))))); draw();
-}
-// Verzerrtes Viereck auf ein Quadrat ziehen. pts: Ecken unten rechts, unten links, oben links, oben rechts.
-function flatten(src, [br, bl, tl, tr]) {
-  const N = 900, dx1 = tr[0] - br[0], dx2 = bl[0] - br[0], sx = tl[0] - tr[0] + br[0] - bl[0], dy1 = tr[1] - br[1], dy2 = bl[1] - br[1], sy = tl[1] - tr[1] + br[1] - bl[1], det = dx1 * dy2 - dx2 * dy1 || 1;
-  const g = (sx * dy2 - dx2 * sy) / det, h = (dx1 * sy - sx * dy1) / det, a = tr[0] - tl[0] + g * tr[0], b = bl[0] - tl[0] + h * bl[0], d = tr[1] - tl[1] + g * tr[1], e = bl[1] - tl[1] + h * bl[1];
-  const W = src.width, from = src.getContext('2d').getImageData(0, 0, W, src.height).data, cv = el('canvas', { width: N, height: N }), c = cv.getContext('2d'), out = c.createImageData(N, N), to = new Uint32Array(out.data.buffer), pix = new Uint32Array(from.buffer);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N, k = g * u + h * v + 1, px = Math.round((a * u + b * v + tl[0]) / k), py = Math.round((d * u + e * v + tl[1]) / k); to[y * N + x] = px >= 0 && py >= 0 && px < W && py < src.height ? pix[py * W + px] : 0xffffffff; }
-  c.putImageData(out, 0, 0); return cv;
-}
 function menu() {
-  const file = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => file.files[0] && takePhoto(file.files[0]) });
   const who = (c) => (c === BANK ? 'Bank' : player(game, c)?.name);
   show(el('section', { className: 'screen page' }, el('div', {},
     el('h2', {}, 'Menü'),
     el('div', { className: 'row' }, btn('Zurück zum Spiel', table, 'dark'), btn('Startseite', start)),
     btn('Spiel beenden und Sieger zeigen', finish),
-    el('h2', {}, 'Foto vom Spielbrett'), P('Fotografiere dein Brett von oben. Die App rückt es gerade und zeigt es als Spielbrett. Das Foto bleibt auf diesem Gerät.'),
-    el('div', { className: 'row' }, btn(store.get('photo', null) ? 'Neues Foto' : 'Foto aufnehmen oder wählen', () => file.click()), store.get('photo', null) && btn('Foto entfernen', () => { store.set('photo', null); loadPhoto(); menu(); }), file),
+    game.fixed && [el('h2', {}, 'Gerät auf dem Brett'), P('Liegt das Gerät in der Mitte des Bretts, zeigen Pfeile am Rand auf die echten Felder.'), btn(lageNow() ? 'Neu ausrichten' : 'Ausrichten', () => align(table))],
+    frame && [el('h2', {}, 'Querformat'), P('Das Bild bleibt im Querformat, auch wenn du das Gerät drehst.'), btn('Sperre ausschalten', () => { store.set('quer', false); reload(); })],
+    store.get('quer', true) === false && [el('h2', {}, 'Querformat'), btn('Bild im Querformat festhalten', () => { store.set('quer', true); reload(); })],
     el('h2', {}, 'Letzte Buchungen'),
     game.log.length ? el('ul', { className: 'list' }, game.log.slice(-30).reverse().map((l) => el('li', {}, el('span', {}, `${l.why}: ${who(l.from)} an ${who(l.to)}`), el('b', {}, money(l.amount))))) : el('p', {}, 'Noch keine Buchungen.'))));
 }
 
 // ---- Blätter: ein Bildschirm in der Farbe eines Spielers, zu ihm gedreht ----
 function sheet(color, ...kids) {
-  show(el('section', { className: `screen sheet ${face(color)}`, style: paint(color) }, el('div', {}, kids)));
+  show(el('section', { className: `screen sheet ${face(color)}`, style: paint(color) }, el('div', {}, kids)), rim(color) || '');
+  if (app.children[1]) app.firstChild.classList.add('rim');
 }
 const tile = (i) => el('div', { className: 'tile', style: `--c:${FIELDS[i].own ? GROUPS[FIELDS[i].t][1] : '#1b1420'}` }, nameOf(i));
 const colorBtn = (p, onclick) => btn(p.name, onclick, 'colored', { style: paint(p.color) });
@@ -364,7 +371,13 @@ const HINTS = { again: 'Nicht erkannt. Kurz abheben und das Pfeil-Ende fester an
 function cardSeat(p) {
   const s = seatOf(p); if (!s) return null;
   const same = game.players.map(seatOf).filter((k) => k.side === s.side).sort((a, b) => a.at - b.at);
-  return { side: s.side, at: (same.findIndex((k) => k.at === s.at) + 0.5) / same.length };
+  const at = (same.findIndex((k) => k.at === s.at) + 0.5) / same.length, l = lageNow();
+  if (!l) return { side: s.side, at };
+  // Auf dem Brett: Figuren und Häusern neben dem Bildschirm ausweichen
+  const size = s.side % 2 ? innerHeight : innerWidth, near = 37 * scale;
+  const busy = along(geo(l), l, s.side).filter(({ i }) => game.props[i]?.houses || B.alive(game).some((k) => k.pos === i)).map((k) => k.at);
+  const cost = (v) => busy.filter((b) => Math.abs(b - v * size) < near).length * 10 + Math.abs(v - at);
+  return { side: s.side, at: [at, ...Array.from({ length: 13 }, (_, k) => 0.14 + k * 0.06)].sort((a, b) => cost(a) - cost(b))[0] };
 }
 function askCard({ expect, title, sub }) {
   return new Promise((resolve) => {
@@ -455,14 +468,21 @@ async function throwNow() {
 // Der Weg auf dem Brett: Die Figur wandert Feld für Feld zum Ziel.
 function moved(c, n, dice) {
   return new Promise((ok) => {
-    const cv = el('canvas', { className: 'way' }), walk = { from: game.from, n, at: 0 }, pos = current(game).pos;
-    const timer = setInterval(() => { if (!cv.isConnected) return clearInterval(timer); walk.at++; drawBoard(cv, walk); beep(300 + walk.at * 30); if (walk.at >= n) clearInterval(timer); }, 230);
-    show(el('section', { className: `screen sheet walk ${face(c)}`, style: paint(c) }, el('div', {}, cv,
-      el('div', { className: 'mitte' }, el('h2', {}, `Zieh ${n} Felder weiter`), dice, P(`Von ${nameOf(walk.from)} nach`), tile(pos), game.passed && el('small', {}, `Über „Los“: +${money(game.go)}`), btn('Weiter', () => { clearInterval(timer); ok(); }, 'main')))));
-    drawBoard(cv, walk);
+    const l = lageNow(), cv = l ? edge() : el('canvas', { className: 'way' }), walk = { from: game.from, n, at: 0 }, pos = current(game).pos, color = COLORS[c].bg;
+    let ahead = l ? 3 : 0, beat = 0; // erst zeigt der Pfeil kurz auf das alte Feld
+    const draw = () => (l ? paintEdge(cv, l, { walk, tokens: B.alive(game).filter((k) => k.color !== c).map((k) => ({ i: k.pos, color: COLORS[k.color].bg })), arrow: { i: (walk.from + walk.at) % 40, color, back: walk.at === n ? (beat % 2) * 14 : 0 } }) : drawBoard(cv, walk));
+    const timer = setInterval(() => {
+      if (!cv.isConnected) return clearInterval(timer);
+      if (ahead) { ahead--; return; }
+      if (walk.at < n) { walk.at++; beep(300 + walk.at * 30); } else { beat++; if (!l) return clearInterval(timer); }
+      draw();
+    }, l ? 330 : 230);
+    const text = [el('h2', {}, `Zieh ${n} Felder weiter`), dice, P(`Von ${nameOf(walk.from)} nach`), tile(pos), game.passed && el('small', {}, `Über „Los“: +${money(game.go)}`), btn('Weiter', () => { clearInterval(timer); ok(); }, 'main')];
+    if (l) show(el('section', { className: `screen sheet rim ${face(c)}`, style: paint(c) }, el('div', {}, text)), cv);
+    else show(el('section', { className: `screen sheet walk ${face(c)}`, style: paint(c) }, el('div', {}, cv, el('div', { className: 'mitte' }, text))));
+    draw();
   });
 }
-
 async function bail() {
   const forced = game.phase === 'bail', c = current(game).color, n = game.dice ? game.dice[0] + game.dice[1] : 0;
   if (!(await must(c, BANK, BAIL, () => B.payBail(game, BAIL)))) return;
@@ -501,7 +521,7 @@ async function land() {
   const l = B.landing(game), i = l.f.i, c = current(game).color, p = current(game);
   if (l.kind === 'free') return offer(c, i);
   if (l.kind === 'event') return event(c);
-  if (l.kind === 'arrest') { await tell(c, 'Ab ins Gefängnis!', P('Stell deine Figur ins Gefängnis. Geld für „Los“ gibt es dabei nicht.')); B.goToJail(game); note = 'Du sitzt im Gefängnis'; save(); return turn(); }
+  if (l.kind === 'arrest') { aim = B.JAIL; await tell(c, 'Ab ins Gefängnis!', P('Stell deine Figur ins Gefängnis. Geld für „Los“ gibt es dabei nicht.')); aim = null; B.goToJail(game); note = 'Du sitzt im Gefängnis'; save(); return turn(); }
   if (l.kind === 'rent') return rent(c, i, l.owner);
   if (l.kind === 'tax') {
     const n = await learn(c, board.tax, i, 'Wie viel steht auf dem Steuerfeld?');
@@ -760,9 +780,10 @@ function popup(title, text, ...buttons) {
   const box = el('div', { className: 'popup', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, el('div', {}, el('h2', {}, title), P(text), buttons.map(([t, then, cls]) => btn(t, close(then), cls))));
   document.body.append(box); box.querySelector('button').focus();
 }
+const reload = () => (frame ? window.parent : window).location.reload();
 function restart() {
   toast('Neue Version wird geladen …', 8000);
-  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+  navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
   fresh.postMessage('jetzt');
 }
 function offerUpdate() {
@@ -771,7 +792,7 @@ function offerUpdate() {
     if (asked) return;
     asked = true;
     popup('Neue Version', `Es gibt eine neue Version von ZapBank. Dafür startet die App kurz neu.${game ? ' Euer Spielstand bleibt erhalten.' : ''}`, ['Jetzt neu starten', restart, 'dark'], ['Später']);
-  } else if (document.querySelector('.ring') && !told) {
+  } else if (document.querySelector('#mitte') && !told) {
     told = true;
     popup('Neue Version', 'Es gibt eine neue Version von ZapBank. Spielt ruhig weiter: Ihr könnt sie nach der Partie auf der Startseite laden.', ['Alles klar', null, 'dark']);
   }
@@ -788,9 +809,10 @@ async function watchUpdates() {
 }
 
 // Dreht das Gerät die Anzeige, wird der Tisch neu gelegt. Andere Blätter richten sich beim nächsten Schritt aus.
-addEventListener('resize', () => { if (document.querySelector('.ring')) table(); });
-loadPhoto();
+addEventListener('resize', () => { if (document.querySelector('#mitte')) table(); });
+localStorage.removeItem('zapbank.photo'); // Rest der früheren Fotofunktion
+document.fonts?.load('800 17px Rubik').then(() => { if (document.querySelector('#mitte')) table(); }).catch(() => {}); // Namen am Rand mit der richtigen Schrift ausmessen
 start();
 if (store.get('version', VERSION) < VERSION) toast(`ZapBank ist jetzt auf Version ${VERSION}`, 3000);
 store.set('version', VERSION);
-if ('serviceWorker' in navigator && window.top === window) watchUpdates().catch(() => {});
+if ('serviceWorker' in navigator && (frame || window.top === window)) watchUpdates().catch(() => {});
