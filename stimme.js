@@ -31,10 +31,10 @@ export function guess(frames, models) {
   return near(models.links) <= near(models.rechts) ? 'links' : 'rechts';
 }
 
-// Tonhöhe in Hertz oder 0, wenn kein klarer Ton da ist (Rauschen, Pusten). wave: 2048 Werte
+// Tonhöhe in Hertz oder 0, wenn kein klarer Ton da ist (Rauschen, Pusten). wave: 3072 Werte, genug für eine tiefe Männerstimme bis 62 Hertz
 export function pitchOf(wave, rate) {
   const n = wave.length >> 2, x = new Float32Array(n), hz = rate / 4; for (let i = 0; i < n; i++) x[i] = (wave[i * 4] + wave[i * 4 + 1] + wave[i * 4 + 2] + wave[i * 4 + 3]) / 4;
-  const lo = Math.floor(hz / 900), hi = Math.min(n >> 1, Math.ceil(hz / 85)), v = new Float32Array(hi + 2); let top = 0;
+  const lo = Math.floor(hz / 900), hi = Math.min(n >> 1, Math.ceil(hz / 62)), v = new Float32Array(hi + 2); let top = 0;
   for (let k = lo - 1; k <= hi + 1; k++) { let r = 0, m = 1e-9; for (let i = 0; i < n - k; i++) { r += x[i] * x[i + k]; m += x[i] * x[i] + x[i + k] * x[i + k]; } v[k] = (2 * r) / m; }
   for (let k = lo; k <= hi; k++) if (v[k] > v[k - 1] && v[k] >= v[k + 1]) top = Math.max(top, v[k]);
   if (top < 0.8) return 0;
@@ -48,15 +48,17 @@ export async function openMic() {
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { ctx.close(); throw e; }
   await ctx.resume();
   const node = ctx.createAnalyser(); node.fftSize = FFT; node.smoothingTimeConstant = 0; node.minDecibels = -110; node.maxDecibels = -10; const src = ctx.createMediaStreamSource(stream); src.connect(node);
-  const deep = ctx.createAnalyser(), long = new Float32Array(2048); deep.fftSize = 2048; src.connect(deep);
+  const deep = ctx.createAnalyser(), long = new Float32Array(4096); deep.fftSize = 4096; src.connect(deep);
   const wave = new Float32Array(FFT), bins = new Float32Array(FFT / 2), shape = maker(ctx.sampleRate);
-  const mic = { level: 0, floor: -55, top: 26, onWord: null, talking: false, pitch() { if (mic.level < 0.05) return 0; deep.getFloatTimeDomainData(long); return pitchOf(long, ctx.sampleRate); }, stop() { cancelAnimationFrame(raf); src.disconnect(); for (const t of stream.getTracks()) t.stop(); ctx.close(); } };
-  let raf, before = [], word = null, quiet = 0, began = 0, smooth = -80, begun = performance.now();
+  const mic = { level: 0, floor: -55, top: 26, onWord: null, talking: false, pitch() { if (smooth < mic.floor + 3) return 0; deep.getFloatTimeDomainData(long); const f = pitchOf(long.subarray(1024), ctx.sampleRate); if (f) sang = performance.now(); return f; }, // Tiefe Töne sind leise, darum zählt schon wenig über dem Grundrauschen
+    // Tonhöhe in Halbtönen über 110 Hertz oder null. Einzelne Ausreißer fallen weg, weil der mittlere der letzten drei Töne gilt
+    tone() { const f = mic.pitch(); if (!f) { if (performance.now() - sang > 250) tones = []; return null; } tones = [...tones, 12 * Math.log2(f / 110)].slice(-3); return [...tones].sort((a, b) => a - b)[tones.length >> 1]; }, stop() { cancelAnimationFrame(raf); src.disconnect(); for (const t of stream.getTracks()) t.stop(); ctx.close(); } };
+  let raf, sang = -1e9, tones = [], before = [], word = null, quiet = 0, began = 0, smooth = -80, begun = performance.now();
   const listen = (now) => {
     raf = requestAnimationFrame(listen);
     node.getFloatTimeDomainData(wave); let s = 0; for (const v of wave) s += v * v; const db = 10 * Math.log10(s / FFT + 1e-9);
     // Grundrauschen: sinkt schnell mit, steigt nur langsam. In den ersten Augenblicken stellt es sich ein.
-    if (now - begun < 500) mic.floor = now - begun < 60 ? db : Math.min(-28, Math.max(mic.floor * 0.8 + db * 0.2, -85)); else mic.floor += db < mic.floor ? (db - mic.floor) * 0.1 : mic.talking ? 0.002 : 0.02;
+    if (now - begun < 500) mic.floor = now - begun < 60 ? db : Math.min(-28, Math.max(mic.floor * 0.8 + db * 0.2, -85)); else mic.floor += db < mic.floor ? (db - mic.floor) * 0.1 : now - sang < 200 ? 0 : mic.talking ? 0.002 : 0.02;
     smooth += (db - smooth) * (db > smooth ? 0.45 : 0.16); const over = smooth - mic.floor - 7;
     mic.top = Math.max(18, over > mic.top ? mic.top + (over - mic.top) * 0.05 : mic.top - 0.004); mic.level = Math.min(1, Math.max(0, over / mic.top)); // 0 still, 1 sehr laut
     const loud = db > mic.floor + (mic.talking ? 7 : 11);

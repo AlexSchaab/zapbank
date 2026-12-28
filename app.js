@@ -5,10 +5,11 @@ import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { RUFE, RUNDE, padsFor, playAll, seatsFor } from './runde.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, KOOP, LEVELS, levelOf, play, wide } from './play.js';
+import { ladderOf } from './stimmspiele.js';
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 28; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 29; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -998,6 +999,7 @@ async function voiceGame(g, players, more) {
   try {
     for (const [i, p] of players.entries()) {
       if (duel) await ask(p.color, [el('h2', {}, `${p.name} ist dran`), i > 0 && P(`${players[0].name} hat ${points[0]} Punkte.`), P(mic ? g.how : g.touch)], [['Los', true, 'main']]);
+      if (mic && g.voice === 'pitch' && !(await learnRange(mic, p))) { mic.stop(); mic = null; }
       if (mic && g.voice === 'words' && !(await learnWords(mic, p))) { mic.stop(); mic = null; }
       show();
       last = await play(app, g, [p], { rots: [turnOf(p.color)], tone: mic ? () => {} : sound, ...more, mic, open: duel });
@@ -1006,6 +1008,32 @@ async function voiceGame(g, players, more) {
     }
   } finally { mic?.stop(); }
   return duel ? { winner: points[0] === points[1] ? -1 : points[0] > points[1] ? 0 : 1 } : last;
+}
+// Jede Stimme liegt woanders: Einmal ganz tief und einmal hoch singen, danach reicht die Leiter genau von unten bis oben.
+function learnRange(mic, p) {
+  const key = `umfang.${p.color}.${p.name}`, LEAST = 5; let known = store.get(key, null), low = null, held = [], deep = 0; // deep: wie lange nach dem tiefen Ton noch nichts Höheres kam
+  return new Promise((ok) => {
+    const head = el('h2', {}), info = el('p', { role: 'status' }), bar = el('i'), dot = el('i'), ladder = el('div', { className: 'ladder', ariaHidden: 'true' }), go = btn('Los', () => end(true), 'main'), again = btn('Neu einstellen', () => { known = low = null; held = []; deep = 0; draw(); }, 'ghost'), meter = el('div', { className: 'meter' }, bar);
+    let timer = 0; const end = (v) => { clearInterval(timer); if (v) mic.range = known; ok(v); };
+    const draw = (hint) => {
+      go.hidden = again.hidden = ladder.hidden = !known; meter.hidden = !!known;
+      head.textContent = known ? 'Sing die Leiter hoch und runter' : low === null ? 'Sing deinen tiefsten Ton' : 'Und jetzt deinen höchsten';
+      info.textContent = hint || (known ? 'Der Punkt zeigt deinen Ton: tief ist unten, hoch ist oben.' : low === null ? 'So tief, wie es bequem geht, und kurz halten: Muuuuh!' : 'So hoch, wie es bequem geht, und kurz halten: Iiiiih!');
+      if (known) ladder.replaceChildren(...ladderOf(known).map((k) => el('span', { style: `bottom:${((k.v - known.lo) / (known.hi - known.lo)) * 100}%` }, k.name)), dot);
+    };
+    const hear = () => {
+      if (!head.isConnected) return clearInterval(timer);
+      const v = mic.tone();
+      if (known) { dot.hidden = v === null; if (v !== null) dot.style.bottom = `${Math.min(1, Math.max(0, (v - known.lo) / (known.hi - known.lo))) * 100}%`; return; }
+      // Ein Ton zählt, wenn er eine knappe Sekunde ungefähr gleich bleibt
+      if (v !== null && low !== null && v < low + LEAST) { held = []; if (++deep === 40) draw('Das ist noch nicht viel höher. Trau dich, noch höher!'); } else if (v === null) held = held.slice(1); else { held.push(v); if (Math.max(...held) - Math.min(...held) > 3) held = [v]; }
+      bar.style.width = `${Math.min(1, held.length / 16) * 100}%`; if (held.length < 16) return; bar.style.width = '0';
+      const tone = [...held].sort((a, b) => a - b)[8]; held = [];
+      if (low === null) { low = tone; beep(330); return draw(); }
+      known = { lo: low + 0.5, hi: tone - 0.5 }; store.set(key, known); beep(520, 780); draw(); // ein kleiner Rand, damit man unten und oben sicher ankommt
+    };
+    sheet(p.color, head, info, meter, ladder, go, again, btn('Lieber mit dem Finger', () => end(false), 'ghost')); draw(); timer = setInterval(hear, 50);
+  });
 }
 // Jede Stimme klingt anders: Einmal „links“ und „rechts“ vorsagen, danach kennt die App sie auf diesem Gerät.
 function learnWords(mic, p) {

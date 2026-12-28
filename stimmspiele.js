@@ -6,6 +6,10 @@ const clamp = (v, a, b) => max(a, min(b, v));
 // Lautstärke-Anzeige am Rand
 const meter = (a) => { if (!a.mic) return; const { c } = a, h = (a.h - a.top) * 0.5, y = a.top + (a.h - a.top) * 0.25; box(c, 2, y, 3, h, 1.5, 'rgba(255,255,255,.2)'); const k = h * a.mic.level; box(c, 2, y + h - k, 3, k, 1.5, a.mic.level > 0.85 ? '#ff5a4a' : '#ffd23e'); };
 
+// Tonleiter zwischen dem tiefsten und dem höchsten Ton (Halbtöne über dem tiefen A). Bei großem Umfang nur jeder zweite Ton
+const NAMES = ['A', '', 'H', 'C', '', 'D', '', 'E', 'F', '', 'G', ''];
+export function ladderOf({ lo, hi }) { const l = []; for (let v = Math.ceil(lo); v <= hi; v++) { const name = NAMES[((v % 12) + 12) % 12]; if (name) l.push({ v, name }); } return l.length > 12 ? l.filter((_, i) => i % 2 === 0) : l; }
+
 export const STIMME = [
   { id: 'rufkugel', name: 'Rufkugel', voice: 'words', unit: true, most: true, secs: [48, 42, 38, 34], goal: [8, 12, 16, 20],
     how: 'Ruf laut „links“ oder „rechts“, dann springt die Kugel eine Spur weiter. Weich allen Hindernissen aus!', touch: 'Tipp links oder rechts auf den Bildschirm, dann springt die Kugel eine Spur weiter.',
@@ -106,17 +110,16 @@ export const STIMME = [
     } },
 
   { id: 'singvogel', name: 'Singvogel', voice: 'pitch', unit: true, most: true, secs: [50, 50, 48, 46], goal: [22, 34, 46, 56],
-    how: 'Sing einen Ton: Je höher du singst, desto höher fliegt der Vogel, je tiefer, desto tiefer. Sammle die Noten ein!', touch: 'Leg den Finger auf den Bildschirm: Der Vogel fliegt auf die Höhe deines Fingers. Sammle die Noten ein!',
+    how: 'Sing die Tonleiter: Ein tiefer Ton bringt den Vogel nach unten, ein hoher nach oben. Sammle die Noten ein!', touch: 'Leg den Finger auf den Bildschirm: Der Vogel fliegt auf die Höhe deines Fingers. Sammle die Noten ein!',
     make(a) {
-      const { c } = a, L = a.lv, H = a.h - a.top, X = a.w * 0.25, V = [17, 21, 26, 31][L], SPAN = [6, 8, 9, 10][L]; let y = 0.5, want = 0.5, mid = 0, heard = [], sing = 0, wing = 0, next = a.w * 0.6, phase = random() * 6, made = 0, x = 0, dizzy = 0; const notes = [], clouds = [], fx = [];
-      const Y = (v) => a.top + 6 + v * (H - 16), finger = (p) => { want = clamp((p.y - a.top - 6) / (H - 16), 0, 1); sing = a.t; };
+      const { c } = a, L = a.lv, H = a.h - a.top, X = a.w * 0.25, V = [17, 21, 26, 31][L], R = a.mic?.range || { lo: 0, hi: 12 }; let y = 0.5, want = 0.5, sing = 0, wing = 0, next = a.w * 0.6, phase = random() * 6, made = 0, x = 0, dizzy = 0; const notes = [], clouds = [], fx = [];
+      const steps = ladderOf(R).map((k) => ({ name: k.name, y: 1 - (k.v - R.lo) / (R.hi - R.lo) })), Y = (v) => a.top + 6 + v * (H - 16), finger = (p) => { want = clamp((p.y - a.top - 6) / (H - 16), 0, 1); sing = a.t; };
       return {
-        down: finger, move: finger,
+        at: () => y, down: finger, move: finger,
         step(dt) {
           const q = dt / 1000; x += V * q; wing += dt / (a.t - sing < 200 ? 55 : 130);
           if (a.mic) {
-            const f = a.mic.pitch(); // Der eigene mittlere Ton wird am Anfang gelernt und wandert langsam mit
-            if (f) { const tone = 12 * Math.log2(f / 110); sing = a.t; if (heard.length < 25) { heard.push(tone); mid = [...heard].sort((p, q) => p - q)[heard.length >> 1]; } else mid += clamp(tone - mid, -6, 6) * 0.0012; want = clamp(0.5 - (tone - mid) / (2 * SPAN), 0, 1); } else if (a.t - sing > 500) want += (1 - want) * 0.6 * q; // ohne Ton sinkt der Vogel
+            const v = a.mic.tone(); if (v !== null) { sing = a.t; want = clamp(1 - (v - R.lo) / (R.hi - R.lo), 0, 1); } // Der eigene tiefste und höchste Ton aus der Einstellung sind unten und oben. Ohne Ton bleibt der Vogel auf seiner Höhe
           }
           y += clamp(want - y, -1.5 * q, 1.5 * q);
           while (next < x + a.w + 20) { const wave = 0.5 + [0.32, 0.36, 0.4, 0.42][L] * sin(phase); notes.push({ x: next, y: wave, k: made % 4 }); if (L > 1 && made % 7 === 5) clouds.push({ x: next + 3, y: wave > 0.5 ? wave - 0.42 : wave + 0.42 }); phase += [0.42, 0.55, 0.7, 0.82][L]; next += [16, 15, 14, 14][L]; made++; }
@@ -127,14 +130,14 @@ export const STIMME = [
         },
         draw() {
           const w = a.w, h = a.h, g = c.createLinearGradient(0, a.top, 0, h); g.addColorStop(0, '#35c2b0'); g.addColorStop(0.65, '#c6f0c0'); g.addColorStop(1, '#fff3c4'); c.fillStyle = g; c.fillRect(0, 0, w, h);
-          for (let i = 0; i < 5; i++) line(c, 0, Y(0.1 + i * 0.2), w, Y(0.1 + i * 0.2), 0.35, 'rgba(27,60,60,.28)');
+          for (const k of steps) line(c, a.mic ? 9 : 0, Y(k.y), w, Y(k.y), 0.35, 'rgba(27,60,60,.28)');
           for (let i = 0; i < 9; i++) { const s = w / 5, p = ((i * s - x * 0.4) % (s * 9) + s * 9) % (s * 9) - s; box(c, p + s * 0.4, h - 16, 2, 16, 0, '#7a4a20'); circle(c, p + s * 0.4 + 1, h - 18, 8 + (i % 3) * 2, i % 2 ? '#e8739a' : '#f7a3bd'); }
           for (const n of notes) { if (n.got) continue; const p = X + n.x - x, v = Y(n.y) + sin(a.t / 250 + n.x) * 0.6, col = ['#d8322f', '#8e2c86', '#1d5fbf', '#e07a10'][n.k]; oval(c, p, v, 2.5, 1.9, col, -0.35); line(c, p + 2.1, v - 0.6, p + 2.1, v - 8, 0.8, col); line(c, p + 2.1, v - 8, p + 5, v - 6, 1.2, col); }
           for (const k of clouds) { const p = X + k.x - x, v = Y(k.y); oval(c, p, v, 7, 3.6, '#4c4a66'); oval(c, p - 3, v - 2.4, 4, 3, '#5d5b7c'); oval(c, p + 3, v - 2, 3.6, 2.8, '#5d5b7c'); if (floor(a.t / 200) % 3) poly(c, [[p - 1, v + 3], [p + 2, v + 3], [p + 0.5, v + 6], [p + 2.4, v + 6], [p - 1.6, v + 11], [p - 0.4, v + 7.4], [p - 2.2, v + 7.4]], '#ffd23e'); }
           for (const f of fx) { const k = (a.t - f.at) / 400; if (k > 1) continue; c.globalAlpha = 1 - k; c.strokeStyle = '#fff'; c.lineWidth = 1; c.beginPath(); c.arc(f.x, f.y, 3 + k * 9, 0, TAU); c.stroke(); c.globalAlpha = 1; }
           const v = Y(y), up = sin(wing) * 3.5; c.save(); c.translate(X, v); c.rotate(clamp((want - y) * 1.6, -0.5, 0.5) + (a.t < dizzy ? sin(a.t / 40) * 0.4 : 0)); poly(c, [[-6, 0], [-12, -3], [-11, 2.5]], '#c9551f'); oval(c, 0, 0, 7, 5.6, '#ff8a3c'); oval(c, 1, 2, 4.8, 3.2, '#ffe2b8'); oval(c, -1.5, -1 - up * 0.35, 4, 2 + abs(up) * 0.6, '#d9642a', -0.3); circle(c, 3.6, -2, 1.7, '#fff'); circle(c, 4.1, -2, 0.85, '#1b1420');
           const open = a.t - sing < 200 ? 1.6 : 0.3; poly(c, [[6.2, -1.2], [10, -0.4 - open * 0.4], [6.4, 0]], '#ffd23e'); poly(c, [[6.2, 0.2], [9.4, 0.4 + open], [6, 1.4]], '#f0b020'); c.restore();
-          if (a.mic && heard.length < 25) { box(c, w * 0.12, a.top + 5, w * 0.76, 14, 7, 'rgba(27,20,32,.75)'); a.text('Sing los: laaaa!', w / 2, a.top + 12, 8, '#ffd23e'); }
+          if (a.mic) { const on = a.t - sing < 200, near = steps.reduce((p, k) => (abs(k.y - want) < abs(p.y - want) ? k : p)), size = min(5, (H - 16) / steps.length * 0.8); box(c, 0, a.top, 9, H, 0, 'rgba(27,20,32,.55)'); for (const k of steps) { if (on && k === near) box(c, 0.5, Y(k.y) - size * 0.6, 8, size * 1.2, 1.2, '#ffd23e'); a.text(k.name, 4.5, Y(k.y), size, on && k === near ? '#1b1420' : '#fff'); } }
         },
       };
     } },

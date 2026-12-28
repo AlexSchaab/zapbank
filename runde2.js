@@ -261,7 +261,7 @@ export const RUFE = [
 
   { id: 'sirene', name: 'Sirene', secs: 400, voice: true, show: (v) => `${v} Töne`, how: 'Reihum: Drück deinen Knopf und heul wie eine Sirene, vom tiefsten bis zum höchsten Ton. Du hast fünf Sekunden. Der größte Abstand gewinnt.',
     make(s) {
-      const { c } = s, BONUS = [1.35, 1.2, 1.08, 1], best = Array(s.n).fill(0), LOW = 12 * Math.log2(80 / 110), SPAN = 42; let lo = 0, hi = 0, tone = null, heard = 0, last = null, same = 0, loud = 0, plan = [0, 0], poll = 0; const ang = (v) => -PI * 1.25 + clamp((v - LOW) / SPAN, 0, 1) * PI * 1.5;
+      const { c } = s, BONUS = [1.35, 1.2, 1.08, 1], best = Array(s.n).fill(0), LOW = 12 * Math.log2(65 / 110), SPAN = 45; let lo = 0, hi = 0, tone = null, heard = 0, last = null, same = 0, loud = 0, plan = [0, 0], poll = 0; const ang = (v) => -PI * 1.25 + clamp((v - LOW) / SPAN, 0, 1) * PI * 1.5;
       const o = takeTurns(s, s.n === 2 ? 2 : 1, 11000, {
         begin(i) { tone = last = null; heard = same = loud = 0; const m = rnd(4, 12), w = rnd(5, [10, 12, 14, 16][s.lv[i]]) / 2; plan = [m - w, m + w]; },
         hear(i, dt, t) {
