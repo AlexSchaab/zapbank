@@ -23,9 +23,16 @@ const NAMES = [
   'Frei Parken', 'Theaterstraße', 'Ereignisfeld', 'Museumstraße', 'Opernplatz', 'Nordbahnhof', 'Lessingstraße', 'Schillerstraße', 'Telekommunikation', 'Goethestraße',
   'Gehen Sie in das Gefängnis', 'Rathausplatz', 'Hauptstraße', 'Gemeinschaftsfeld', 'Bahnhofstraße', 'Hauptbahnhof', 'Ereignisfeld', 'Parkstraße', 'Zusatzsteuer', 'Schlossallee',
 ];
+// Kaufpreise und Steuern in Tausend, wie sie auf dem Spielbrett stehen. 0: Hier steht kein Betrag.
+const PRICES = [
+  0, 600, 0, 600, 2000, 2000, 1000, 0, 1000, 1200,
+  0, 1400, 1500, 1400, 1600, 2000, 1800, 0, 1800, 2000,
+  0, 2200, 0, 2200, 2400, 2000, 2600, 2600, 1500, 2800,
+  0, 3000, 3000, 0, 3200, 2000, 0, 3500, 1000, 4000,
+];
 export const FIELDS = [...TRACK].map((t, i) => {
   const own = t in GROUPS;
-  return { i, t, own, street: own && t !== 'S' && t !== 'U', name: NAMES[i] };
+  return { i, t, own, street: own && t !== 'S' && t !== 'U', name: NAMES[i], price: PRICES[i] };
 });
 export const groupOf = (i) => FIELDS.filter((f) => f.t === FIELDS[i].t);
 

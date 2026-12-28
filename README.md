@@ -16,7 +16,7 @@ Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit H
 - `app.js`: Oberfläche
 - `sw.js`: Offline-Betrieb. Bei jeder Änderung `CACHE` und `VERSION` in `app.js` hochzählen, dann bietet die App die neue Version an.
 
-Preise und Mieten sind nicht enthalten. Die App fragt sie beim ersten Mal von der Besitzkarte ab und merkt sie sich auf dem Gerät.
+Kaufpreise und Steuern stehen in `bank.js` und lassen sich in der App ändern. Mieten, Hauspreise und Hypotheken fragt die App beim ersten Mal von der Besitzkarte ab und merkt sie sich auf dem Gerät.
 
 Lokal starten: `python3 -m http.server 8000`, dann `http://localhost:8000` öffnen.
 

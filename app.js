@@ -5,7 +5,7 @@ import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 9; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 10; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -18,7 +18,7 @@ const store = {
 let game = store.get('game', null);
 if (game?.v !== 2) game = null; // Spielstände der ersten Fassung passen nicht mehr
 // Was auf den Besitzkarten steht, gibt man einmal ein. Danach weiß es die App.
-const board = { fields: {}, house: {}, station: [], tax: {}, ...store.get('board', {}) };
+const board = { fields: {}, house: {}, station: [], price: {}, ...store.get('board', {}) };
 let scale = store.get('scale', 0) || defaultScale();
 const save = () => store.set('game', game);
 const saveBoard = () => store.set('board', board);
@@ -351,7 +351,8 @@ async function learn(color, obj, key, title) {
   if (n) { obj[key] = n; saveBoard(); }
   return n;
 }
-const priceOf = (color, i) => learn(color, info(i), 'price', `Kaufpreis von ${nameOf(i)}?`);
+const priceNow = (i) => board.price[i] || FIELDS[i].price; // vom Spielbrett, außer jemand hat den Betrag geändert
+async function changePrice(color, i, title) { const n = await amount(color, title, `Auf dem Spielbrett steht ${money(FIELDS[i].price)}.`); if (n) { board.price[i] = n; saveBoard(); } }
 const houseCost = (color, i) => learn(color, board.house, FIELDS[i].t, `Was kostet ein Haus bei ${GROUPS[FIELDS[i].t][0]}?`);
 
 // ---- Karten ----
@@ -571,10 +572,9 @@ async function land() {
   if (l.kind === 'arrest') { aim = B.JAIL; await tell(c, 'Ab ins Gefängnis!', P('Stell deine Figur ins Gefängnis. Geld für „Los“ gibt es dabei nicht.')); aim = null; B.goToJail(game); note = 'Du sitzt im Gefängnis'; save(); return turn(); }
   if (l.kind === 'rent') return rent(c, i, l.owner);
   if (l.kind === 'tax') {
-    const n = await learn(c, board.tax, i, 'Wie viel steht auf dem Steuerfeld?');
-    if (!n) return table();
+    const n = priceNow(i);
     const a = await ask(c, [el('h2', {}, 'Steuern sind fällig'), el('div', { className: 'big' }, money(n))], [['Bezahlen', 1, 'main'], ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']]);
-    if (a === 2) { delete board.tax[i]; return land(); }
+    if (a === 2) { await changePrice(c, i, `Wie hoch ist die ${nameOf(i)}?`); return land(); }
     if (!a) return table();
     if (await must(c, BANK, n, () => B.transfer(game, c, BANK, n, 'Steuer', () => B.settleField(game)))) { note = `Du hast ${money(n)} Steuern gezahlt`; turn(); }
     return;
@@ -584,15 +584,14 @@ async function land() {
 }
 
 async function offer(c, i) {
-  const known = info(i).price, name = nameOf(i);
-  const a = await ask(c, [el('h2', {}, 'Dieses Feld ist noch frei'), tile(i), P(known ? `Es kostet ${money(known)}. Du hast ${money(player(game, c).balance)}.` : 'Such die Besitzkarte heraus. Der Preis steht darauf.')],
-    [[known ? `Kaufen für ${money(known)}` : 'Kaufen', 'buy', 'main'], ['Versteigern', 'auction'], ['Nicht kaufen', 'no', 'ghost'], ['Feld benennen', 'name', 'ghost'], ['Zum Tisch', '', 'ghost']]);
+  const n = priceNow(i), name = nameOf(i);
+  const a = await ask(c, [el('h2', {}, 'Dieses Feld ist noch frei'), tile(i), P(`Es kostet ${money(n)}. Du hast ${money(player(game, c).balance)}.`)],
+    [[`Kaufen für ${money(n)}`, 'buy', 'main'], ['Versteigern', 'auction'], ['Nicht kaufen', 'no', 'ghost'], ['Preis ändern', 'price', 'ghost'], ['Feld benennen', 'name', 'ghost'], ['Zum Tisch', '', 'ghost']]);
   if (a === 'no') { done(`${name} bleibt frei`); return turn(); }
   if (a === 'name') { await rename(c, i); return turn(); }
+  if (a === 'price') { await changePrice(c, i, `Kaufpreis von ${name}?`); return turn(); }
   if (a === 'auction') return auction(i);
   if (!a) return table();
-  const n = await priceOf(c, i);
-  if (!n) return turn();
   if (player(game, c).balance < n) { toast('Dafür reicht dein Geld nicht', 2500); return turn(); }
   if (await askCard({ expect: c, title: 'Karte auflegen zum Kaufen', sub: money(n) }) && B.buy(game, c, i, n)) { kaching(); done(`Nimm dir die Besitzkarte ${name}`); }
   turn();
@@ -815,7 +814,7 @@ async function deed(color, i, back) {
       !o.mort && !B.groupBuilt(game, i) && ['Hypothek aufnehmen', 'mort'], o.mort && ['Hypothek auslösen', 'redeem'], ['Feld benennen', 'name', 'ghost'], ['Werte neu eingeben', 'reset', 'ghost'], ['Zurück', '', 'ghost']].filter(Boolean));
   if (!a) return holdings(color, back);
   if (a === 'name') await rename(color, i);
-  if (a === 'reset') { board.fields[i] = { name: board.fields[i]?.name, rent: [] }; delete board.house[f.t]; if (f.t === 'S') board.station = []; saveBoard(); toast('Die App fragt beim nächsten Mal neu', 2500); }
+  if (a === 'reset') { delete board.price[i]; board.fields[i] = { name: board.fields[i]?.name, rent: [] }; delete board.house[f.t]; if (f.t === 'S') board.station = []; saveBoard(); toast('Die App fragt beim nächsten Mal neu', 2500); }
   const paid = async (n, run, text) => {
     if (!n) return;
     if (p.balance < n) return toast('Dafür reicht dein Geld nicht', 2500);
