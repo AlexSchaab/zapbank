@@ -2,9 +2,10 @@ import * as B from './bank.js';
 import { CardReader, CODES, defaultScale } from './card.js';
 import { drawEmil } from './games.js';
 import { along, drawEdge, geometry, turned } from './rand.js';
-import { GAMES, CALM, ARCADE, AUSBRUCH, LEVELS, levelOf, play, wide } from './play.js';
+import { guess, openMic } from './stimme.js';
+import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 8; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 9; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -97,7 +98,7 @@ function start() {
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
-    btn('41 Minispiele üben', practice),
+    btn('44 Minispiele üben', practice),
     btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
@@ -122,7 +123,7 @@ function seatOf(p) {
   for (let k = (((angleNow() - game.angle) / 90) % 4 + 4) % 4; k > 0; k--) { if (side % 2 === 0) at = 1 - at; side = (side + 3) % 4; }
   return { side, at };
 }
-const turnOf = (color) => seatOf(player(game, color))?.side ?? 0;
+const turnOf = (color) => (game ? seatOf(player(game, color))?.side ?? 0 : 0); // beim Üben gibt es kein Spiel
 const face = (color) => `r${game ? turnOf(color) : 0}`;
 // Reihenfolge rund um den Tisch, im Uhrzeigersinn ab oben links
 const around = ({ side, at }) => [2 + 1 - at, 3 + 1 - at, at, 1 + at][side];
@@ -131,6 +132,7 @@ const around = ({ side, at }) => [2 + 1 - at, 3 + 1 - at, at, 1 + at][side];
 const OPTIONS = [
   ['casino', 'Casino', 'Vor dem Würfeln darf jeder einmal zocken. Wer gewinnt, steigt auf.', false],
   ['minis', 'Minispiele auf Ereignisfeldern', 'Aus: Emil bringt dort einfach Geld oder eine Rechnung.', true],
+  ['stimme', 'Spiele mit der Stimme', 'Rufen und Töne machen. Das Mikrofon hört nur in diesen Spielen zu, nichts verlässt das Gerät.', true],
   ['rand', 'Brett am Bildschirmrand', 'Das Gerät liegt in der Brettmitte und zeigt auf die echten Felder.', true],
 ];
 const lastOptions = () => Object.fromEntries(OPTIONS.map(([k, , , d]) => [k, store.get('options', {})[k] ?? d]));
@@ -504,9 +506,9 @@ async function bail() {
 }
 // ---- Casino: erst der Einsatz, dann gibt die App ein Spiel vor. Je höher der Tisch, desto schwerer. ----
 const TABLES = [
-  ['gluehwurm', 'pilzkorb', 'frost', 'laternen', 'schafe', 'angeln', 'igel'],
+  ['gluehwurm', 'pilzkorb', 'frost', 'laternen', 'schafe', 'angeln', 'igel', 'schreiflug'],
   ['socken', 'blase', 'steine', 'maulwurf', 'drachen', 'schatten', 'ei', 'murmeln', 'obst'],
-  ['frosch', 'kisten', 'uhrwerk', 'sternbild', 'wolken', 'kristall', 'mauer', 'hyper', 'puck', 'takt'],
+  ['frosch', 'kisten', 'uhrwerk', 'sternbild', 'wolken', 'kristall', 'mauer', 'hyper', 'puck', 'takt', 'rufkugel', 'schreiflug', 'tonsprung'],
   ['pong', 'flitzer', 'golf', 'asteroiden', 'schlange', 'kreisel', 'stadt', 'kopfueber'],
   ['lichtspur', 'laser', 'mond', 'komet', 'rohre', 'stadt', 'asteroiden', 'kreisel'],
 ];
@@ -521,7 +523,7 @@ function casino() {
   app.firstChild.classList.add('casino');
 }
 async function bet(table) {
-  const c = current(game).color, recent = store.get('recent', []), left = TABLES[table].filter((id) => !recent.includes(id)), id = any(left.length ? left : TABLES[table]);
+  const c = current(game).color, recent = store.get('recent', []), pool = TABLES[table].filter((id) => opt('stimme') || !STIMME.some((g) => g.id === id)), left = pool.filter((id) => !recent.includes(id)), id = any(left.length ? left : pool);
   if (!(await askCard({ expect: c, title: 'Karte auflegen für deinen Einsatz', sub: money(B.STAKES[table]) }))) return casino();
   if (B.placeBet(game, table, id)) { store.set('recent', [...recent, id].slice(-20)); save(); kaching(); }
   turn();
@@ -658,7 +660,7 @@ const any = (l) => l[Math.floor(Math.random() * l.length)];
 // sind alle Spiele gleich wahrscheinlich, sonst kommen meistens die Arcade-Spiele.
 function freshGame(players) {
   const recent = store.get('recent', []), small = Math.min(...players.map((p) => levelOf(p.age))) < 2;
-  const from = Math.random() < (small ? 0.5 : 0.8) ? ARCADE : CALM, left = from.filter((x) => !x.solo && !recent.includes(x.id)), g = any(left.length ? left : ARCADE);
+  const from = opt('stimme') && Math.random() < 0.15 ? STIMME : Math.random() < (small ? 0.5 : 0.8) ? ARCADE : CALM, left = from.filter((x) => !x.solo && !recent.includes(x.id)), g = any(left.length ? left : ARCADE);
   store.set('recent', [...recent, g.id].slice(-20));
   return g;
 }
@@ -709,14 +711,55 @@ async function runGame(g, players, more = {}) {
       const card = (p, i) => {
         const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
         const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { ready.add(i); beep(520); if (ready.size === players.length) ok(); else draw(); }, 'main', { disabled: ready.has(i) });
-        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, duel && btn('Text drehen', () => { r.turn(i); draw(); }, 'turn')));
+        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, duel && btn('Text drehen', () => { r.turn(i); draw(); }, 'turn')));
       };
       show(el('section', { className: 'screen versus' + (side ? ' side' : '') }, players.map(card)));
     };
     draw(); addEventListener('resize', draw);
   });
   removeEventListener('resize', draw); show();
+  if (g.voice) return voiceGame(g, players, more);
   return play(app, g, players, { rots: rotsFor(players).rots, tone: sound, ...more });
+}
+// Stimmspiele: Ein Mikrofon hört alle, darum spielt man zu zweit nacheinander. Töne bleiben aus, sonst hört die App sich selbst.
+async function voiceGame(g, players, more) {
+  const duel = players.length === 2, points = [], heard = !!navigator.mediaDevices?.getUserMedia; let last;
+  let mic = heard ? await openMic().catch(() => null) : null;
+  if (!mic) await tell(players[0].color, 'Mit dem Finger', P('Das Mikrofon ist nicht erlaubt oder nicht da.'), P(g.touch));
+  try {
+    for (const [i, p] of players.entries()) {
+      if (duel) await ask(p.color, [el('h2', {}, `${p.name} ist dran`), i > 0 && P(`${players[0].name} hat ${points[0]} Punkte.`), P(mic ? g.how : g.touch)], [['Los', true, 'main']]);
+      if (mic && g.voice === 'words' && !(await learnWords(mic, p))) { mic.stop(); mic = null; }
+      show();
+      last = await play(app, g, [p], { rots: [turnOf(p.color)], tone: mic ? () => {} : sound, ...more, mic, open: duel });
+      if (mic) mic.onWord = null;
+      points.push(last.score);
+    }
+  } finally { mic?.stop(); }
+  return duel ? { winner: points[0] === points[1] ? -1 : points[0] > points[1] ? 0 : 1 } : last;
+}
+// Jede Stimme klingt anders: Einmal „links“ und „rechts“ vorsagen, danach kennt die App sie auf diesem Gerät.
+function learnWords(mic, p) {
+  const key = `stimme.${p.color}.${p.name}`; let models = store.get(key, null);
+  mic.guess = (w) => guess(w, models);
+  return new Promise((ok) => {
+    const word = el('div', { className: 'big' }), info = el('p', { role: 'status' }), bar = el('i'), marks = el('div', { className: 'steps' }), again = btn('Neu vorsagen', () => { models = null; fresh = { links: [], rechts: [] }; draw(); }, 'ghost'), go = btn('Los', () => end(true), 'main');
+    let fresh = { links: [], rechts: [] }, timer = 0;
+    const end = (v) => { clearInterval(timer); mic.onWord = null; ok(v); };
+    const turnWord = () => (fresh.links.length <= fresh.rechts.length ? 'links' : 'rechts');
+    const draw = (said) => {
+      go.hidden = !models; again.hidden = !models;
+      word.textContent = models ? (said ? `„${said}“` : 'Probier es aus') : `„${turnWord()}“`; info.textContent = models ? 'Ruf „links“ oder „rechts“ und schau, ob die App dich versteht.' : 'Ruf das Wort laut und kurz:';
+      marks.replaceChildren(...[0, 1, 2, 3, 4, 5].map((k) => el('i', { className: models || k < fresh.links.length + fresh.rechts.length ? 'on' : '' }, '●')));
+    };
+    mic.onWord = (w) => {
+      if (models) return draw(guess(w, models));
+      fresh[turnWord()].push(w.map((f) => f.map((v) => Math.round(v * 100) / 100)));
+      if (fresh.rechts.length === 3) { models = fresh; store.set(key, models); } draw();
+    };
+    sheet(p.color, el('h2', {}, `${p.name}, zeig deine Stimme`), info, word, marks, el('div', { className: 'loud' }, bar), go, again, btn('Lieber mit dem Finger', () => end(false), 'ghost'));
+    timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); bar.style.width = `${mic.level * 100}%`; }, 60); draw();
+  });
 }
 function practice() {
   const s = store.get('practice', { a: 3, b: 3, duel: false }), AGES = [4, 7, 11, ADULT];
@@ -732,7 +775,7 @@ function practice() {
     el('h2', {}, 'Minispiele üben'),
     el('div', { className: 'row' }, btn('Allein', () => set('duel', false), s.duel ? '' : 'dark'), btn('Zu zweit', () => set('duel', true), s.duel ? 'dark' : '')),
     levels('a', s.duel ? 'Stufe unten' : 'Stufe'), s.duel && levels('b', 'Stufe oben'),
-    [['Gefängnis', [AUSBRUCH]], ['Arcade', ARCADE], ['Ruhige Spiele', CALM]].map(([t, l]) => [el('h2', {}, t), el('div', { className: 'gamelist' }, l.map((g) => btn(g.solo && s.duel ? `${g.name} (allein)` : g.name, () => run(g))))]),
+    [['Gefängnis', [AUSBRUCH]], ['Mit der Stimme', STIMME], ['Arcade', ARCADE], ['Ruhige Spiele', CALM]].map(([t, l]) => [el('h2', {}, t), el('div', { className: 'gamelist' }, l.map((g) => btn(g.solo && s.duel ? `${g.name} (allein)` : g.name, () => run(g))))]),
     btn('Zurück', start))));
   document.querySelector('.page').scrollTop = top;
 }

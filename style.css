@@ -182,3 +182,4 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .sheet .chips button small{display:block;font-weight:500;font-size:13px}
 .about{font-size:15px}.about b{white-space:nowrap}
 .small{min-height:44px;font-size:15px;padding:6px 14px}
+.loud{height:18px;border-radius:9px;background:rgba(0,0,0,.28);overflow:hidden}.loud i{display:block;height:100%;width:0;background:#ffd23e}
