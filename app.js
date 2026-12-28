@@ -5,7 +5,7 @@ import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 10; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 11; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -305,6 +305,7 @@ function menu() {
     game.fixed && opt('rand') && [el('h2', {}, 'Gerät auf dem Brett'), P('Liegt das Gerät in der Mitte des Bretts, zeigen Pfeile am Rand auf die echten Felder.'), btn(lageNow() ? 'Neu ausrichten' : 'Ausrichten', () => align(table))],
     frame && [el('h2', {}, 'Querformat'), P('Das Bild bleibt im Querformat, auch wenn du das Gerät drehst.'), btn('Sperre ausschalten', () => { store.set('quer', false); reload(); })],
     store.get('quer', true) === false && [el('h2', {}, 'Querformat'), btn('Bild im Querformat festhalten', () => { store.set('quer', true); reload(); })],
+    btn('Preise und Mieten ändern', () => allValues(current(game).color, menu)),
     el('h2', {}, 'Letzte Buchungen'),
     game.log.length ? el('ul', { className: 'list' }, game.log.slice(-30).reverse().map((l) => el('li', {}, el('span', {}, `${l.why}: ${who(l.from)} an ${who(l.to)}`), el('b', {}, money(l.amount))))) : el('p', {}, 'Noch keine Buchungen.'))));
 }
@@ -618,7 +619,7 @@ async function rent(c, i, owner) {
     n *= r.factor; why = r.factor > 1 ? 'Doppelte Miete, denn die ganze Farbe gehört zusammen' : `Miete ${text}`;
   }
   const a = await ask(c, [el('h2', {}, `Miete an ${o.name}`), tile(i), el('div', { className: 'big' }, money(n)), P(why)], [['Bezahlen', 1, 'main'], list && ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']].filter(Boolean));
-  if (a === 2) { delete list[slot]; return rent(c, i, owner); }
+  if (a === 2) { const m = await amount(c, `Miete für ${nameOf(i)} ${FIELDS[i].street ? housesText(slot) : `bei ${slot + 1} ${slot ? 'Bahnhöfen' : 'Bahnhof'}`}?`, `Bisher: ${money(list[slot])}`); if (m) { list[slot] = m; saveBoard(); } return rent(c, i, owner); }
   if (!a) return table();
   if (await must(c, owner, n, () => B.transfer(game, c, owner, n, 'Miete', () => B.settleField(game)))) { note = `${o.name} hat ${money(n)} Miete bekommen`; turn(); }
 }
@@ -806,15 +807,33 @@ function holdings(color, back) {
     el('div', { className: 'deeds' }, list.map((i) => { const o = game.props[i]; return btn([nameOf(i), el('small', {}, o.mort ? 'Hypothek' : o.houses ? housesText(o.houses).slice(4) : B.ownsGroup(game, color, i) && FIELDS[i].street ? 'Farbe komplett' : '')], () => deed(color, i, back), 'deed', { style: `--c:${GROUPS[FIELDS[i].t][1]}` }); })),
     btn('Zurück', back, 'ghost'));
 }
+// Alle gemerkten Beträge zum Nachsehen und Korrigieren
+function allValues(color, back) {
+  const list = FIELDS.filter((f) => f.price);
+  sheet(color, el('h2', {}, 'Preise und Mieten'), P('Tippe auf ein Feld, um einen Betrag zu ändern.'),
+    el('div', { className: 'deeds' }, list.map((f) => btn([nameOf(f.i), el('small', {}, money(priceNow(f.i)))], () => values(color, f.i, () => allValues(color, back)), 'deed', { style: `--c:${f.own ? GROUPS[f.t][1] : '#1b1420'}` }))),
+    btn('Zurück', back, 'ghost'));
+}
+function values(color, i, back) {
+  const f = FIELDS[i], rents = f.street ? (info(i).rent ??= []) : board.station, again = () => values(color, i, back);
+  const row = (name, now, set) => btn([el('span', {}, name), el('b', {}, now ? money(now) : 'noch offen')], async () => { const n = await amount(color, `${nameOf(i)}: ${name}`, now ? `Bisher: ${money(now)}` : ''); if (n) { set(n); saveBoard(); } again(); }, 'value');
+  sheet(color, tile(i), el('div', { className: 'values' },
+    row(f.own ? 'Kaufpreis' : 'Betrag', priceNow(i), (n) => { board.price[i] = n; }),
+    f.street && [0, 1, 2, 3, 4, 5].map((k) => row(`Miete ${housesText(k)}`, rents[k], (n) => { rents[k] = n; })),
+    f.t === 'S' && [0, 1, 2, 3].map((k) => row(`Miete bei ${k + 1} ${k ? 'Bahnhöfen' : 'Bahnhof'}`, rents[k], (n) => { rents[k] = n; })),
+    f.street && row('Ein Haus kostet', board.house[f.t], (n) => { board.house[f.t] = n; }),
+    f.own && [row('Hypothek', info(i).mort, (n) => { info(i).mort = n; }), row('Hypothek auslösen', info(i).unmort, (n) => { info(i).unmort = n; })]),
+  f.t === 'U' && P('Die Miete hängt hier von den Würfeln ab.'), btn('Zurück', back, 'ghost'));
+}
 async function deed(color, i, back) {
   const o = game.props[i], f = FIELDS[i], cost = board.house[f.t], full = B.ownsGroup(game, color, i), p = player(game, color);
   const again = () => deed(color, i, back);
   const a = await ask(color, [tile(i), P(o.mort ? 'Auf diesem Feld liegt eine Hypothek.' : f.street ? `Das Feld steht ${housesText(o.houses)} da.${full ? '' : ' Bauen geht erst, wenn dir die ganze Farbe gehört.'}` : 'Hier kann man nicht bauen.')],
     [B.canBuild(game, i) && [`${o.houses === 4 ? 'Hotel' : 'Haus'} bauen${cost ? ` für ${money(cost)}` : ''}`, 'build', 'main'], B.canSell(game, i) && [`${o.houses === 5 ? 'Hotel' : 'Haus'} verkaufen${cost ? ` für ${money(Math.floor(cost / 2))}` : ''}`, 'sell'],
-      !o.mort && !B.groupBuilt(game, i) && ['Hypothek aufnehmen', 'mort'], o.mort && ['Hypothek auslösen', 'redeem'], ['Feld benennen', 'name', 'ghost'], ['Werte neu eingeben', 'reset', 'ghost'], ['Zurück', '', 'ghost']].filter(Boolean));
+      !o.mort && !B.groupBuilt(game, i) && ['Hypothek aufnehmen', 'mort'], o.mort && ['Hypothek auslösen', 'redeem'], ['Feld benennen', 'name', 'ghost'], ['Preis und Mieten ändern', 'values', 'ghost'], ['Zurück', '', 'ghost']].filter(Boolean));
   if (!a) return holdings(color, back);
   if (a === 'name') await rename(color, i);
-  if (a === 'reset') { delete board.price[i]; board.fields[i] = { name: board.fields[i]?.name, rent: [] }; delete board.house[f.t]; if (f.t === 'S') board.station = []; saveBoard(); toast('Die App fragt beim nächsten Mal neu', 2500); }
+  if (a === 'values') return values(color, i, again);
   const paid = async (n, run, text) => {
     if (!n) return;
     if (p.balance < n) return toast('Dafür reicht dein Geld nicht', 2500);

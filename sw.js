@@ -1,5 +1,5 @@
 // Legt die App für den Offline-Betrieb ab. Bei Änderungen CACHE hier und VERSION in app.js erhöhen.
-const CACHE = 'zapbank-10';
+const CACHE = 'zapbank-11';
 const FILES = ['./', 'index.html', 'style.css', 'rahmen.js', 'app.js', 'rand.js', 'bank.js', 'card.js', 'draw.js', 'games.js', 'arcade.js', 'ausbruch.js', 'stimme.js', 'stimmspiele.js', 'play.js', 'manifest.webmanifest', 'fonts/rubik-latin-500-normal.woff2', 'fonts/rubik-latin-800-normal.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 // Die Fassungen 1 bis 3 kennen das Pop-up für neue Versionen nicht. Sie werden sofort abgelöst und neu geladen.
 const ancient = async () => (await caches.keys()).some((k) => /^zapbank-[123]$/.test(k));
