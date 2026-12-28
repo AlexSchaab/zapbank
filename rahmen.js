@@ -18,7 +18,7 @@ else {
   const settle = () => { if (wide()) { base = angle(); try { localStorage.setItem('zapbank.winkel', JSON.stringify(base)); } catch { /* privater Modus */ } } fit(); };
   const changed = () => { if (f.contentDocument?.querySelector('.start')) settle(); else fit(); };
   window.rahmen = { angle: () => base, settle };
-  f.title = 'ZapBank'; f.allow = 'microphone; screen-wake-lock; autoplay; fullscreen'; f.src = 'index.html#spiel';
+  f.title = 'ZapBank'; f.allow = 'microphone; accelerometer; gyroscope; screen-wake-lock; autoplay; fullscreen'; f.src = 'index.html#spiel';
   document.body.className = 'rahmen'; document.body.replaceChildren(f); settle();
   addEventListener('resize', changed); screen.orientation?.addEventListener?.('change', () => { changed(); setTimeout(changed, 350); });
   screen.orientation?.lock?.('landscape').catch(() => {}); // Android kann es selbst

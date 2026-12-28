@@ -4,9 +4,10 @@ import { drawEmil } from './games.js';
 import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { RUFE, RUNDE, padsFor, playAll, seatsFor } from './runde.js';
-import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
+import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, LEVELS, levelOf, play, wide } from './play.js';
+import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 18; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 19; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -99,7 +100,7 @@ function start() {
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
-    btn('68 Minispiele üben', practice),
+    btn('73 Minispiele üben', practice),
     btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
@@ -135,6 +136,7 @@ const OPTIONS = [
   ['sonder', 'Sonderereignisse', 'Ab und zu spielen nach einem Zug alle gleichzeitig, und es geht um etwas. Das macht die Partie schneller.', true],
   ['minis', 'Minispiele auf Ereignisfeldern', 'Aus: Emil bringt dort einfach Geld oder eine Rechnung.', true],
   ['stimme', 'Spiele mit der Stimme', 'Rufen und Töne machen. Das Mikrofon hört nur in diesen Spielen zu, nichts verlässt das Gerät.', true],
+  ['neigung', 'Spiele mit Neigung', 'Nur wenn jemand allein spielt: Du nimmst das Gerät in die Hand und kippst es. Danach legst du es zurück aufs Brett.', true],
   ['gluck', 'Glücksfeld Frei Parken', 'Wer hinten liegt, kann viel gewinnen. Wer führt, muss um seinen Besitz spielen.', true],
   ['rand', 'Brett am Bildschirmrand', 'Das Gerät liegt in der Brettmitte und zeigt auf die echten Felder.', true],
 ];
@@ -665,9 +667,10 @@ const EVENTS = {
 const any = (l) => l[Math.floor(Math.random() * l.length)];
 // Kürzlich gespielte Spiele kommen erst später wieder dran. Sitzt ein Kind bis 8 mit am Spiel,
 // sind alle Spiele gleich wahrscheinlich, sonst kommen meistens die Arcade-Spiele.
+const tiltTime = () => opt('neigung') && hasTilt() && !stiff && Math.random() < 0.3; // nur für Spiele, die jemand allein spielt
 function freshGame(players) {
   const recent = store.get('recent', []), small = Math.min(...players.map((p) => levelOf(p.age))) < 2;
-  const from = opt('stimme') && Math.random() < 0.15 ? STIMME : Math.random() < (small ? 0.5 : 0.8) ? ARCADE : CALM, left = from.filter((x) => !x.solo && !recent.includes(x.id)), g = any(left.length ? left : ARCADE);
+  const tip = players.length === 1 && tiltTime(), from = tip ? NEIGUNG : opt('stimme') && Math.random() < 0.15 ? STIMME : Math.random() < (small ? 0.5 : 0.8) ? ARCADE : CALM, left = from.filter((x) => (tip || !x.solo) && !recent.includes(x.id)), g = any(left.length ? left : tip ? NEIGUNG : ARCADE);
   store.set('recent', [...recent, g.id].slice(-20));
   return g;
 }
@@ -764,7 +767,7 @@ async function dare(c, hard) {
     await tell(c, 'Die Würfel entscheiden', P(`Du brauchst mindestens ${need}.`)); await tell(c, won ? 'Geschafft!' : 'Leider nicht', el('div', { className: 'dice' }, d.map(makeDie)));
     return won;
   }
-  const table = hard ? (small ? 3 : 4) : 2, recent = store.get('recent', []), pool = TABLES[table].filter((id) => opt('stimme') || !STIMME.some((g) => g.id === id)), left = pool.filter((id) => !recent.includes(id)), id = any(left.length ? left : pool);
+  const table = hard ? (small ? 3 : 4) : 2, recent = store.get('recent', []), pool = tiltTime() ? NEIGUNG.map((g) => g.id) : TABLES[table].filter((id) => opt('stimme') || !STIMME.some((g) => g.id === id)), left = pool.filter((id) => !recent.includes(id)), id = any(left.length ? left : pool);
   store.set('recent', [...recent, id].slice(-20));
   return !!(await runGame(GAMES.find((g) => g.id === id), [p], { haste: hard && !small ? 0.9 : 1 })).win;
 }
@@ -834,13 +837,13 @@ function rotsFor(players) {
   return { rots: saved[key] || start, turn(i) { const n = [...this.rots]; n[i] = (n[i] + 1) % 4; store.set('rots', { ...saved, [key]: n }); } };
 }
 async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: mit „Zurück“, liefert dann null
-  const duel = players.length === 2, ready = new Set(); let draw;
+  const duel = players.length === 2, ready = new Set(); let draw, sensor;
   const stay = more.skip || await new Promise((ok) => {
     draw = () => {
       const r = rotsFor(players), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
       const card = (p, i) => {
-        const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
-        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
+        const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
+        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (g.tilt) sensor = openTilt(angleNow); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
         return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, duel && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), btn('Text drehen', () => { r.turn(i); draw(); }))));
       };
       show(el('section', { className: 'screen versus' + (side ? ' side' : '') }, players.map(card)));
@@ -848,10 +851,31 @@ async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: 
     draw(); addEventListener('resize', draw);
   });
   removeEventListener('resize', draw); if (!stay) return null; show();
+  if (g.tilt) return tiltGame(g, players[0], more, sensor || openTilt(angleNow));
   if (g.voice) return voiceGame(g, players, more);
   return play(app, g, players, { rots: rotsFor(players).rots, tone: sound, ...more });
 }
 // Stimmspiele: Ein Mikrofon hört alle, darum spielt man zu zweit nacheinander. Töne bleiben aus, sonst hört die App sich selbst.
+// Neigung: Gerät hochnehmen, kurz ausprobieren, spielen und wieder in die Brettmitte legen
+let stiff = false; // kein Sensor oder nicht erlaubt: dann bis zum Neuladen keine Neigungsspiele in der Partie
+async function tiltGame(g, p, more, opening) {
+  const s = await opening, rot = turnOf(p.color); stiff = !s;
+  try {
+    if (s) { s.turn = store.get('neigung', 0); await holdIt(s, p, rot); } else await tell(p.color, 'Mit dem Finger', P('Der Neigungssensor ist nicht erlaubt oder nicht da.'), P(g.touch));
+    show(); const r = await play(app, g, [p], { rots: [rot], tone: sound, ...more, tilt: s });
+    if (s && lageNow() && game) await tell(p.color, r.win ? 'Geschafft!' : 'Diesmal nicht geschafft', P('Leg das Gerät wieder in die Brettmitte, so wie vorher. Der Pfeil muss auf deine Figur zeigen.'));
+    return r;
+  } finally { s?.stop(); }
+}
+function holdIt(s, p, rot) {
+  return new Promise((ok) => {
+    const dot = el('i'), end = () => { clearInterval(timer); ok(); };
+    show(el('section', { className: `screen sheet ${face(p.color)}`, style: paint(p.color) }, el('div', {}, el('h2', {}, 'Nimm das Gerät in die Hand'), P('Halte es so, wie es bequem ist. Kipp es ein bisschen: Die Kugel rollt dorthin, wo es tiefer ist.'),
+      el('div', { className: 'level', ariaHidden: 'true' }, dot), P('Zum Start hältst du es wieder ruhig, das zählt dann als gerade.'), btn('Los', end, 'main'),
+      el('div', { className: 'row' }, btn('Neu ausrichten', () => s.zero(), 'ghost'), btn('Kugel rollt falsch herum', () => { s.turn = (s.turn + 1) % 4; store.set('neigung', s.turn); setTimeout(() => s.zero(), 400); }, 'ghost')))));
+    s.zero(); const timer = setInterval(() => { if (!dot.isConnected) return clearInterval(timer); const l = s.lean(rot); dot.style.transform = `translate(${l.x * 165}%,${l.y * 165}%)`; }, 33);
+  });
+}
 async function voiceGame(g, players, more) {
   const duel = players.length === 2, points = [], heard = !!navigator.mediaDevices?.getUserMedia; let last;
   let mic = heard ? await openMic().catch(() => null) : null;
@@ -891,7 +915,7 @@ function learnWords(mic, p) {
     timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); bar.style.width = `${mic.level * 100}%`; }, 60); draw();
   });
 }
-const KINDS = [['Alle zusammen', RUNDE], ['Arcade', ARCADE], ['Mit der Stimme', [...RUFE, ...STIMME]], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
+const KINDS = [['Alle zusammen', RUNDE], ['Arcade', ARCADE], ['Mit der Stimme', [...RUFE, ...STIMME]], ['Mit Neigung', NEIGUNG], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
 const shelf = () => store.get('practice', { a: 3, b: 3, duel: false });
 // Jedes Vorschaubild ist ein Streifen aus vier Bildern. Mit „live“ laufen sie nacheinander ab.
 const preview = (g, live) => el('span', { className: 'shot' + (live ? ' live' : ''), style: `background-image:url(vorschau/${g.id}.webp)`, ariaHidden: 'true' });
@@ -942,7 +966,7 @@ function detail(g) {
     if (r) detail(g); else practice();
   };
   show(el('section', { className: 'screen page' }, el('div', { className: 'detail' }, preview(g, true), el('div', {},
-    el('h2', {}, g.name), P(g.how), g.voice && P('Dieses Spiel hört dir über das Mikrofon zu. Ohne Mikrofon geht es mit dem Finger.'), s.duel && g.solo && P('Dieses Spiel spielst du allein.'),
+    el('h2', {}, g.name), P(g.how), g.voice && P('Dieses Spiel hört dir über das Mikrofon zu. Ohne Mikrofon geht es mit dem Finger.'), g.tilt && P('Du lenkst, indem du das Gerät kippst. Ohne Neigungssensor geht es mit dem Finger.'), s.duel && g.solo && P('Dieses Spiel spielst du allein.'),
     levels('a', duel ? 'Stufe unten' : 'Stufe'), duel && levels('b', 'Stufe oben'),
     el('div', { className: 'row' }, btn('Zurück', practice, 'ghost'), btn('Starten', run, 'main'))))));
 }
