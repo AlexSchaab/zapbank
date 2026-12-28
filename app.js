@@ -8,7 +8,7 @@ import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, LEVELS, levelOf, play, 
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 26; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 27; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -49,10 +49,15 @@ function toast(text, ms = 1500) {
   toastEl.textContent = text; toastEl.className = `on ${game && app.querySelector('.table,.sheet,.scan') ? face(current(game).color) : ''}`;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('on'), ms);
 }
-let audio;
+let audio, quiet;
+// Ein laufender AudioContext hält die Tonausgabe wach und kostet auch in der Stille Akku. Darum schläft er kurz nach dem letzten Ton ein.
+function wakeSound(ms = 5000) {
+  audio ??= new AudioContext(); audio.resume(); clearTimeout(quiet); quiet = setTimeout(() => audio.suspend().catch(() => {}), ms);
+  return audio;
+}
 function beep(...notes) {
   try {
-    audio ??= new AudioContext(); audio.resume();
+    wakeSound();
     notes.forEach((f, i) => {
       const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + i * 0.1;
       o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.16, at); g.gain.exponentialRampToValueAtTime(0.001, at + 0.16);
@@ -63,7 +68,7 @@ function beep(...notes) {
 // Kasse: kurzes Rattern, dann die Glocke
 function kaching() {
   try {
-    audio ??= new AudioContext(); audio.resume(); const now = audio.currentTime;
+    wakeSound(); const now = audio.currentTime;
     const noise = audio.createBuffer(1, audio.sampleRate * 0.06, audio.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
     [0, 0.07].forEach((at, i) => { const n = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); n.buffer = noise; f.type = 'bandpass'; f.frequency.value = i ? 3800 : 2200; f.Q.value = 1.2; g.gain.value = 0.9; n.connect(f).connect(g).connect(audio.destination); n.start(now + at); });
     [[0.13, 1], [0.24, 0.8]].forEach(([at, v]) => [[2093, 0.16, 0.9], [2637, 0.1, 0.7], [4186, 0.09, 0.55], [5588, 0.05, 0.35], [7040, 0.03, 0.2]].forEach(([f, a, len]) => {
@@ -74,7 +79,7 @@ function kaching() {
 // Quaken: ein tiefer, schnarrender Ton in zwei kurzen Stößen
 function croak(f) {
   try {
-    audio ??= new AudioContext(); audio.resume();
+    wakeSound();
     [0, 0.17].forEach((d, i) => {
       const at = audio.currentTime + d, end = at + (i ? 0.24 : 0.13), o = audio.createOscillator(), rattle = audio.createOscillator(), depth = audio.createGain(), am = audio.createGain(), band = audio.createBiquadFilter(), g = audio.createGain();
       o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.85, at); o.frequency.linearRampToValueAtTime(f * (i ? 1.25 : 1.05), end);
@@ -90,8 +95,15 @@ function speak(text) {
   try { const s = new SpeechSynthesisUtterance(text); s.lang = 'de-DE'; s.rate = 0.95; speechSynthesis.cancel(); speechSynthesis.speak(s); } catch { /* ohne Stimme weiter */ }
 }
 const sound = (v, kind) => (kind === 'quak' ? croak(v) : kind === 'say' ? speak(v) : beep(v));
-const stayAwake = () => navigator.wakeLock?.request('screen').catch(() => {});
+// Während der Partie bleibt der Bildschirm an, er ist aber der größte Verbraucher. Fasst fünf Minuten lang niemand das Gerät an, darf es einschlafen.
+let lock = null, idle, asking = false;
+async function stayAwake() {
+  clearTimeout(idle); idle = setTimeout(() => { lock?.release().catch(() => {}); lock = null; }, 5 * 60_000);
+  if (asking || (lock && !lock.released) || !navigator.wakeLock) return;
+  asking = true; try { lock = await navigator.wakeLock.request('screen'); } catch { lock = null; } asking = false;
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden && game) stayAwake(); });
+addEventListener('pointerdown', () => { if (game) stayAwake(); }, true);
 
 // ---- Startseite ----
 function start() {
@@ -120,6 +132,8 @@ function start() {
 // Seiten im Uhrzeigersinn: 0 unten, 1 links, 2 oben, 3 rechts. Das ist zugleich die Drehung des Textes in Vierteln.
 // at ist die Stelle an der Kante von 0 bis 1. Dreht das Gerät die Anzeige, wandern die Plätze mit.
 const frame = location.hash === '#spiel' && window.parent !== window ? window.parent.rahmen : null; // hält das Querformat fest
+// Drehung ab Hochformat, für den Neigungssensor
+const upright = () => frame?.upright?.() ?? (typeof window.orientation === 'number' ? (window.orientation + 360) % 360 : screen.orientation?.angle ?? 0);
 const angleNow = () => frame?.angle() ?? screen.orientation?.angle ?? 0;
 function seatOf(p) {
   if (!game?.fixed || !p?.seat) return null;
@@ -338,7 +352,7 @@ function sheet(color, ...kids) {
 const tile = (i) => el('div', { className: 'tile', style: `--c:${FIELDS[i].own ? GROUPS[FIELDS[i].t][1] : '#1b1420'}` }, nameOf(i));
 const colorBtn = (p, onclick) => btn(p.name, onclick, 'colored', { style: paint(p.color) });
 // Eine Frage mit mehreren Antworten. options: [Text, Wert, Klasse]
-const ask = (color, kids, options) => new Promise((ok) => sheet(color, kids, options.map(([t, v, cls]) => btn(t, () => ok(v), cls))));
+const ask = (color, kids, options) => new Promise((ok) => sheet(color, kids, options.map(([t, v, cls, more]) => btn(t, () => ok(v), cls, more))));
 const tell = (color, title, ...kids) => ask(color, [el('h2', {}, title), ...kids], [['Weiter', true, 'main']]);
 const P = (t) => el('p', {}, t);
 // Guthaben, wo Geld ausgegeben wird. Mit Preis auch, was danach übrig bleibt.
@@ -488,7 +502,7 @@ function turn() {
   sheet(c, el('h2', {}, game.again ? 'Pasch! Noch einmal' : `${p.name}, du bist dran`), note && P(note), el('div', { className: 'big' }, money(p.balance)), P(`Du stehst auf: ${where(p)}`), B.rentUp(game) > 1 && P(`Alle Mieten sind gerade mal ${String(B.rentUp(game)).replace('.', ',')}.`),
     btn('Würfeln', throwNow, 'main'), opt('casino') && !game.visited && !game.again && btn(`Erst ins Casino: Level ${B.casinoOf(p).level}`, casino), extras(c));
 }
-const extras = (c) => el('div', { className: 'pair' }, btn('Besitz und Handel', () => actions(c), 'ghost'), btn('Zum Tisch', table, 'ghost'));
+const extras = (c) => [myGroups(c).length > 0 && btn('Häuser bauen', () => builder(c, turn), 'ghost'), el('div', { className: 'pair' }, btn('Besitz und Handel', () => actions(c), 'ghost'), btn('Zum Tisch', table, 'ghost'))];
 
 const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 const setDie = (d, n) => { d.setAttribute('aria-label', n); [...d.children].forEach((k, i) => { k.className = PIPS[n - 1].includes(i) ? 'on' : ''; }); };
@@ -533,13 +547,6 @@ async function bail() {
   turn();
 }
 // ---- Casino: erst der Einsatz, dann gibt die App ein Spiel vor. Je höher der Tisch, desto schwerer. ----
-const TABLES = [
-  ['gluehwurm', 'pilzkorb', 'frost', 'laternen', 'schafe', 'angeln', 'igel', 'schreiflug'],
-  ['socken', 'blase', 'steine', 'maulwurf', 'drachen', 'schatten', 'ei', 'murmeln', 'obst'],
-  ['frosch', 'kisten', 'uhrwerk', 'sternbild', 'wolken', 'kristall', 'mauer', 'hyper', 'puck', 'takt', 'rufkugel', 'schreiflug', 'tonsprung'],
-  ['pong', 'flitzer', 'golf', 'asteroiden', 'schlange', 'kreisel', 'stadt', 'kopfueber'],
-  ['lichtspur', 'laser', 'mond', 'komet', 'rohre', 'stadt', 'asteroiden', 'kreisel'],
-];
 const EASE = [0.7, 0.85, 1, 1, 1], HASTE = [1, 1, 1, 1, 0.9], DOWN = [2, 1, 1, 0, 0], AGES = [4, 7, 11, ADULT], CHIPS = ['#1d5fbf', '#1f7a3a', '#b8470f', '#8e2c86', '#1b1420'];
 function casino() {
   const p = current(game), k = B.casinoOf(p), top = k.level === B.STAKES.length;
@@ -550,16 +557,20 @@ function casino() {
     btn('Lieber nicht', turn, 'ghost'));
   app.firstChild.classList.add('casino');
 }
+// Am Tisch kann jedes Spiel kommen, das allein geht, auch die Spiele für alle, dann gegen Emil. Der Einsatz regelt nur die Schwierigkeit.
+const PARTY = [...RUNDE, ...RUFE], SOLO = [...GAMES, ...NEIGUNG, ...PARTY];
+const soloPool = () => [...GAMES.filter((g) => opt('stimme') || !STIMME.includes(g)), ...(opt('neigung') && hasTilt() && !stiff ? NEIGUNG : []), ...partyGames()];
+const tableGame = () => draw1(soloPool());
 async function bet(table) {
-  const c = current(game).color, recent = store.get('recent', []), pool = TABLES[table].filter((id) => opt('stimme') || !STIMME.some((g) => g.id === id)), left = pool.filter((id) => !recent.includes(id)), id = any(left.length ? left : pool);
+  const c = current(game).color, id = tableGame();
   if (!(await askCard({ expect: c, title: 'Karte auflegen für deinen Einsatz', cost: B.STAKES[table] }))) return casino();
-  if (B.placeBet(game, table, id)) { store.set('recent', [...recent, id].slice(-20)); save(); kaching(); }
+  if (B.placeBet(game, table, id)) { recall(id); save(); kaching(); }
   turn();
 }
 async function gamble() {
-  if (!opt('stimme') && STIMME.some((x) => x.id === game.bet.id)) { game.bet.id = instead({}, GAMES.filter((x) => TABLES[game.bet.table].includes(x.id) && !STIMME.includes(x))).id; save(); }
-  const p = current(game), { table, id, n } = game.bet, g = GAMES.find((x) => x.id === id);
-  const r = await runGame(g, [{ ...p, age: AGES[Math.max(0, levelOf(p.age) - DOWN[table])] }], { ease: EASE[table], haste: HASTE[table], pool: !game.bet.swapped && GAMES.filter((x) => TABLES[table].includes(x.id) && (opt('stimme') || !STIMME.includes(x))), swapped: (to) => { Object.assign(game.bet, { id: to, swapped: true }); save(); } });
+  if ((!opt('stimme') || deaf) && SOLO.find((x) => x.id === game.bet.id)?.voice) { game.bet.id = tableGame(); save(); }
+  const p = current(game), { table, id, n } = game.bet, g = SOLO.find((x) => x.id === id) || GAMES[0];
+  const r = await runGame(g, [{ ...p, age: AGES[Math.max(0, levelOf(p.age) - DOWN[table])] }], { ease: EASE[table], haste: HASTE[table], pool: !game.bet.swapped && soloPool(), swapped: (to) => { Object.assign(game.bet, { id: to, swapped: true }); save(); } });
   const up = B.settleBet(game, !!r.win); save();
   if (r.win) { kaching(); beep(520, 660, 780, 1040); } else beep(300, 220);
   await tell(p.color, r.win ? 'Gewonnen!' : 'Leider verloren', el('div', { className: 'big' }, r.win ? `+${money(n)}` : `−${money(n)}`), up && P(`Level ${B.casinoOf(p).level}! Du darfst jetzt auch ${money(B.STAKES[B.casinoOf(p).level - 1])} setzen.`));
@@ -690,15 +701,17 @@ const any = (l) => l[Math.floor(Math.random() * l.length)];
 // sind alle Spiele gleich wahrscheinlich, sonst kommen meistens die Arcade-Spiele.
 // Welche Minispiele in dieser Partie schon dran waren. Kommt eins wieder, darf man es einmal gegen ein anderes tauschen.
 const seen = (id) => !!game?.played?.includes(id);
-const remember = (id) => { if (game && !seen(id)) { (game.played ??= []).push(id); save(); } };
-const instead = (g, pool) => { const rest = pool.filter((x) => x.id !== g.id), left = rest.filter((x) => !seen(x.id)); return any(left.length ? left : rest); };
+// Merkt sich die Reihenfolge, das zuletzt gespielte Spiel steht hinten
+const remember = (id) => { if (game) { game.played = [...(game.played || []).filter((x) => x !== id), id]; save(); } };
+const recall = (id) => store.set('recent', [...store.get('recent', []).filter((x) => x !== id), id].slice(-30)); // auch über Partien hinweg
+const draw1 = (...groups) => B.nextGame(game?.played, groups.map((l) => l.map((x) => x.id)), store.get('recent', []));
+const instead = (g, pool) => { const rest = pool.filter((x) => x.id !== g.id), id = draw1(rest); return rest.find((x) => x.id === id); };
 const eventPool = () => GAMES.filter((g) => !g.solo && (opt('stimme') || !STIMME.includes(g)));
 const tiltTime = () => opt('neigung') && hasTilt() && !stiff && Math.random() < 0.3; // nur für Spiele, die jemand allein spielt
 function freshGame(players) {
-  const recent = store.get('recent', []), small = Math.min(...players.map((p) => levelOf(p.age))) < 2;
-  const tip = players.length === 1 && tiltTime(), from = tip ? NEIGUNG : opt('stimme') && Math.random() < 0.15 ? STIMME : Math.random() < (small ? 0.5 : 0.8) ? ARCADE : CALM, left = from.filter((x) => (tip || !x.solo) && !recent.includes(x.id)), g = any(left.length ? left : tip ? NEIGUNG : ARCADE);
-  store.set('recent', [...recent, g.id].slice(-20));
-  return g;
+  const small = Math.min(...players.map((p) => levelOf(p.age))) < 2, open = players.length === 1 ? soloPool() : eventPool(), only = (l) => l.filter((x) => open.includes(x));
+  const first = players.length === 1 && tiltTime() ? NEIGUNG : only(opt('stimme') && Math.random() < 0.15 ? STIMME : Math.random() < (small ? 0.5 : 0.8) ? ARCADE : CALM);
+  const id = draw1(first, open); recall(id); return SOLO.find((x) => x.id === id);
 }
 async function event(c) {
   if (!game.event) {
@@ -727,7 +740,7 @@ async function event(c) {
       }
       return winner < 0 ? end('Gleichstand, niemand bekommt etwas') : win(pair[winner].color, 'Duell');
     }
-    const r = await runGame(freshGame([p]), [p], { pool: eventPool() });
+    const r = await runGame(freshGame([p]), [p], { pool: soloPool() });
     if (e.kind === 'bonus') return r.win ? win(c, 'Gewinn') : end('Diesmal gibt es leider nichts');
     if (r.win) { beep(520, 660, 780); return end('Geschafft, die Rechnung ist erledigt'); }
     e.lost = true; save();
@@ -765,7 +778,7 @@ async function special() {
   const act = await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true, { swap: e.again && !e.swapped && 'Anderes Spiel', probe: !tried(g), tested: tried(g) });
   if (act === 'tausch') { Object.assign(e, { id: instead(g, partyGames()).id, swapped: true }); save(); return special(); }
   const mic = g.voice ? await openMic().catch(() => null) : null;
-  if (g.voice && !mic) { deaf = true; e.id = any(RUNDE).id; save(); toast('Kein Mikrofon, darum ein anderes Spiel'); return special(); }
+  if (g.voice && !mic) { deaf = true; e.id = instead(g, RUNDE).id; save(); toast('Kein Mikrofon, darum ein anderes Spiel'); return special(); }
   if (act === 'probe') { store.set('probe', attempt(g)); show(); await playAll(app, g, players, { seats, tone: sound, mic, probe: true }).finally(() => mic?.stop()); return special(); }
   remember(g.id); show(); const { places } = await playAll(app, g, players, { seats, tone: sound, mic }).finally(() => mic?.stop()), rank = Object.fromEntries(players.map((p, i) => [p.color, places[i]])), low = Math.max(...places); let card = null;
   if (e.what === 'raub' && low > 1) {
@@ -803,9 +816,9 @@ async function dare(c, hard) {
     await tell(c, 'Die Würfel entscheiden', P(`Du brauchst mindestens ${need}.`)); await tell(c, won ? 'Geschafft!' : 'Leider nicht', el('div', { className: 'dice' }, d.map(makeDie)));
     return won;
   }
-  const table = hard ? (small ? 3 : 4) : 2, recent = store.get('recent', []), pool = tiltTime() ? NEIGUNG.map((g) => g.id) : TABLES[table].filter((id) => opt('stimme') || !STIMME.some((g) => g.id === id)), left = pool.filter((id) => !recent.includes(id)), id = any(left.length ? left : pool);
-  store.set('recent', [...recent, id].slice(-20));
-  return !!(await runGame(GAMES.find((g) => g.id === id), [p], { haste: hard && !small ? 0.9 : 1, pool: GAMES.filter((g) => pool.includes(g.id)) })).win;
+  const id = tiltTime() ? draw1(NEIGUNG, soloPool()) : tableGame();
+  recall(id);
+  return !!(await runGame(SOLO.find((g) => g.id === id), [p], { haste: hard && !small ? 0.9 : 1, pool: soloPool() })).win;
 }
 function pickCard(c, title, list, must) {
   return new Promise((ok) => sheet(c, el('h2', {}, title), el('div', { className: 'deeds' }, list.map((i) => btn([nameOf(i), el('small', {}, game.props[i] ? `von ${player(game, game.props[i].owner).name}` : money(priceNow(i)))], () => ok(i), 'deed', { style: `--c:${GROUPS[FIELDS[i].t][1]}` }))), !must && btn('Zurück', () => ok(null), 'ghost')));
@@ -878,14 +891,14 @@ const tried = (g) => store.get('probe', '') === attempt(g);
 async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: mit „Zurück“, liefert dann null
   const duel = players.length === 2, ready = new Set(); let draw, sensor, again = !!more.pool && seen(g.id);
   const born = performance.now(), early = () => performance.now() - born < 900, tested = !more.back && tried(g); // Ein Doppeltipp vom Bild davor darf die Anleitung nicht wegdrücken
-  const swap = () => { if (early()) return; again = false; g = instead(g, more.pool); store.set('recent', [...store.get('recent', []), g.id].slice(-20)); more.swapped?.(g.id); ready.clear(); beep(440, 660); draw(); };
+  const swap = () => { if (early()) return; again = false; g = instead(g, more.pool); recall(g.id); more.swapped?.(g.id); ready.clear(); beep(440, 660); draw(); };
   const stay = more.skip || await new Promise((ok) => {
     draw = () => {
       const r = rotsFor(players), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
       const card = (p, i) => {
-        const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
-        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(angleNow); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
-        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), tested && P('Die Probe ist vorbei. Jetzt zählt es!'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, !more.back && !tried(g) && btn('Erst testen', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(angleNow); beep(520); ok('probe'); }, 'probe'), again && el('div', { className: 'again' }, P('Dieses Spiel war in eurer Partie schon dran.'), btn('Anderes Spiel', swap)), duel && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), btn('Text drehen', () => { r.turn(i); draw(); }))));
+        const l = levelOf(p.age), rule = PARTY.includes(g) ? 'Du spielst gegen Emil. Dein Knopf liegt vor dir.' : g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
+        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(upright); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
+        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), tested && P('Die Probe ist vorbei. Jetzt zählt es!'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, !more.back && !tried(g) && btn('Erst testen', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(upright); beep(520); ok('probe'); }, 'probe'), again && el('div', { className: 'again' }, P('Dieses Spiel war in eurer Partie schon dran.'), btn('Anderes Spiel', swap)), duel && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), btn('Text drehen', () => { r.turn(i); draw(); }))));
       };
       show(el('section', { className: 'screen versus' + (side ? ' side' : '') }, players.map(card)));
     };
@@ -898,8 +911,17 @@ async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: 
   }
   remember(g.id); return perform(g, players, more, sensor);
 }
+// Ein Spiel für alle, allein gegen Emil. Er sitzt gegenüber und spielt so gut wie deine Stufe. Bei Gleichstand gewinnst du.
+async function againstEmil(g, p, more) {
+  const mic = g.voice ? await openMic().catch(() => null) : null;
+  if (g.voice && !mic) { deaf = true; toast('Kein Mikrofon, darum ein anderes Spiel'); return runGame(instead(g, soloPool()), [p], { ...more, probe: false }); }
+  const seat = seatOf(p) || seatsFor(2)[0], emil = { name: 'Emil', color: p.color === 'orange' ? 'blau' : 'orange', age: p.age };
+  const { places } = await playAll(app, g, [p, emil], { seats: [seat, { side: (seat.side + 2) % 4, at: 0.5 }], tone: sound, bots: [1], mic, probe: more.probe }).finally(() => mic?.stop());
+  return { win: places[0] === 1 };
+}
 function perform(g, players, more, sensor) {
-  if (g.tilt) return tiltGame(g, players[0], more, sensor || openTilt(angleNow));
+  if (PARTY.includes(g)) return againstEmil(g, players[0], more);
+  if (g.tilt) return tiltGame(g, players[0], more, sensor || openTilt(upright));
   if (g.voice) return voiceGame(g, players, more);
   return play(app, g, players, { rots: rotsFor(players).rots, tone: sound, ...more });
 }
@@ -909,20 +931,50 @@ let stiff = false; // kein Sensor oder nicht erlaubt: dann bis zum Neuladen kein
 async function tiltGame(g, p, more, opening) {
   const s = await opening, rot = turnOf(p.color); stiff = !s;
   try {
-    if (s) { s.turn = store.get('neigung', 0); await holdIt(s, p, rot); } else await tell(p.color, 'Mit dem Finger', P('Der Neigungssensor ist nicht erlaubt oder nicht da.'), P(g.touch));
+    if (s) { await holdIt(s, p, rot); } else await tell(p.color, 'Mit dem Finger', P('Der Neigungssensor ist nicht erlaubt oder nicht da.'), P(g.touch));
     show(); const r = await play(app, g, [p], { rots: [rot], tone: sound, ...more, tilt: s });
     if (s && lageNow() && game && !more.probe) await tell(p.color, r.win ? 'Geschafft!' : 'Diesmal nicht geschafft', P('Leg das Gerät wieder in die Brettmitte, so wie vorher. Der Pfeil muss auf deine Figur zeigen.'));
     return r;
   } finally { s?.stop(); }
 }
-function holdIt(s, p, rot) {
-  return new Promise((ok) => {
-    const dot = el('i'), end = () => { clearInterval(timer); ok(); };
-    show(el('section', { className: `screen sheet ${face(p.color)}`, style: paint(p.color) }, el('div', {}, el('h2', {}, 'Nimm das Gerät in die Hand'), P('Halte es so, wie es bequem ist. Kipp es ein bisschen: Die Kugel rollt dorthin, wo es tiefer ist.'),
-      el('div', { className: 'level', ariaHidden: 'true' }, dot), P('Zum Start hältst du es wieder ruhig, das zählt dann als gerade.'), btn('Los', end, 'main'),
-      el('div', { className: 'row' }, btn('Neu ausrichten', () => s.zero(), 'ghost'), btn('Kugel rollt falsch herum', () => { s.turn = (s.turn + 1) % 4; store.set('neigung', s.turn); setTimeout(() => s.zero(), 400); }, 'ghost')))));
-    s.zero(); const timer = setInterval(() => { if (!dot.isConnected) return clearInterval(timer); const l = s.lean(rot); dot.style.transform = `translate(${l.x * 165}%,${l.y * 165}%)`; }, 33);
-  });
+// Beim ersten Mal lernt die App, wo rechts ist. Danach zeigt eine Kugel, wie das Gerät gekippt ist, und man stellt ein, wie stark es reagiert.
+async function holdIt(s, p, rot) {
+  const known = store.get('kipp', null), sheet3 = (...kids) => show(el('section', { className: `screen sheet ${face(p.color)}`, style: paint(p.color) }, el('div', {}, kids)));
+  Object.assign(s, { turn: 0, force: 2 }, known);
+  const keep = () => store.set('kipp', { turn: s.turn, force: s.force });
+  const learnRight = async () => {
+    await ask(p.color, [el('h2', {}, 'Nimm das Gerät in die Hand'), P('Halte es ruhig und so, wie es bequem ist. Das zählt dann als gerade.')], [['So halte ich es', true, 'main']]);
+    s.zero(); let since = 0, want = null;
+    await new Promise((ok) => {
+      const bar = el('i');
+      sheet3(el('h2', {}, 'Kipp die rechte Seite nach unten'), P('Einmal deutlich kippen und kurz halten. Damit lernt die App, wo bei dir rechts ist.'), el('div', { className: 'meter' }, bar), btn('Überspringen', () => { clearInterval(timer); ok(); }, 'ghost'));
+      const timer = setInterval(() => {
+        if (!bar.isConnected) { clearInterval(timer); return ok(); }
+        const k = s.learn(rot); if (k === null || k !== want) { want = k; since = Date.now(); }
+        const part = k === null ? 0 : (Date.now() - since) / 500; bar.style.width = `${Math.min(1, part) * 100}%`;
+        if (part >= 1) { clearInterval(timer); s.turn = k; keep(); beep(520, 780); ok(); }
+      }, 33);
+    });
+  };
+  if (!known) await learnRight();
+  for (;;) {
+    const act = await new Promise((ok) => {
+      const dot = el('i'), end = (v) => { clearInterval(timer); ok(v); }, now = el('b'), names = ['sehr ruhig', 'ruhig', 'mittel', 'flink', 'sehr flink'];
+      const range = el('input', { type: 'range', min: 0, max: 4, step: 1, value: s.force, 'aria-label': 'Empfindlichkeit', oninput: () => { s.force = +range.value; now.textContent = names[s.force]; keep(); } }); now.textContent = names[s.force];
+      sheet3(el('h2', {}, known ? 'Nimm das Gerät in die Hand' : 'Probier es aus'), P('Kipp es ein bisschen: Die Kugel rollt dorthin, wo es tiefer ist.'),
+        el('div', { className: 'level', ariaHidden: 'true' }, dot), el('label', { className: 'force' }, el('span', {}, 'Reagiert ', now), range), P('Zum Start hältst du es ruhig, das zählt dann als gerade.'), btn('Los', () => end('los'), 'main'),
+        el('div', { className: 'row' }, btn('Neu ausrichten', () => s.zero(), 'ghost'), btn('Rollt falsch herum', () => end('lernen'), 'ghost'), btn('Messwerte', () => end('werte'), 'ghost')));
+      s.zero(); const timer = setInterval(() => { if (!dot.isConnected) return clearInterval(timer); const l = s.lean(rot); dot.style.transform = `translate(${l.x * 165}%,${l.y * 165}%)`; }, 33);
+    });
+    if (act === 'los') return;
+    if (act === 'lernen') { await learnRight(); continue; }
+    s.zero(); const values = el('p', { className: 'report' }), timer = setInterval(() => { values.textContent = s.report(rot); }, 250); values.textContent = s.report(rot);
+    for (;;) {
+      const a = await ask(p.color, [el('h2', {}, 'Messwerte'), P('Kipp die rechte Seite nach unten, halte das Gerät so und tippe auf „Kopieren“.'), values], [['Kopieren', true, 'main'], ['Zurück', false, 'ghost']]);
+      if (!a) break; navigator.clipboard?.writeText(s.report(rot)).then(() => toast('Kopiert'), () => toast('Kopieren geht hier nicht'));
+    }
+    clearInterval(timer);
+  }
 }
 async function voiceGame(g, players, more) {
   const duel = players.length === 2, points = [], heard = !!navigator.mediaDevices?.getUserMedia; let last;
@@ -966,7 +1018,16 @@ function learnWords(mic, p) {
 const KINDS = [['Alle zusammen', RUNDE], ['Arcade', ARCADE], ['Mit der Stimme', [...RUFE, ...STIMME]], ['Mit Neigung', NEIGUNG], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
 const shelf = () => store.get('practice', { a: 3, b: 3, duel: false });
 // Jedes Vorschaubild ist ein Streifen aus vier Bildern. Mit „live“ laufen sie nacheinander ab.
-const preview = (g, live) => el('span', { className: 'shot' + (live ? ' live' : ''), style: `background-image:url(vorschau/${g.id}.webp)`, ariaHidden: 'true' });
+const preview = (g, live) => { film(); return el('span', { className: 'shot' + (live ? ' live' : ''), style: `background-image:url(vorschau/${g.id}.webp)`, ariaHidden: 'true' }); };
+// Vier Bilder in 2,8 Sekunden. Eine CSS-Animation würde dafür 60-mal pro Sekunde zeichnen. Ohne Vorschau auf dem Bild hört der Takt auf.
+let reel = 0, shot = 0;
+function film() {
+  if (reel || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  reel = setInterval(() => {
+    if (!document.querySelector('.shot')) { clearInterval(reel); reel = 0; return; }
+    shot = (shot + 1) % 4; for (const n of document.querySelectorAll('.shot')) n.style.backgroundPositionX = n.classList.contains('live') ? `${(shot * 100) / 3}%` : '';
+  }, 700);
+}
 function practice() {
   const s = shelf(), set = (k, v) => { s[k] = v; store.set('practice', s); practice(); };
   const either = (k, a, b) => el('div', { className: 'either' }, [[a, false], [b, true]].map(([t, v]) => btn(t, () => set(k, v), !!s[k] === v ? 'dark' : '', { ariaPressed: String(!!s[k] === v) })));
@@ -1058,7 +1119,7 @@ function place(color) {
 }
 function holdings(color, back) {
   const list = B.propsOf(game, color);
-  sheet(color, el('h2', {}, 'Besitz'), funds(color), !list.length && P('Noch keine Besitzkarten.'),
+  sheet(color, el('h2', {}, 'Besitz'), funds(color), !list.length && P('Noch keine Besitzkarten.'), myGroups(color).length > 0 && btn('Häuser bauen oder verkaufen', () => builder(color, () => holdings(color, back)), 'main'),
     el('div', { className: 'deeds' }, list.map((i) => { const o = game.props[i]; return btn([nameOf(i), el('small', {}, o.mort ? 'Hypothek' : o.houses ? housesText(o.houses).slice(4) : B.ownsGroup(game, color, i) && FIELDS[i].street ? 'Farbe komplett' : '')], () => deed(color, i, back), 'deed', { style: `--c:${GROUPS[FIELDS[i].t][1]}` }); })),
     btn('Zurück', back, 'ghost'));
 }
@@ -1080,12 +1141,46 @@ function values(color, i, back) {
     f.own && [row('Hypothek', info(i).mort, (n) => { info(i).mort = n; }), row('Hypothek auslösen', info(i).unmort, (n) => { info(i).unmort = n; })]),
   f.t === 'U' && P('Die Miete hängt hier von den Würfeln ab.'), btn('Zurück', back, 'ghost'));
 }
+// Häuser für eine ganze Farbe: erst alles auswählen, dann einmal bezahlen
+const myGroups = (color) => [...new Set(B.propsOf(game, color).filter((i) => FIELDS[i].street && B.ownsGroup(game, color, i)).map((i) => FIELDS[i].t))];
+const WHY = { gleich: 'Baut gleichmäßig: Die Straßen einer Farbe dürfen sich nur um ein Haus unterscheiden.', hypothek: 'Auf einer Straße dieser Farbe liegt eine Hypothek. Löst sie zuerst aus.', vorrat: 'So viele Häuser oder Hotels hat die Bank nicht mehr.' };
+const moveText = (from, to) => {
+  const n = (k) => `${k} ${k === 1 ? 'Haus' : 'Häuser'}`;
+  return to === 5 ? `Hotel hinstellen${from ? `, ${n(from)} wegnehmen` : ''}` : from === 5 ? `Hotel wegnehmen${to ? `, ${n(to)} hinstellen` : ''}` : to > from ? `${n(to - from)} dazustellen` : `${n(from - to)} wegnehmen`;
+};
+async function builder(color, back, only) {
+  const groups = myGroups(color), t = only ?? (groups.length === 1 ? groups[0] : await ask(color, [el('h2', {}, 'Welche Farbe?'), funds(color)], [...groups.map((k) => [GROUPS[k][0], k, 'swatch', { style: `--c:${GROUPS[k][1]}` }]), ['Zurück', '', 'ghost']]));
+  if (!t) return back();
+  const ids = FIELDS.filter((f) => f.t === t).map((f) => f.i), cost = await houseCost(color, ids[0]); if (!cost) return back();
+  const now = Object.fromEntries(ids.map((i) => [i, game.props[i].houses])), want = { ...now }; let hint = '';
+  const act = await new Promise((ok) => {
+    const draw = () => {
+      const plan = B.buildPlan(game, color, want), n = plan.why ? 0 : B.planCost(plan, cost), short = n > player(game, color).balance, any = ids.some((i) => want[i] !== now[i]);
+      const set = (next) => { const p = B.buildPlan(game, color, next); if (p.why) { hint = WHY[p.why] || ''; beep(180); } else { Object.assign(want, next); hint = ''; beep(520); } draw(); };
+      const step = (i, d) => btn(d > 0 ? '+' : '−', () => set({ ...want, [i]: want[i] + d }), 'step', { disabled: want[i] + d < 0 || want[i] + d > 5, 'aria-label': `${nameOf(i)}: ein Haus ${d > 0 ? 'mehr' : 'weniger'}` });
+      sheet(color, el('h2', {}, `Häuser bei ${GROUPS[t][0]}`), funds(color, n), el('div', { className: 'lots' }, ids.map((i) => el('div', { className: 'lot' + (want[i] !== now[i] ? ' new' : ''), style: `--c:${GROUPS[t][1]}` },
+        el('b', {}, nameOf(i)), el('div', { className: 'homes', role: 'img', 'aria-label': want[i] === 5 ? 'Hotel' : `${want[i]} Häuser` }, want[i] === 5 ? el('i', { className: 'hotel' }) : [0, 1, 2, 3].map((k) => el('i', { className: k < want[i] ? 'on' : '' }))),
+        el('div', { className: 'steps2' }, step(i, -1), el('span', {}, want[i] === 5 ? 'Hotel' : String(want[i])), step(i, 1))))),
+      el('p', { className: 'why', role: 'status' }, short ? 'Dafür reicht dein Geld nicht.' : hint || `Ein Haus kostet ${money(cost)}, beim Verkauf gibt es die Hälfte.`),
+      btn(!any ? 'Wähl deine Häuser' : n > 0 ? `Bezahlen: ${money(n)}` : n < 0 ? `Verkaufen: du bekommst ${money(-n)}` : 'Fertig', () => ok(n > 0 ? 'zahlen' : 'fertig'), 'main', { disabled: !any || short }),
+      el('div', { className: 'pair' }, btn('Überall ein Haus mehr', () => set(Object.fromEntries(ids.map((i) => [i, Math.min(5, want[i] + 1)]))), 'ghost', { disabled: ids.every((i) => want[i] === 5) }), btn('Zurück', () => ok(''), 'ghost')));
+    };
+    draw();
+  });
+  if (!act) return back();
+  const n = B.planCost(B.buildPlan(game, color, want), cost);
+  if ((act === 'fertig' || await askCard({ expect: color, title: 'Karte auflegen zum Bezahlen', cost: n })) && B.buildAll(game, color, want, cost)) {
+    save(); kaching();
+    await tell(color, 'So sieht es auf dem Brett aus', el('ul', { className: 'list' }, ids.filter((i) => want[i] !== now[i]).map((i) => el('li', {}, el('b', {}, nameOf(i)), el('span', {}, moveText(now[i], want[i]))))));
+  }
+  back();
+}
 async function deed(color, i, back) {
-  const o = game.props[i], f = FIELDS[i], cost = board.house[f.t], full = B.ownsGroup(game, color, i), p = player(game, color);
+  const o = game.props[i], f = FIELDS[i], full = B.ownsGroup(game, color, i), p = player(game, color);
   const again = () => deed(color, i, back);
-  const price = o.mort ? info(i).unmort : B.canBuild(game, i) ? cost : 0;
+  const price = o.mort ? info(i).unmort : 0;
   const a = await ask(color, [tile(i), funds(color, price), P(o.mort ? 'Auf diesem Feld liegt eine Hypothek.' : f.street ? `Das Feld steht ${housesText(o.houses)} da.${full ? '' : ' Bauen geht erst, wenn dir die ganze Farbe gehört.'}` : 'Hier kann man nicht bauen.')],
-    [B.canBuild(game, i) && [`${o.houses === 4 ? 'Hotel' : 'Haus'} bauen${cost ? ` für ${money(cost)}` : ''}`, 'build', 'main'], B.canSell(game, i) && [`${o.houses === 5 ? 'Hotel' : 'Haus'} verkaufen${cost ? ` für ${money(Math.floor(cost / 2))}` : ''}`, 'sell'],
+    [full && f.street && !o.mort && ['Häuser bauen oder verkaufen', 'build', 'main'],
       !o.mort && !B.groupBuilt(game, i) && ['Hypothek aufnehmen', 'mort'], o.mort && [`Hypothek auslösen${price ? ` für ${money(price)}` : ''}`, 'redeem'], ['Feld benennen', 'name', 'ghost'], ['Preis und Mieten ändern', 'values', 'ghost'], ['Zurück', '', 'ghost']].filter(Boolean));
   if (!a) return holdings(color, back);
   if (a === 'name') await rename(color, i);
@@ -1095,8 +1190,7 @@ async function deed(color, i, back) {
     if (p.balance < n) return toast('Dafür reicht dein Geld nicht', 2500);
     if (await askCard({ expect: color, title: 'Karte auflegen zum Bezahlen', cost: n }) && run()) { save(); kaching(); if (text) await tell(color, text); }
   };
-  if (a === 'build') { const n = await houseCost(color, i); await paid(n, () => B.build(game, i, n), o.houses === 4 ? `Stell ein Hotel auf ${nameOf(i)} und nimm die vier Häuser weg` : `Stell ein Haus auf ${nameOf(i)}`); }
-  if (a === 'sell') { const n = await houseCost(color, i); if (n && B.sell(game, i, n)) { save(); beep(520); await tell(color, o.houses === 5 ? 'Nimm das Hotel weg und stell vier Häuser hin' : 'Nimm ein Haus vom Brett'); } }
+  if (a === 'build') return builder(color, again, f.t);
   if (a === 'mort') { const n = await learn(color, info(i), 'mort', `Hypothekenwert von ${nameOf(i)}?`); if (n && B.mortgage(game, i, n)) { save(); beep(520); await tell(color, 'Dreh die Besitzkarte um', P(`${money(n)} sind auf deinem Konto.`)); } }
   if (a === 'redeem') { const n = await learn(color, info(i), 'unmort', `Was kostet das Auslösen von ${nameOf(i)}?`); await paid(n, () => B.redeem(game, i, n), 'Dreh die Besitzkarte wieder nach vorn'); }
   again();
@@ -1241,7 +1335,7 @@ async function watchUpdates() {
 addEventListener('resize', () => { if (document.querySelector('#mitte')) table(); });
 localStorage.removeItem('zapbank.photo'); // Rest der früheren Fotofunktion
 // Auftakt nur beim echten Öffnen: nicht nach einem Neuladen oder Update und nicht, wenn man gerade eben noch mitten in der Partie war.
-const overture = () => opening(app, () => (audio ??= new AudioContext())).then(start);
+const overture = () => opening(app, () => wakeSound(20_000)).then(() => { if (audio) wakeSound(1000); start(); });
 const again = (() => { try { const v = sessionStorage.getItem('zapbank.auftakt'); sessionStorage.setItem('zapbank.auftakt', '1'); return !!v; } catch { return false; } })();
 addEventListener('visibilitychange', () => { if (document.hidden) store.set('zuletzt', app.querySelector('.start,canvas[role=button]') ? 0 : Date.now()); });
 const swapped = store.get('wechsel', null), stay = store.get('weiter', false); localStorage.removeItem('zapbank.weiter');

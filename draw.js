@@ -9,3 +9,6 @@ export const rnd = (a, b) => a + random() * (b - a), int = (a, b) => floor(rnd(a
 export const pick = (l) => l[floor(random() * l.length)];
 export const mix = (l) => { const a = [...l]; for (let i = a.length; i-- > 1;) { const j = floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const NEON = { blau: '#4aa3ff', lila: '#e05cff', gruen: '#4be07a', orange: '#ffa23e' };
+// Höchstens 60 Bilder pro Sekunde und rund 2,3 Millionen Bildpunkte: Auf einem Tablet sieht man kaum einen Unterschied, der Akku schon.
+export const sharpness = (w, h) => Math.max(1, Math.min(devicePixelRatio || 1, 2, Math.sqrt(2.3e6 / Math.max(1, w * h))));
+export const tooSoon = (now, last) => last && now - last < 11;

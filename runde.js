@@ -4,7 +4,7 @@
 import { COLORS } from './bank.js';
 import { drawEmil } from './games.js';
 import { RUFE, RUNDE2 } from './runde2.js';
-import { TAU, sin, cos, abs, min, max, hypot, floor, random, circle, oval, box, poly, line, rnd, pick, mix, NEON } from './draw.js';
+import { TAU, sin, cos, abs, min, max, hypot, floor, random, circle, oval, box, poly, line, rnd, pick, mix, NEON, sharpness, tooSoon } from './draw.js';
 
 const { atan2, sign, PI } = Math, clamp = (v, a, b) => max(a, min(b, v));
 const ring = (c, x, y, r, w, f) => { c.strokeStyle = f; c.lineWidth = w; c.beginPath(); c.arc(x, y, max(0, r), 0, TAU); c.stroke(); };
@@ -280,7 +280,7 @@ export function playAll(root, game, players, { seats = seatsFor(players.length),
     const s = { c, n, ps: players, lv: players.map((p) => (p.age <= 5 ? 0 : p.age <= 8 ? 1 : p.age <= 13 ? 2 : 3)), neon: players.map((p) => NEON[p.color]), score: Array(n).fill(0), alive: Array(n).fill(true), t: 0, tone, hearts: 0, bots, mic, probe }, part = probe ? 0.5 : 1; // Proberunde: halb so lang
     const left = Array(n).fill(0), notes = Array(n).fill(null), down = Array(n).fill(0), botDown = Array(n).fill(false), held = new Map(), bits = []; let clock = -3000, over = null, places = null, last = 0, beat = 4, raf, g;
     const fit = () => {
-      const q = min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, u = min(w, h) / 100; s.q = q; s.u = u; cv.width = w * q; cv.height = h * q; if (g) return; // Die Fläche bleibt während des Spiels, wie sie ist
+      const w = cv.clientWidth, h = cv.clientHeight, q = sharpness(w, h), u = min(w, h) / 100; s.q = q; s.u = u; cv.width = w * q; cv.height = h * q; if (g) return; // Die Fläche bleibt während des Spiels, wie sie ist
       s.W = w / u; s.H = h / u; s.pads = padsFor(seats, s.W, s.H); const has = (k) => (s.pads.some((p) => p.side === k) ? DEEP + 2 : 2.5), x = has(1), y = has(2); s.F = { x, y, w: s.W - x - has(3), h: s.H - y - has(0) };
       s.x = s.F.x + s.F.w / 2; s.y = s.F.y + s.F.h / 2; s.R = min(s.F.w, s.F.h) / 2; const real = s.pads.map((p) => atan2(p.y - s.y, p.x - s.x)), order = real.map((a, i) => i).sort((a, b) => real[a] - real[b]), shift = atan2(order.reduce((v, i, k) => v + sin(real[i] - (k * TAU) / n), 0), order.reduce((v, i, k) => v + cos(real[i] - (k * TAU) / n), 0)); s.ang = []; order.forEach((i, k) => { s.ang[i] = shift + (k * TAU) / n; });
     };
@@ -296,6 +296,7 @@ export function playAll(root, game, players, { seats = seatsFor(players.length),
     cv.addEventListener('pointerdown', start); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, stop); addEventListener('resize', fit);
     const step = (d) => { s.t = clock; for (const i of bots) { const want = s.alive[i] && !!g.bot(i); if (want !== botDown[i]) { botDown[i] = want; down[i] = +want; press(i, want); } } if (over === null) g.step(d); };
     const frame = (now) => {
+      if (tooSoon(now, last)) { raf = requestAnimationFrame(frame); return; }
       let dt = min(50, last ? now - last : 16); last = now;
       if (clock < 0) { clock += dt; const k = Math.ceil(-clock / 1000); if (k < beat) { beat = k; tone(440); } if (clock >= 0) down.forEach((v, i) => { if (v) press(i, true); }); }
       else for (; dt > 0; dt -= 17) { const d = min(17, dt); clock += d; if (over === null) step(d); if (over === null && clock > game.secs * 1000 * part) s.end(); for (let i = bits.length; i--;) { const b = bits[i]; b.x += (b.vx * d) / 1000; b.y += (b.vy * d) / 1000; b.q -= d / 700; if (b.q <= 0) bits.splice(i, 1); } }

@@ -41,8 +41,8 @@ export const NEIGUNG = [
       return {
         auto() { const k = cell(b.x, b.y), next = k === goal ? goal : around(k).find((v) => way[v] === way[k] - 1 && !walls.some(([p, q, r, s]) => { const u = mid(k), w = mid(v); return abs((p + r) / 2 - (u.x + w.x) / 2) + abs((q + s) / 2 - (u.y + w.y) / 2) < 0.1; })) ?? k; const p = mid(next), h = holes.find((o) => o.k === next) || holes.find((o) => o.k === k); if (h) { p.x -= Math.sign(round(h.x - mid(h.k).x)) * S * 0.18; p.y -= Math.sign(round(h.y - mid(h.k).y)) * S * 0.18; } return { x: clamp((p.x - b.x) * 0.09 - b.vx * 0.055, -1, 1), y: clamp((p.y - b.y) * 0.09 - b.vy * 0.055, -1, 1) }; },
         step(q) {
-          if (won) { if (a.t > won) { won = 0; build(); } return; } if (fall) { if (a.t > fall) { fall = 0; const p = mid(lv < 3 ? safe : start); b = { ...p, vx: 0, vy: 0 }; } return; }
-          const l = lean(); for (let i = 0; i < 2; i++) { const t = q / 2; b.vx += l.x * 95 * t; b.vy += l.y * 95 * t; const f = 1 - 0.9 * t; b.vx *= f; b.vy *= f; b.x += b.vx * t; b.y += b.vy * t;
+          if (won) { if (a.t > won) { won = 0; build(); } return; } if (fall) { if (a.t > fall) { fall = 0; const p = mid(safe); b = { ...p, vx: 0, vy: 0 }; } return; }
+          const l = lean(); for (let i = 0; i < 2; i++) { const t = q / 2; b.vx += l.x * 80 * t; b.vy += l.y * 80 * t; const f = 1 - 0.9 * t; b.vx *= f; b.vy *= f; b.x += b.vx * t; b.y += b.vy * t;
             for (const [p, r, s, u] of walls) { const x = clamp(b.x, min(p, s), max(p, s)), y = clamp(b.y, min(r, u), max(r, u)), dx = b.x - x, dy = b.y - y, d = hypot(dx, dy) || 0.001, over = R + T / 2 - d; if (over > 0) { const nx = dx / d, ny = dy / d; b.x += nx * over; b.y += ny * over; const v = b.vx * nx + b.vy * ny; if (v < 0) { b.vx -= 1.35 * v * nx; b.vy -= 1.35 * v * ny; if (v < -14) a.tone(200); } } } }
           const k = cell(b.x, b.y); if (!holes.some((h) => h.k === k)) safe = k; const h = holes.find((o) => hypot(o.x - b.x, o.y - b.y) < HOLE * 0.8); if (h) { b.x = h.x; b.y = h.y; fall = a.t + 900; a.say('Plumps!'); a.tone(130); return; }
           const g = mid(goal); if (hypot(g.x - b.x, g.y - b.y) < S * 0.27) { a.ok(g.x, g.y); won = a.t + 900; }
@@ -56,7 +56,7 @@ export const NEIGUNG = [
       };
     } },
 
-  { id: 'ringflug', name: 'Ringflieger', secs: [55, 52, 50, 48], goal: [8, 12, 16, 19], how: 'Kipp das Gerät, um das Flugzeug zu lenken: links, rechts, hoch und runter. Flieg durch alle goldenen Ringe!', touch: 'Halte den Finger dorthin, wohin das Flugzeug fliegen soll. Flieg durch alle goldenen Ringe!',
+  { id: 'ringflug', name: 'Ringflieger', secs: [55, 52, 50, 48], goal: [7, 10, 12, 13], how: 'Kipp das Gerät, um das Flugzeug zu lenken: links, rechts, hoch und runter. Flieg durch alle goldenen Ringe!', touch: 'Halte den Finger dorthin, wohin das Flugzeug fliegen soll. Flieg durch alle goldenen Ringe!',
     make(a, F, lean) {
       const { c, lv } = a, cx = F.w / 2, cy = F.h * 0.46, RX = F.w * 0.36, RY = F.h * 0.33, p = { x: 0, y: 0, vx: 0, vy: 0, roll: 0 }, WIDE = [0.42, 0.34, 0.28, 0.25][lv], SPEED = [0.3, 0.36, 0.42, 0.47][lv], list = [], cloud = Array.from({ length: 16 }, () => ({ x: rnd(-3, 3), y: rnd(-1.6, 1.8), z: random() })); let next = 0, last = { x: 0, y: 0 };
       const show = (o, z) => { const k = 0.16 / (z + 0.16); return { x: cx + (o.x - p.x * 0.35) * RX * k * 1.25, y: cy + (o.y - p.y * 0.35) * RY * k * 1.25, k }; };
@@ -99,13 +99,13 @@ export const NEIGUNG = [
 
   { id: 'tablett', name: 'Volles Tablett', secs: [60, 60, 60, 60], goal: [7, 9, 11, 13], how: 'Halte das Tablett gerade, damit keine Orange herunterrollt. Emil läuft damit durchs Schaukelschiff! Bei jedem Gast gibt es einen Punkt.', touch: 'Halte den Finger dorthin, wohin das Tablett kippen soll, damit keine Orange herunterrollt. Bei jedem Gast gibt es einen Punkt.',
     make(a, F, lean) {
-      const { c, lv } = a, N = [1, 2, 3, 4][lv], P = min(F.w, F.h) * [0.44, 0.42, 0.4, 0.38][lv], r = [5.4, 4.8, 4.4, 4.2][lv], cx = F.w / 2, cy = F.h / 2, list = [], TIME = [4000, 3700, 3500, 3300][lv], sway = { x: 0, y: 0 }, turn = rnd(0, TAU); let walk = 0;
+      const { c, lv } = a, N = [1, 2, 3, 4][lv], P = min(F.w, F.h) * [0.44, 0.42, 0.4, 0.38][lv], r = [5.4, 4.8, 4.4, 4.2][lv], cx = F.w / 2, cy = F.h / 2, list = [], TIME = [4000, 3700, 3500, 3300][lv], sway = { x: 0, y: 0 }, turn = rnd(0, TAU), HOLD = [0.6, 0.45, 0.32, 0.22][lv]; /* Das Tablett ist leicht gewölbt */  let walk = 0;
       const put = (o) => Object.assign(o, { x: rnd(-6, 6) * N * 0.5, y: rnd(-6, 6) * N * 0.5, vx: 0, vy: 0, off: 0 }); for (let i = 0; i < N; i++) list.push(put({}));
       return {
         auto() { let x = 0, y = 0; for (const o of list) if (!o.off) { x -= o.x * 0.05 + o.vx * 0.05; y -= o.y * 0.05 + o.vy * 0.05; } return { x: clamp(x / N - sway.x, -1, 1), y: clamp(y / N - sway.y, -1, 1) }; },
         step(q) {
-          const l = lean(), power = [0.34, 0.38, 0.42, 0.46][lv] * min(1, 0.6 + a.t / 30000), g = a.t / 1000; sway.x = (sin(g * 1.1 + turn) + sin(g * 1.9) * 0.6) * power; sway.y = (cos(g * 0.9 + turn) + sin(g * 1.6 + 2) * 0.6) * power;
-          for (const o of list) { if (o.off) { if (a.t > o.off) put(o); continue; } o.vx += (l.x + sway.x) * 70 * q; o.vy += (l.y + sway.y) * 70 * q; const f = 1 - 1.1 * q; o.vx *= f; o.vy *= f; o.x += o.vx * q; o.y += o.vy * q; if (hypot(o.x, o.y) > P + r * 0.2) { o.off = a.t + 1300; o.fx = o.x; o.fy = o.y; walk = 0; a.bad(cx + o.x, cy + o.y, 'Heruntergerollt!'); } }
+          const l = lean(), power = [0.2, 0.26, 0.31, 0.36][lv] * min(1, 0.6 + a.t / 30000), g = a.t / 1000; sway.x = (sin(g * 1.1 + turn) + sin(g * 1.9) * 0.6) * power; sway.y = (cos(g * 0.9 + turn) + sin(g * 1.6 + 2) * 0.6) * power;
+          for (const o of list) { if (o.off) { if (a.t > o.off) put(o); continue; } o.vx += ((l.x + sway.x) * 55 - o.x * HOLD) * q; o.vy += ((l.y + sway.y) * 55 - o.y * HOLD) * q; const f = 1 - 1.5 * q; o.vx *= f; o.vy *= f; o.x += o.vx * q; o.y += o.vy * q; if (hypot(o.x, o.y) > P + r * 0.2) { o.off = a.t + 1300; o.fx = o.x; o.fy = o.y; walk = 0; a.bad(cx + o.x, cy + o.y, 'Heruntergerollt!'); } }
           for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { const u = list[i], v = list[j]; if (u.off || v.off) continue; const dx = v.x - u.x, dy = v.y - u.y, d = hypot(dx, dy) || 0.01, o = 2 * r - d; if (o <= 0) continue; const nx = dx / d, ny = dy / d; u.x -= (nx * o) / 2; u.y -= (ny * o) / 2; v.x += (nx * o) / 2; v.y += (ny * o) / 2; const w = (u.vx - v.vx) * nx + (u.vy - v.vy) * ny; if (w > 0) { u.vx -= w * nx * 0.9; u.vy -= w * ny * 0.9; v.vx += w * nx * 0.9; v.vy += w * ny * 0.9; } }
           if (list.every((o) => !o.off)) walk += q * 1000; if (walk > TIME) { walk = 0; a.ok(cx, cy); }
         },
@@ -118,7 +118,7 @@ export const NEIGUNG = [
       };
     } },
 
-  { id: 'klebekugel', name: 'Klebekugel', secs: [55, 52, 50, 48], goal: [16, 24, 32, 38], how: 'Roll die Klebekugel durchs Kinderzimmer! Alles, was kleiner ist als sie, bleibt kleben und macht sie größer. Vor großen Sachen prallt sie ab.', touch: 'Halte den Finger dorthin, wohin die Klebekugel rollen soll. Alles, was kleiner ist, bleibt kleben und macht sie größer.',
+  { id: 'klebekugel', name: 'Klebekugel', secs: [55, 52, 50, 48], goal: [14, 20, 25, 30], how: 'Roll die Klebekugel durchs Kinderzimmer! Alles, was kleiner ist als sie, bleibt kleben und macht sie größer. Vor großen Sachen prallt sie ab.', touch: 'Halte den Finger dorthin, wohin die Klebekugel rollen soll. Alles, was kleiner ist, bleibt kleben und macht sie größer.',
     make(a, F, lean) {
       const { c, lv } = a, W = F.w * 1.6, H = F.h * 1.6, b = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 4.2, a: 0 }, stuck = [], list = [], KIND = [['knopf', 1.4], ['perle', 1.7], ['bonbon', 2.3], ['stein', 3], ['ente', 4.1], ['auto', 5.4], ['baer', 7.2]], COL = ['#e2473a', '#1d5fbf', '#ffd23e', '#37b24d', '#8e6cff', '#ff8c1a', '#ff6fa5']; let shy = 0;
       const add = (k) => { for (let n = 0; n < 40; n++) { const [kind, r] = KIND[k], x = rnd(r + 2, W - r - 2), y = rnd(r + 2, H - r - 2); if (hypot(x - b.x, y - b.y) > b.r + r + 12 && list.every((o) => hypot(o.x - x, o.y - y) > o.r + r + 1)) return list.push({ kind, k, r, x, y, f: pick(COL), t: rnd(0, TAU), at: a.t }); } }; [16, 12, 10, 8, 6, 5, 4].forEach((n, k) => { for (let i = 0; i < n; i++) add(k); });

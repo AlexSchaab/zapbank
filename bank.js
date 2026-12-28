@@ -220,6 +220,33 @@ export function canSell(g, i) {
 export const groupBuilt = (g, i) => FIELDS[i].street && groupOf(i).some((f) => g.props[f.i]?.houses > 0);
 export const build = (g, i, cost) => canBuild(g, i) && transfer(g, g.props[i].owner, BANK, cost, 'Bauen', () => { g.props[i].houses++; });
 export const sell = (g, i, cost) => canSell(g, i) && transfer(g, BANK, g.props[i].owner, Math.floor(cost / 2), 'Hausverkauf', () => { g.props[i].houses--; });
+// Mehrere Häuser einer Farbe auf einmal. want: { Feld: Häuser, 5 heißt Hotel }. Spielt die Einzelschritte durch und liefert den Grund, wenn etwas nicht geht.
+export function buildPlan(g, color, want) {
+  const ids = Object.keys(want).map(Number), now = ids.map((i) => g.props[i].houses), then = ids.map((i) => want[i]), sim = { ...g, props: structuredClone(g.props) }; let plus = 0, minus = 0;
+  if (!ownsGroup(g, color, ids[0]) || ids.length !== groupOf(ids[0]).length) return { why: 'farbe' };
+  if (ids.some((i) => g.props[i].mort) && then.some((n, k) => n > now[k])) return { why: 'hypothek' };
+  if (then.some((n) => n < 0 || n > 5)) return { why: 'grenze' };
+  if (Math.max(...then) - Math.min(...then) > 1) return { why: 'gleich' };
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const i of ids) {
+      if (sim.props[i].houses > want[i] && canSell(sim, i)) { sim.props[i].houses--; minus++; moved = true; }
+      else if (sim.props[i].houses < want[i] && canBuild(sim, i)) { sim.props[i].houses++; plus++; moved = true; }
+    }
+  }
+  return ids.some((i) => sim.props[i].houses !== want[i]) ? { why: 'vorrat' } : { plus, minus };
+}
+export const planCost = (p, cost) => p.plus * cost - p.minus * Math.floor(cost / 2);
+export function buildAll(g, color, want, cost) {
+  const p = buildPlan(g, color, want), n = p.why ? 0 : planCost(p, cost);
+  if (p.why || !(p.plus + p.minus) || player(g, color).balance < n) return false;
+  change(g, () => {
+    if (p.minus) book(g, BANK, color, p.minus * Math.floor(cost / 2), 'Hausverkauf');
+    if (p.plus) book(g, color, BANK, p.plus * cost, 'Bauen');
+    for (const i of Object.keys(want)) g.props[i].houses = want[i];
+  });
+  return true;
+}
 export const mortgage = (g, i, value) => !g.props[i].mort && !groupBuilt(g, i) && transfer(g, BANK, g.props[i].owner, value, 'Hypothek', () => { g.props[i].mort = true; });
 export const redeem = (g, i, value) => g.props[i].mort && transfer(g, g.props[i].owner, BANK, value, 'Hypothek ausgelöst', () => { g.props[i].mort = false; });
 // cash > 0: a zahlt an b. cash < 0: b zahlt an a.
@@ -315,10 +342,19 @@ export const SPECIALS = {
 };
 const LAPS = ['', 'Eine Runde', 'Zwei Runden', 'Drei Runden'], COUNT = ['keins', 'eins', 'zwei', 'drei', 'vier', 'fünf', 'sechs'];
 const some = (l) => l[Math.floor(Math.random() * l.length)];
+// Wie ein gemischter Stapel: erst alles, was noch nicht dran war, dann das, was am längsten her ist. played ist nach dem letzten Mal sortiert.
+// groups: Töpfe nach Vorliebe. Der nächste kommt dran, sobald im vorigen nichts Neues mehr ist. avoid: möglichst nicht, etwa aus der letzten Partie
+export function nextGame(played = [], groups, avoid = []) {
+  for (const ids of groups) {
+    const left = ids.filter((id) => !played.includes(id)), best = left.filter((id) => !avoid.includes(id));
+    if (left.length) return some(best.length ? best : left);
+  }
+  const all = groups.flat(); return played.find((id) => all.includes(id)) ?? some(all);
+}
 export function plan(g, games) {
   const all = alive(g), free = freeFields(g).length, cards = all.every((p) => loose(g, p.color).length), rounds = (g.count || 0) / all.length;
   const pool = ['steuer', 'topf', 'zeche', 'krach', 'razzia', Object.keys(g.props).length > 4 && 'fieber', cards && 'raub', cards && 'pfand', ...(free > all.length ? Array(free > 14 ? 5 : 2).fill('land') : [])].filter(Boolean).filter((k) => k !== g.lastParty);
-  const what = some(pool), used = g.played || [], left = games.filter((id) => !used.includes(id)), id = some(left.length ? left : games);
+  const what = some(pool), used = g.played || [], id = nextGame(used, [games]);
   g.lastParty = what; // again: war schon dran, dann darf man einmal tauschen
   return { what, id, again: used.includes(id), n: scaled(Math.min(3000, Math.round(5 + rounds * 1.5) * 100), tempoOf(g).hard) };
 }

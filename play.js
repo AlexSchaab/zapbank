@@ -3,7 +3,7 @@
 // Duell mit zwei Arenen: Der Bildschirm wird quer zur langen Seite geteilt, jede Hälfte hat ihre eigene Stufe und Drehung.
 // Gemeinsames Feld (shared): beide spielen auf einer Fläche, allein geht es gegen Emil.
 import { COLORS } from './bank.js';
-import { TAU, abs, min, max, box, NEON } from './draw.js';
+import { TAU, abs, min, max, box, NEON, sharpness, tooSoon } from './draw.js';
 import { CALM } from './games.js';
 import { STIMME } from './stimmspiele.js';
 import { NEIGUNG } from './neigungsspiele.js';
@@ -29,7 +29,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
     const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, LIMIT, probe, ease, mic, tilt, open, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
     const view = game.shared ? sharedView(me) : splitView(me);
     let last = 0, raf, beat = 4;
-    const fit = () => { const q = min(devicePixelRatio || 1, 2); me.W = cv.clientWidth; me.H = cv.clientHeight; me.q = q; cv.width = me.W * q; cv.height = me.H * q; view.fit(); };
+    const fit = () => { me.W = cv.clientWidth; me.H = cv.clientHeight; const q = sharpness(me.W, me.H); me.q = q; cv.width = me.W * q; cv.height = me.H * q; view.fit(); };
     fit(); view.begin();
     const held = new Map(), live = () => me.t >= 0 && !me.end;
     const at = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -40,6 +40,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, up);
     addEventListener('resize', fit);
     const frame = (now) => {
+      if (tooSoon(now, last)) { raf = requestAnimationFrame(frame); return; }
       let dt = min(50, last ? now - last : 16); last = now;
       if (me.t < 0) { me.t += dt; const n = Math.ceil(-me.t / 1000); if (n < beat) { beat = n; tone(440); } } else {
         // schnelle Bälle brauchen kleine Schritte

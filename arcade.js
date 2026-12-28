@@ -19,9 +19,20 @@ function sparks(c) {
   };
 }
 // Wischrichtung: liefert [1,0], [-1,0], [0,1] oder [0,-1], sobald der Finger weit genug gewandert ist
-function swiper() {
-  let o = null;
-  return { down(p) { o = p; }, move(p) { if (!o) return null; const dx = p.x - o.x, dy = p.y - o.y; if (max(abs(dx), abs(dy)) < 4) return null; o = p; return abs(dx) > abs(dy) ? [sign(dx), 0] : [0, sign(dy)]; } };
+// Pfeiltasten wie auf dem alten Handy. Jede Taste reicht bis zur Mitte des Felds, damit auch ein ungenauer Daumen trifft.
+// Es zählt das Berühren, nicht das Loslassen. hit() liefert die Richtung oder null.
+const PAD = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+function keypad(c, x, y, r, f) {
+  const lit = [-1e9, -1e9, -1e9, -1e9];
+  return {
+    hit(p, t) { const dx = p.x - x, dy = p.y - y; if (max(abs(dx), abs(dy)) > r * 1.25) return null; const d = abs(dx) > abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0; lit[d] = t; return PAD[d]; },
+    draw(t) {
+      PAD.forEach(([u, v], d) => {
+        const on = t - lit[d] < 140, q = r * 0.31, kx = x + u * r * 0.66, ky = y + v * r * 0.66; box(c, kx - q, ky - q + 0.8, q * 2, q * 2, q * 0.4, 'rgba(0,0,0,.45)'); box(c, kx - q, ky - q + (on ? 0.8 : 0), q * 2, q * 2, q * 0.4, on ? '#fff' : f);
+        const h = q * 0.5, w = on ? 0.8 : 0; poly(c, [[kx + u * h, ky + v * h + w], [kx - u * h * 0.7 + v * h, ky - v * h * 0.7 + u * h + w], [kx - u * h * 0.7 - v * h, ky - v * h * 0.7 - u * h + w]], on ? '#1b1420' : '#fff');
+      });
+    },
+  };
 }
 
 let rally = { at: -1e9 }; // gemeinsame Strecke der Flitzerbahn
@@ -77,24 +88,24 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'lichtspur', name: 'Lichtspur', shared: true, secs: 120, to: 3, how: 'Dein Flitzer zieht eine leuchtende Mauer hinter sich her. Wische, um abzubiegen, und fahr in keine Mauer! Drei Runden gewinnen.',
+  { id: 'lichtspur', name: 'Lichtspur', shared: true, secs: 120, to: 3, how: 'Dein Flitzer zieht eine leuchtende Mauer hinter sich her. Bieg mit den Pfeiltasten ab und fahr in keine Mauer! Drei Runden gewinnen.',
     make(s) {
-      const { c } = s, Z = 2.5, NY = 40, NX = floor(s.L / Z), l = min(...s.lv), pace = [170, 120, 88, 68][l], fx = sparks(c), D = [[1, 0], [0, 1], [-1, 0], [0, -1]]; let grid, h, next, sw = [swiper(), swiper()], pause = 0;
-      const reset = () => { grid = new Int8Array(NX * NY).fill(-1); h = [0, 1].map((i) => ({ x: i ? NX - 6 : 5, y: 20, d: i ? 2 : 0, want: null, path: [] })); next = s.t + 900; }; reset();
+      const { c } = s, Z = 2.5, NY = 40, KEYS = 36, X0 = s.ai ? 0 : KEYS, NX = floor((s.L - KEYS - X0) / Z), l = min(...s.lv), pace = [170, 120, 88, 68][l], fx = sparks(c), D = [[1, 0], [0, 1], [-1, 0], [0, -1]]; let grid, h, next, pause = 0; const pads = [s.ai ? null : keypad(c, KEYS / 2, 50, 16, s.neon[0]), keypad(c, s.L - KEYS / 2, 50, 16, s.neon[1])], turns = [[], []];
+      const reset = () => { grid = new Int8Array(NX * NY).fill(-1); h = [0, 1].map((i) => ({ x: i ? NX - 6 : 5, y: 20, d: i ? 2 : 0, path: [] })); turns[0].length = turns[1].length = 0; next = s.t + 900; }; reset();
       const free = (x, y) => x >= 0 && y >= 0 && x < NX && y < NY && grid[y * NX + x] < 0;
       const room = (x, y, d, n) => { let k = 0; while (k < n && free(x + D[d][0] * (k + 1), y + D[d][1] * (k + 1))) k++; return k; };
       const think = () => { const k = h[0], see = [4, 8, 14, 24][s.lv[0]], ahead = room(k.x, k.y, k.d, see); if (ahead > (random() < [0.12, 0.05, 0.02, 0][s.lv[0]] ? 0 : 2) && random() > 0.03) return; const o = [(k.d + 1) % 4, (k.d + 3) % 4].map((d) => [d, room(k.x, k.y, d, see * 2)]).sort((a, b) => b[1] - a[1])[0]; if (o[1] > ahead) k.d = o[0]; };
       return {
-        down(p, i) { sw[i].down(p); }, move(p, i) { const d = sw[i].move(p); if (d) { const n = D.findIndex((q) => q[0] === d[0] && q[1] === d[1]); if ((n + 2) % 4 !== h[i].d) h[i].want = n; } },
+        down(p, i) { const d = pads[i]?.hit(p, s.t); if (!d) return; const n = D.findIndex((q) => q[0] === d[0] && q[1] === d[1]), l = turns[i].at(-1) ?? h[i].d; if (n !== l && (n + 2) % 4 !== l && turns[i].length < 3) turns[i].push(n); },
         step(dt) {
           fx.step(dt); if (pause) { if (s.t > pause) { pause = 0; reset(); } return; } if (s.t < next) return; next = s.t + pace; if (s.ai) think();
-          for (const k of h) { if (k.want !== null) { k.d = k.want; k.want = null; } grid[k.y * NX + k.x] = h.indexOf(k); k.path.push([k.x, k.y]); }
+          for (const k of h) { k.d = turns[h.indexOf(k)].shift() ?? k.d; grid[k.y * NX + k.x] = h.indexOf(k); k.path.push([k.x, k.y]); }
           for (const k of h) { k.x += D[k.d][0]; k.y += D[k.d][1]; } const head = h[0].x === h[1].x && h[0].y === h[1].y, dead = h.map((k) => head || !free(k.x, k.y));
-          if (dead[0] || dead[1]) { h.forEach((k, i) => dead[i] && fx.burst(k.x * Z, k.y * Z, s.neon[i], 36, 60)); if (dead[0] !== dead[1]) s.point(dead[0] ? 1 : 0); else s.tone(180); pause = s.t + 1200; }
+          if (dead[0] || dead[1]) { h.forEach((k, i) => dead[i] && fx.burst(X0 + k.x * Z, k.y * Z, s.neon[i], 36, 60)); if (dead[0] !== dead[1]) s.point(dead[0] ? 1 : 0); else s.tone(180); pause = s.t + 1200; }
         },
         draw() {
-          night(s, '#070b1c', '#0d1a3a'); c.strokeStyle = 'rgba(90,140,255,.14)'; c.lineWidth = 0.25; c.beginPath(); for (let x = 0; x <= s.L; x += 10) { c.moveTo(x, 0); c.lineTo(x, 100); } for (let y = 0; y <= 100; y += 10) { c.moveTo(0, y); c.lineTo(s.L, y); } c.stroke(); c.strokeStyle = '#7fa8ff'; c.lineWidth = 1; c.strokeRect(0.5, 1.5, NX * Z - 1, 97);
-          h.forEach((k, i) => { const pts = [...k.path, [k.x, k.y]].map(([x, y]) => [(x + 0.5) * Z, (y + 0.5) * Z]); for (const [w, al] of [[4.4, 0.25], [1.7, 1]]) { c.globalAlpha = al; c.strokeStyle = s.neon[i]; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); pts.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); } c.globalAlpha = 1; const e = pts[pts.length - 1]; orb(c, e[0], e[1], 1.9, '#fff'); }); fx.draw();
+          night(s, '#070b1c', '#0d1a3a'); c.strokeStyle = 'rgba(90,140,255,.14)'; c.lineWidth = 0.25; c.beginPath(); for (let x = 0; x <= s.L; x += 10) { c.moveTo(x, 0); c.lineTo(x, 100); } for (let y = 0; y <= 100; y += 10) { c.moveTo(0, y); c.lineTo(s.L, y); } c.stroke(); c.strokeStyle = '#7fa8ff'; c.lineWidth = 1; c.strokeRect(X0 + 0.5, 1.5, NX * Z - 1, 97); for (const k of pads) k?.draw(s.t);
+          h.forEach((k, i) => { const pts = [...k.path, [k.x, k.y]].map(([x, y]) => [X0 + (x + 0.5) * Z, (y + 0.5) * Z]); for (const [w, al] of [[4.4, 0.25], [1.7, 1]]) { c.globalAlpha = al; c.strokeStyle = s.neon[i]; c.lineWidth = w; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath(); pts.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); } c.globalAlpha = 1; const e = pts[pts.length - 1]; orb(c, e[0], e[1], 1.9, '#fff'); }); fx.draw();
         },
       };
     } },
@@ -258,12 +269,13 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'schlange', name: 'Neonschlange', unit: true, most: true, secs: 50, goal: [6, 9, 13, 17], how: 'Wische, um die Schlange zu lenken. Friss die Leuchtperlen und beiß dich nicht selbst!',
+  { id: 'schlange', name: 'Neonschlange', unit: true, most: true, secs: 50, goal: [6, 9, 13, 17], how: 'Lenk die Schlange mit den Pfeiltasten. Friss die Leuchtperlen und beiß dich nicht selbst!',
     make(a) {
-      const { c } = a, L = a.lv, fx = sparks(c), Z = [9, 7.5, 6, 5.2][L], NX = floor((a.w - 2) / Z), NY = floor((a.h - a.top - 2) / Z), ox = (a.w - NX * Z) / 2, oy = a.top + (a.h - a.top - NY * Z) / 2, sw = swiper(), turns = []; let body, d, food, next = 0, dead = 0;
+      const { c } = a, L = a.lv, fx = sparks(c), Z = [9, 7.5, 6, 5.2][L], H = a.h - a.top, side = a.w > H * 1.15, KEYS = side ? min(50, a.w * 0.36) : min(46, H * 0.4), FW = a.w - (side ? KEYS : 0), FH = H - (side ? 0 : KEYS), NX = floor((FW - 2) / Z), NY = floor((FH - 2) / Z), ox = (FW - NX * Z) / 2, oy = a.top + (FH - NY * Z) / 2, turns = [], pad = side ? keypad(c, FW + KEYS / 2 - 1, a.top + H * 0.56, KEYS / 2 - 1, a.neon) : keypad(c, a.w / 2, a.top + FH + KEYS / 2 - 0.5, KEYS / 2 - 1, a.neon); let body, d, food, next = 0, dead = 0;
       const put = () => { do food = [int(0, NX - 1), int(0, NY - 1)]; while (body.some(([x, y]) => x === food[0] && y === food[1])); }, reset = () => { const y = floor(NY / 2); body = [[3, y], [2, y], [1, y]]; d = [1, 0]; turns.length = 0; put(); }; reset();
       return {
-        down: sw.down, move(p) { const n = sw.move(p), l = turns[turns.length - 1] || d; if (n && turns.length < 2 && (n[0] !== -l[0] || n[1] !== -l[1]) && (n[0] !== l[0] || n[1] !== l[1])) turns.push(n); },
+        // Schnelle Folgen werden gemerkt, zum Beispiel links und gleich runter für eine enge Kehre
+        down(p) { const n = pad.hit(p, a.t), l = turns[turns.length - 1] || d; if (n && !dead && turns.length < 3 && (n[0] !== -l[0] || n[1] !== -l[1]) && (n[0] !== l[0] || n[1] !== l[1])) turns.push(n); },
         step(dt) {
           fx.step(dt); if (dead) { if (a.t > dead) { dead = 0; reset(); } return; } if (a.t < next) return; next = a.t + max(60, [250, 185, 140, 112][L] - body.length * 1.2); d = turns.shift() || d; let x = body[0][0] + d[0], y = body[0][1] + d[1];
           if (L < 2) { x = (x + NX) % NX; y = (y + NY) % NY; } const at = [ox + (x + 0.5) * Z, oy + (y + 0.5) * Z];
@@ -271,7 +283,7 @@ export const ARCADE = [
           body.unshift([x, y]); if (x === food[0] && y === food[1]) { a.ok(...at); fx.burst(...at, '#ffe14a', 16); put(); } else body.pop();
         },
         draw() {
-          night(a, '#07151c', '#0e2f33'); for (let i = 0; i < NX; i++) for (let k = i % 2; k < NY; k += 2) { c.fillStyle = 'rgba(255,255,255,.035)'; c.fillRect(ox + i * Z, oy + k * Z, Z, Z); } c.strokeStyle = L < 2 ? 'rgba(120,255,220,.2)' : '#5ee0c8'; c.lineWidth = 0.8; c.strokeRect(ox, oy, NX * Z, NY * Z);
+          night(a, '#07151c', '#0e2f33'); for (let i = 0; i < NX; i++) for (let k = i % 2; k < NY; k += 2) { c.fillStyle = 'rgba(255,255,255,.035)'; c.fillRect(ox + i * Z, oy + k * Z, Z, Z); } c.strokeStyle = L < 2 ? 'rgba(120,255,220,.2)' : '#5ee0c8'; c.lineWidth = 0.8; c.strokeRect(ox, oy, NX * Z, NY * Z); pad.draw(a.t);
           orb(c, ox + (food[0] + 0.5) * Z, oy + (food[1] + 0.5) * Z, Z * (0.3 + sin(a.t / 160) * 0.05), '#ffe14a'); if (!dead) { for (let i = body.length; i--;) { const [x, y] = body[i]; c.globalAlpha = i ? 0.95 - (0.45 * i) / body.length : 1; box(c, ox + x * Z + 0.3, oy + y * Z + 0.3, Z - 0.6, Z - 0.6, Z * 0.35, a.neon); } c.globalAlpha = 1; const [x, y] = body[0]; for (const e of [-1, 1]) { const ex = ox + (x + 0.5 + d[0] * 0.15 - d[1] * e * 0.22) * Z, ey = oy + (y + 0.5 + d[1] * 0.15 + d[0] * e * 0.22) * Z; circle(c, ex, ey, Z * 0.14, '#fff'); circle(c, ex + d[0] * 0.3, ey + d[1] * 0.3, Z * 0.07, '#1b1420'); } } fx.draw();
         },
       };
@@ -365,19 +377,19 @@ export const ARCADE = [
   { id: 'wolken', name: 'Wolkenhüpfer', unit: true, most: true, secs: 50, goal: [14, 22, 30, 38], how: 'Dein Hüpfer springt von selbst. Lenk ihn mit dem Finger von Plattform zu Plattform, immer höher!',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), G = 150, V = 88, pw = [15, 11.5, 9, 7.5][L], gap = [13, 16, 18.5, 20.5][L], pads = []; let p, tx, cam = 0, top = 0, made, fell = 0;
-      const more = () => { while (made * gap < cam + a.h + 30) { made++; pads.push({ n: made, y: made * gap, x: rnd(pw, a.w - pw), v: L && random() < [0, 0.12, 0.28, 0.42][L] ? rnd(9, 20) * pick([1, -1]) : 0, once: L > 1 && random() < 0.15 }); } }, reset = () => { made = -1; pads.length = 0; pads.push({ n: 0, y: 0, x: a.w / 2, v: 0, wide: true }); made = 0; more(); p = { x: a.w / 2, y: 2, vy: V }; tx = p.x; }; reset();
+      const more = () => { while (made * gap < cam + a.h + 30) { made++; const near = pads[pads.length - 1], far = near.wide ? a.w : 62; /* immer in einem Sprung erreichbar */ pads.push({ n: made, y: made * gap, x: rnd(max(pw, near.x - far), min(a.w - pw, near.x + far)), v: L && random() < [0, 0.12, 0.28, 0.42][L] ? rnd(9, 20) * pick([1, -1]) : 0, once: L > 1 && made > 4 && random() < 0.15 }); } }, reset = () => { made = -1; pads.length = 0; pads.push({ n: 0, y: 0, x: a.w / 2, v: 0, wide: true }); made = 0; more(); p = { x: a.w / 2, y: 2, vy: V }; tx = p.x; }; reset();
       const steer = (q) => { tx = q.x; };
       return {
         down: steer, move: steer,
         step(dt) {
           const q = dt / 1000; fx.step(dt); if (fell) { if (a.t > fell) { fell = 0; const o = pads.filter((k) => k.y > cam + 8).sort((m, n) => m.y - n.y)[0]; o.once = false; o.v = 0; p = { x: o.x, y: o.y + 2, vy: V }; tx = o.x; } return; }
-          p.x = clamp(p.x + clamp(tx - p.x, -120 * q, 120 * q), 3, a.w - 3); const oy = p.y; p.vy -= G * q; p.y += p.vy * q; for (const o of pads) { o.x += o.v * q; if (o.x < pw || o.x > a.w - pw) { o.x = clamp(o.x, pw, a.w - pw); o.v *= -1; } }
-          if (p.vy < 0) for (const o of pads) if (!o.gone && oy >= o.y && p.y <= o.y && abs(p.x - o.x) < (o.wide ? a.w : pw + 2)) { p.y = o.y; p.vy = V; a.tone(300 + (o.n % 12) * 25); fx.burst(p.x, a.h - 6 - (o.y - cam), '#fff', 5, 20); if (o.once) o.gone = true; if (o.n > top) { const n = o.n - top; top = o.n; a.add(n, p.x, a.h - 14 - (o.y - cam), true); } break; }
+          p.x = clamp(p.x + clamp(tx - p.x, -120 * q, 120 * q), 3, a.w - 3); const oy = p.y; p.vy -= G * q; p.y += p.vy * q; for (const o of pads) { if (o.gone && a.t > o.gone) o.gone = 0; /* zerbrochene wachsen nach, sonst sitzt man unten fest */ o.x += o.v * q; if (o.v) { o.home ??= o.x; const lo = max(pw, o.home - 25), hi = min(a.w - pw, o.home + 25); if (o.x < lo || o.x > hi) { o.x = clamp(o.x, lo, hi); o.v *= -1; } } }
+          if (p.vy < 0) for (const o of pads) if (!o.gone && oy >= o.y && p.y <= o.y && abs(p.x - o.x) < (o.wide ? a.w : pw + 2)) { p.y = o.y; p.vy = V; a.tone(300 + (o.n % 12) * 25); fx.burst(p.x, a.h - 6 - (o.y - cam), '#fff', 5, 20); if (o.once) o.gone = a.t + 1800; if (o.n > top) { const n = o.n - top; top = o.n; a.add(n, p.x, a.h - 14 - (o.y - cam), true); } break; }
           cam = max(cam, p.y - (a.h - a.top) * 0.5); more(); for (let i = pads.length; i--;) if (pads[i].y < cam - 12) pads.splice(i, 1); if (p.y < cam - 8) { a.add(-2, a.w / 2, a.h * 0.6); fell = a.t + 700; }
         },
         draw() {
           const h = min(1, cam / 600), g = c.createLinearGradient(0, 0, 0, a.h); g.addColorStop(0, h < 0.5 ? '#4aa8e8' : '#1d2a6b'); g.addColorStop(1, h < 0.5 ? '#c9efff' : '#6a5ab8'); c.fillStyle = g; c.fillRect(0, 0, a.w, a.h); if (h > 0.5) stars(a); for (let i = 0; i < 7; i++) { const y = ((i * 31 + cam * 0.35) % (a.h + 20)) - 10; oval(c, (i * 47) % a.w, y, 13, 4, 'rgba(255,255,255,.35)'); }
-          const Y = (y) => a.h - 6 - (y - cam); for (const o of pads) { if (o.gone) continue; const w = o.wide ? a.w : pw; box(c, o.x - w, Y(o.y), w * 2, 3.4, 1.7, o.once ? '#ffb3c1' : o.v ? '#ffd23e' : '#5ee08a'); box(c, o.x - w, Y(o.y), w * 2, 1.3, 0.7, 'rgba(255,255,255,.5)'); } fx.draw(); if (fell) return;
+          const Y = (y) => a.h - 6 - (y - cam); for (const o of pads) { if (o.gone && a.t < o.gone - 500) continue; c.globalAlpha = o.gone ? 0.35 : 1; const w = o.wide ? a.w : pw; box(c, o.x - w, Y(o.y), w * 2, 3.4, 1.7, o.once ? '#ffb3c1' : o.v ? '#ffd23e' : '#5ee08a'); box(c, o.x - w, Y(o.y), w * 2, 1.3, 0.7, 'rgba(255,255,255,.5)'); } c.globalAlpha = 1; fx.draw(); if (fell) return;
           const s = clamp(p.vy / V, -1, 1) * 0.14; c.save(); c.translate(p.x, Y(p.y)); c.scale(1 - s, 1 + s); oval(c, 0, -4.4, 4.2, 4.6, a.neon); for (const d of [-1, 1]) { circle(c, d * 1.6, -5.6, 1.3, '#fff'); circle(c, d * 1.6 + clamp((tx - p.x) / 20, -0.5, 0.5), -5.8, 0.65, '#1b1420'); oval(c, d * 2, -0.4, 1.6, 0.8, '#1b1420'); } c.restore();
         },
       };

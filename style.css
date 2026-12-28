@@ -130,8 +130,7 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .intro>div{display:grid;gap:14px;text-align:center}
 .intro h2{font-size:clamp(32px,7vmin,56px)}
 .shot{display:block;aspect-ratio:4/3;background-size:400% 100%;background-position:0 0}
-.shot.live{animation:film 2.8s steps(4,jump-none) infinite}
-@keyframes film{to{background-position:100% 0}}
+
 .shelf>div{max-width:1100px;min-height:100%;align-content:start}
 .shelf>div:has(.carousel){grid-template-rows:auto 1fr;align-items:center}
 .shelf header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
@@ -260,3 +259,16 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .funds{display:flex;flex-wrap:wrap;gap:4px 18px;justify-content:center;justify-self:center;padding:8px 16px;border-radius:14px;background:rgba(0,0,0,.22);color:#fff}
 .funds .short{color:#ffd23e}
 .scan .funds{padding:5px 10px;gap:0 14px;font-size:15px}
+/* Neigung einstellen */
+.meter{height:18px;border-radius:9px;background:rgba(0,0,0,.28);overflow:hidden}.meter i{display:block;height:100%;width:0;background:#ffd23e}
+.force{display:grid;gap:6px;justify-items:center;font-size:17px}.force input{width:min(100%,360px);height:40px;accent-color:#ffd23e}
+.report{font-size:15px!important;user-select:text;-webkit-user-select:text;min-height:5em}
+/* Häuser für eine ganze Farbe */
+.lots{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.lot{background:#fff;color:var(--ink);border-top:18px solid var(--c);border-radius:14px;padding:10px;display:grid;gap:8px;align-content:space-between;text-align:center;font-size:17px}
+.lot.new{box-shadow:0 0 0 4px #ffd23e}
+.homes{display:flex;gap:5px;justify-content:center;height:22px}.homes i{width:20px;height:20px;border-radius:4px;border:2px solid #c9c2cf}.homes i.on{background:#2f9e44;border-color:#1c5a2a}.homes i.hotel{width:52px;background:#e2473a;border-color:#8f1f16}
+.steps2{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;font-weight:800;font-size:20px}.steps2 span{min-width:2.6em}
+.sheet .step{min-height:56px;font-size:30px;padding:0;background:#1b1420;color:#fff}.sheet .step:disabled{opacity:.25}
+.sheet .why{font-size:16px;min-height:2.6em;margin:0}
+.sheet .swatch{border-top:16px solid var(--c)}
