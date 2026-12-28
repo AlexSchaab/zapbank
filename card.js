@@ -11,7 +11,7 @@ const FULL = 4; // mm Abweichung, bis zu der beide Punkte sicher getroffen sind
 // Oft meldet der Bildschirm statt eines Punktes eine Stelle auf der Leiterbahn dazwischen.
 // Der Abstand wird dann kürzer, die Richtung bleibt. Darum entscheidet die Richtung.
 const LONG_ONLY = 23.5; // mm, länger ist nur das Muster von Grün und Lila
-const HOLD_FULL = 60, HOLD_PART = 250, LIFT_PART = 80, REST = 600; // ms
+const HOLD_FULL = 60, HOLD_PART = 250, HOLD_WANT = 140, LIFT_PART = 80, REST = 600; // ms
 
 export function defaultScale(scr = screen, ua = navigator.userAgent) {
   const short = Math.min(scr.width, scr.height);
@@ -49,7 +49,25 @@ function classify(x, y) {
 // points: [{x, y}] in CSS-Pixeln, size: {w, h} des Bildschirms.
 // Ergebnis: {card, full}, {hint: 'corner'} oder {}
 // home: feste Seite des Spielers (0 unten, 1 links, 2 oben, 3 rechts). Nah an dieser Kante gilt sie immer.
-export function match(points, size, scale, home) {
+// expect: Karte, auf die gerade gewartet wird. Sie darf ungenauer liegen, solange keine andere besser passt.
+export function match(points, size, scale, home, expect) {
+  const sure = find(points, size, scale, home, expect);
+  if (sure.card || !expect) return sure;
+  const [ex, ey] = CODES[expect], long = Math.hypot(ex, ey), want = (Math.atan2(ey, ex) * 180) / Math.PI;
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      const x = (points[j].x - points[i].x) / scale, y = (points[j].y - points[i].y) / scale, len = Math.hypot(x, y);
+      const side = home >= 0 ? (home % 2 ? 'h' : 'v') : entry((points[i].x + points[j].x) / 2 / scale, (points[i].y + points[j].y) / 2 / scale, size.w / scale, size.h / scale);
+      if (len < long * 0.42 || len > long + 5) continue;
+      for (const [s, a, b] of [['h', x, y], ['v', y, -x]]) {
+        if (side && s !== side) continue; let off = Math.abs((Math.atan2(b, a) * 180) / Math.PI - want) % 180; off = Math.min(off, 180 - off);
+        if (off < 17) return { card: expect, full: false };
+      }
+    }
+  }
+  return sure;
+}
+function find(points, size, scale, home, expect) {
   const hits = [];
   let corner = false;
   for (let i = 0; i < points.length; i++) {
@@ -57,7 +75,7 @@ export function match(points, size, scale, home) {
       const a = points[i], b = points[j];
       const x = (b.x - a.x) / scale, y = (b.y - a.y) / scale;
       const mx = (a.x + b.x) / 2 / scale, my = (a.y + b.y) / 2 / scale, w = size.w / scale, ht = size.h / scale;
-      const side = home >= 0 && [ht - my, mx, my, w - mx][home] < 55 ? (home % 2 ? 'h' : 'v') : entry(mx, my, w, ht);
+      const side = home >= 0 && [ht - my, mx, my, w - mx][home] < (expect ? 80 : 55) ? (home % 2 ? 'h' : 'v') : entry(mx, my, w, ht);
       // Von oben oder unten ist die Karte um 90 Grad gedreht.
       const h = side !== 'v' && classify(x, y), v = side !== 'h' && classify(y, -x);
       // In einer Ecke ist die Seite unklar. Dann zählt nur ein Ergebnis, das für beide Seiten passt.
@@ -72,8 +90,8 @@ export function match(points, size, scale, home) {
 
 // Hört auf dem ganzen Bildschirm zu und misst, solange die Karte liegt.
 export class CardReader {
-  constructor({ scale, home, onCard, onHint, onPoints }) {
-    Object.assign(this, { scale, home, onCard, onHint, onPoints });
+  constructor({ scale, home, expect, onCard, onHint, onPoints }) {
+    Object.assign(this, { scale, home, expect, onCard, onHint, onPoints });
     this.points = [];
     this.done = new Set(); // Punkte der zuletzt erkannten Karte
     this.lastMulti = -1e9;
@@ -107,12 +125,12 @@ export class CardReader {
     if (this.now) this.votes[this.now] += t - this.last;
     this.last = t;
     // Lag vorher schon ein Finger auf dem Bildschirm, zählen die beiden neuesten Punkte.
-    let r = match(list, size, this.scale, this.home); if (!r.card && list.length > 2) { const two = match(list.slice(-2), size, this.scale, this.home); if (two.card) r = two; }
+    let r = match(list, size, this.scale, this.home, this.expect); if (!r.card && list.length > 2) { const two = match(list.slice(-2), size, this.scale, this.home, this.expect); if (two.card) r = two; }
     this.now = r.card ? r.card + (r.full ? ':full' : ':part') : null;
     if (this.now) this.votes[this.now] ??= 0;
     if (r.hint) this.onHint?.(r.hint);
     for (const [k, ms] of Object.entries(this.votes)) {
-      if (ms >= (k.endsWith('full') ? HOLD_FULL : HOLD_PART)) return this.fire(k);
+      if (ms >= (k.endsWith('full') ? HOLD_FULL : k.startsWith(this.expect) ? HOLD_WANT : HOLD_PART)) return this.fire(k);
     }
     // Karte weg, aber ein einzelner Punkt bleibt: Auflage beenden, damit die nächste neu gemessen wird.
     if (list.length > 1) this.multi = t; else if (t - this.multi > REST) this.lift();
@@ -121,7 +139,7 @@ export class CardReader {
   lift() {
     const seen = Object.keys(this.votes), full = seen.filter((k) => k.endsWith('full'));
     if (full.length === 1) return this.fire(full[0]);
-    if (!full.length && seen.length === 1 && this.votes[seen[0]] >= LIFT_PART) return this.fire(seen[0]);
+    if (!full.length && seen.length === 1 && this.votes[seen[0]] >= (seen[0].startsWith(this.expect) ? LIFT_PART / 2 : LIFT_PART)) return this.fire(seen[0]);
     this.pressed = false; this.now = null;
     this.onHint?.('again');
   }

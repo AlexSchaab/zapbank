@@ -3,9 +3,10 @@ import { CardReader, CODES, defaultScale } from './card.js';
 import { drawEmil } from './games.js';
 import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
+import { RUNDE, padsFor, playAll, seatsFor } from './runde.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 16; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 17; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -98,7 +99,7 @@ function start() {
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
-    btn('46 Minispiele üben', practice),
+    btn('56 Minispiele üben', practice),
     btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
@@ -131,6 +132,7 @@ const around = ({ side, at }) => [2 + 1 - at, 3 + 1 - at, at, 1 + at][side];
 // ---- Zusatzfunktionen: beim Start und im Menü an- und ausschaltbar, die letzte Wahl wird gemerkt ----
 const OPTIONS = [
   ['casino', 'Casino', 'Vor dem Würfeln darf jeder einmal zocken. Wer gewinnt, steigt auf.', false],
+  ['sonder', 'Sonderereignisse', 'Ab und zu spielen nach einem Zug alle gleichzeitig, und es geht um etwas. Das macht die Partie schneller.', true],
   ['minis', 'Minispiele auf Ereignisfeldern', 'Aus: Emil bringt dort einfach Geld oder eine Rechnung.', true],
   ['stimme', 'Spiele mit der Stimme', 'Rufen und Töne machen. Das Mikrofon hört nur in diesen Spielen zu, nichts verlässt das Gerät.', true],
   ['gluck', 'Glücksfeld Frei Parken', 'Wer hinten liegt, kann viel gewinnen. Wer führt, muss um seinen Besitz spielen.', true],
@@ -238,7 +240,7 @@ function table() {
   if (!game) return start();
   const me = current(game), around = rim(me.color, 0.55), cv = around ? null : el('canvas', { className: 'ring', role: 'img', 'aria-label': 'Spielbrett mit allen Figuren' });
   const box = layout(game.players, (p) => el('button', {
-    type: 'button', className: 'seat' + (p === me ? ' now' : ''), style: paint(p.color), disabled: p.out, onclick: () => (p === me ? turn() : actions(p.color)),
+    type: 'button', className: 'seat' + (p === me ? ' now' : ''), style: paint(p.color), disabled: p.out, onclick: () => (p === me || game.party ? turn() : actions(p.color)),
   }, el('div', {}, el('b', {}, p.name), el('strong', {}, money(p.balance)), el('span', {}, where(p) + (opt('casino') && !p.out ? `, Casino-Level ${B.casinoOf(p).level}` : '')), p === me && el('em', {}, 'Du bist dran'))),
   el('div', { className: 'mid', id: 'mitte' },
     btn('Rückgängig', () => { if (B.undo(game)) { note = ''; save(); table(); toast('Letzter Schritt zurückgenommen'); } }, '', { disabled: !game.undo.length }),
@@ -403,7 +405,7 @@ function askCard({ expect, title, sub }) {
     const end = (v) => { reader.stop(); resolve(v); };
     const ui = scanScreen(expect, home, title, sub, btn('Ohne Karte bestätigen', () => end(true)), btn('Abbrechen', () => end(false)));
     reader = new CardReader({
-      scale, home: home?.side, onPoints: ui.points, onHint: (h) => { ui.hint.className = ''; ui.hint.textContent = HINTS[h]; },
+      scale, home: home?.side, expect, onPoints: ui.points, onHint: (h) => { ui.hint.className = ''; ui.hint.textContent = HINTS[h]; },
       onCard: (card) => {
         if (card === expect) return end(true);
         beep(200, 150);
@@ -447,6 +449,7 @@ const done = (text) => { note = text; B.settleField(game); save(); };
 
 function turn() {
   const p = current(game), c = p.color;
+  if (game.party) return special();
   if (game.phase === 'land') return land();
   if (game.bet) return gamble();
   if (game.phase === 'bail') {
@@ -455,7 +458,7 @@ function turn() {
   }
   if (game.phase === 'end') {
     return sheet(c, el('h2', {}, note || 'Dein Zug ist fertig'), P(`Dein Guthaben: ${money(p.balance)}`),
-      btn('Zug beenden', () => { B.nextTurn(game); note = ''; save(); table(); toast(`${current(game).name} ist dran`); }, 'main'), extras(c));
+      btn('Zug beenden', () => { B.nextTurn(game, opt('sonder') && RUNDE.map((g) => g.id)); note = ''; save(); if (game.party) return special(); table(); toast(`${current(game).name} ist dran`); }, 'main'), extras(c));
   }
   if (p.jail) {
     return sheet(c, el('h2', {}, 'Du sitzt im Gefängnis'), P(`Versuch ${p.tries + 1} von ${MAX_TRIES}: Such dir einen Weg aus. ${p.tries + 1 < MAX_TRIES ? 'Klappt Ausbruch oder Pasch nicht, sitzt du eine Runde länger.' : 'Klappt es diesmal nicht, musst du die Kaution zahlen.'}`),
@@ -621,6 +624,7 @@ async function rent(c, i, owner) {
     if (!n) return table();
     n *= r.factor; why = r.factor > 1 ? 'Doppelte Miete, denn die ganze Farbe gehört zusammen' : `Miete ${text}`;
   }
+  if (game.fever && !game.fever.safe.includes(c)) { n *= 2; why += '. Mietfieber: alles doppelt!'; }
   const a = await ask(c, [el('h2', {}, `Miete an ${o.name}`), tile(i), el('div', { className: 'big' }, money(n)), P(why)], [['Bezahlen', 1, 'main'], list && ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']].filter(Boolean));
   if (a === 2) { const m = await amount(c, `Miete für ${nameOf(i)} ${FIELDS[i].street ? housesText(slot) : `bei ${slot + 1} ${slot ? 'Bahnhöfen' : 'Bahnhof'}`}?`, `Bisher: ${money(list[slot])}`); if (m) { list[slot] = m; saveBoard(); } return rent(c, i, owner); }
   if (!a) return table();
@@ -699,6 +703,37 @@ async function event(c) {
   if (await must(c, BANK, e.n, () => B.transfer(game, c, BANK, e.n, 'Rechnung', () => { game.event = null; B.settleField(game); }))) { note = 'Die Rechnung ist bezahlt'; turn(); }
 }
 
+// ---- Sonderereignisse: alle spielen gleichzeitig ----
+// Legt vor jeden Platz eine Tafel in seiner Richtung, in die Mitte die Überschrift. Auf kleinen Bildschirmen gibt es nur eine Tafel für alle.
+function around4(players, seats, mid, text, label, everyone) {
+  return new Promise((ok) => {
+    const small = Math.min(innerWidth, innerHeight) < 600, ready = new Set();
+    if (small) return show(el('section', { className: 'screen sheet party' }, el('div', {}, mid, label === 'Bereit' ? text(players[0]) : players.map((p) => el('div', { className: 'chipline', style: paint(p.color) }, el('b', {}, p.name), text(p))), btn(label, ok, 'main'))));
+    const u = Math.min(innerWidth, innerHeight) / 100, pads = padsFor(seats, innerWidth / u, innerHeight / u), from = performance.now();
+    const cards = players.map((p, i) => {
+      const { side, x, y, w } = pads[i], b = btn(label, () => { if (performance.now() - from < 700) return; ready.add(i); beep(520); b.disabled = true; b.textContent = 'Warte auf die anderen'; if (!everyone || ready.size === players.length) ok(); }, 'main');
+      const d = 15 * u, [px, py] = [[x * u, innerHeight - d], [d, y * u], [x * u, d], [innerWidth - d, y * u]][side];
+      return el('div', { className: 'place', style: `${paint(p.color)};left:${px}px;top:${py}px;width:${Math.max(w, 40) * u}px;height:${27 * u}px;transform:translate(-50%,-50%) rotate(${side * 90}deg)` }, el('b', {}, p.name), text(p), b);
+    });
+    show(el('section', { className: 'screen party' }, el('div', { className: 'heart' }, mid), cards));
+  });
+}
+async function special() {
+  const e = game.party, g = RUNDE.find((x) => x.id === e.id), s = B.SPECIALS[e.what], players = B.alive(game), n = players.length;
+  if (!g || !s || n < 2) { game.party = null; save(); return turn(); }
+  const at = players.map(seatOf), seats = at.every(Boolean) ? at : seatsFor(n), rule = s.text(money(e.n), money(e.n * 2));
+  beep(392, 523, 659, 784);
+  await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true);
+  show(); const { places } = await playAll(app, g, players, { seats, tone: sound }), rank = Object.fromEntries(players.map((p, i) => [p.color, places[i]])), low = Math.max(...places); let card = null;
+  if (e.what === 'raub' && low > 1) {
+    const to = any(players.filter((p) => rank[p.color] === 1)), from = any(players.filter((p) => rank[p.color] === low)), list = B.loose(game, from.color);
+    if (list.length) card = { from: from.color, to: to.color, i: await pickCard(to.color, `Welche Karte nimmst du von ${from.name}?`, list, true) };
+  }
+  const said = B.settleParty(game, rank, card); save(); if (low > 1) kaching();
+  await around4(players, seats, [el('small', {}, g.name), el('h2', {}, s.name)], (p) => [el('strong', {}, low === 1 ? 'Unentschieden' : rank[p.color] === 1 ? 'Gewonnen!' : `${rank[p.color]}. Platz`), P(said[p.color])], 'Weiter', true);
+  table(); toast(`${current(game).name} ist dran`);
+}
+
 // ---- Glücksfeld Frei Parken ----
 // Der Letzte sucht sich ein Angebot aus, der Führende muss um etwas spielen, dazwischen gibt es eine kleine Überraschung.
 // Das Ereignis wird gespeichert, damit Neuladen nichts ändert. Karten mit Gebäuden in der Farbe sind immer geschützt.
@@ -729,8 +764,8 @@ async function dare(c, hard) {
   store.set('recent', [...recent, id].slice(-20));
   return !!(await runGame(GAMES.find((g) => g.id === id), [p], { haste: hard && !small ? 0.9 : 1 })).win;
 }
-function pickCard(c, title, list) {
-  return new Promise((ok) => sheet(c, el('h2', {}, title), el('div', { className: 'deeds' }, list.map((i) => btn([nameOf(i), el('small', {}, game.props[i] ? `von ${player(game, game.props[i].owner).name}` : money(priceNow(i)))], () => ok(i), 'deed', { style: `--c:${GROUPS[FIELDS[i].t][1]}` }))), btn('Zurück', () => ok(null), 'ghost')));
+function pickCard(c, title, list, must) {
+  return new Promise((ok) => sheet(c, el('h2', {}, title), el('div', { className: 'deeds' }, list.map((i) => btn([nameOf(i), el('small', {}, game.props[i] ? `von ${player(game, game.props[i].owner).name}` : money(priceNow(i)))], () => ok(i), 'deed', { style: `--c:${GROUPS[FIELDS[i].t][1]}` }))), !must && btn('Zurück', () => ok(null), 'ghost')));
 }
 async function parking(c) {
   if (game.event?.kind !== 'park') { game.event = parkEvent(c); save(); }
@@ -852,7 +887,7 @@ function learnWords(mic, p) {
     timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); bar.style.width = `${mic.level * 100}%`; }, 60); draw();
   });
 }
-const KINDS = [['Arcade', ARCADE], ['Mit der Stimme', STIMME], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
+const KINDS = [['Alle zusammen', RUNDE], ['Arcade', ARCADE], ['Mit der Stimme', STIMME], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
 const shelf = () => store.get('practice', { a: 3, b: 3, duel: false });
 // Jedes Vorschaubild ist ein Streifen aus vier Bildern. Mit „live“ laufen sie nacheinander ab.
 const preview = (g, live) => el('span', { className: 'shot' + (live ? ' live' : ''), style: `background-image:url(vorschau/${g.id}.webp)`, ariaHidden: 'true' });
@@ -894,6 +929,7 @@ function carousel(s, open) {
 }
 // Große Vorschau mit Erklärung. Erst „Starten“ beginnt das Spiel, danach landet man wieder hier.
 function detail(g) {
+  if (RUNDE.includes(g)) return partyDetail(g);
   const s = shelf(), ages = [4, 7, 11, ADULT], duel = s.duel && !g.solo, set = (k, v) => { s[k] = v; store.set('practice', s); detail(g); };
   const levels = (k, label) => el('div', {}, P(label), el('div', { className: 'row levels' }, LEVELS.map((n, i) => btn(n, () => set(k, i), s[k] === i ? 'dark' : '', { ariaPressed: String(s[k] === i) }))));
   const run = async () => {
@@ -904,6 +940,21 @@ function detail(g) {
   show(el('section', { className: 'screen page' }, el('div', { className: 'detail' }, preview(g, true), el('div', {},
     el('h2', {}, g.name), P(g.how), g.voice && P('Dieses Spiel hört dir über das Mikrofon zu. Ohne Mikrofon geht es mit dem Finger.'), s.duel && g.solo && P('Dieses Spiel spielst du allein.'),
     levels('a', duel ? 'Stufe unten' : 'Stufe'), duel && levels('b', 'Stufe oben'),
+    el('div', { className: 'row' }, btn('Zurück', practice, 'ghost'), btn('Starten', run, 'main'))))));
+}
+
+// Die Spiele für alle: zwei bis vier Leute, jeder mit eigener Stufe, oder allein gegen Emil
+function partyDetail(g) {
+  const s = shelf(), ages = [4, 7, 11, ADULT], many = s.many ?? 1, lv = s.lv ??= [3, 3, 3, 3], put = () => { store.set('practice', s); partyDetail(g); }, C = ['orange', 'lila', 'gruen', 'blau'];
+  const run = async () => {
+    const ps = Array.from({ length: Math.max(2, many) }, (_, i) => ({ name: many === 1 && i ? 'Emil' : COLORS[C[i]].name, color: C[i], age: ages[lv[many === 1 ? 0 : i]] })), keep = game; game = null; show();
+    try { await playAll(app, g, ps, { tone: sound, bots: many === 1 ? [1] : [] }); } finally { game = keep; }
+    detail(g);
+  };
+  show(el('section', { className: 'screen page' }, el('div', { className: 'detail' }, preview(g, true), el('div', {},
+    el('h2', {}, g.name), P(g.how), P('Jeder drückt nur den Knopf in seiner Farbe am Rand.'),
+    el('div', { className: 'row levels' }, ['Gegen Emil', 'Zu zweit', 'Zu dritt', 'Zu viert'].map((t, i) => btn(t, () => { s.many = i + 1; put(); }, many === i + 1 ? 'dark' : '', { ariaPressed: String(many === i + 1) }))),
+    Array.from({ length: many }, (_, i) => el('div', { className: 'row levels who', style: `--c:${COLORS[C[i]].bg}` }, LEVELS.map((n, k) => btn(n, () => { lv[i] = k; put(); }, lv[i] === k ? 'dark' : '', { ariaPressed: String(lv[i] === k), ariaLabel: `${COLORS[C[i]].name}: ${n}` })))),
     el('div', { className: 'row' }, btn('Zurück', practice, 'ghost'), btn('Starten', run, 'main'))))));
 }
 

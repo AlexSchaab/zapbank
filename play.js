@@ -116,7 +116,7 @@ function sharedView(me) {
   let base = 0, flip = false; // allein sitzt der Spieler möglichst an seinem Ende
   s.text = (str, x, y, size, f, i) => { c.save(); c.translate(x, y); c.rotate((rots[i] * TAU) / 4 - base); label(c, str, 0, 0, size, f); c.restore(); };
   const over = (i) => me.finish(duel ? { winner: i } : { win: i === 1, s: i === 1 ? 'Gewonnen!' : i < 0 ? 'Gleichstand!' : 'Emil gewinnt!' });
-  s.point = (i) => { if (me.end) return; s.score[i]++; tone(i === 1 || duel ? 780 : 220); if (s.score[i] >= s.to) over(i); };
+  s.point = (i) => { if (me.end) return; s.score[i]++; tone(i === 1 || duel ? 780 : 220); if (game.balls ? s.score[0] + s.score[1] >= game.balls : s.score[i] >= s.to) over(game.balls ? +(s.score[1] > s.score[0]) : i); };
   const into = (x, y) => { if (flip) { x = me.W - x; y = me.H - y; } return me.W > me.H ? { x: x / s.k, y: y / s.k } : { x: y / s.k, y: (me.W - x) / s.k }; };
   return {
     fit() { flip = !duel && rots[0] === (me.W > me.H ? 1 : 2); s.k = min(me.W, me.H) / 100; s.L = max(me.W, me.H) / s.k; base = (me.W > me.H ? 0 : TAU / 4) + (flip ? TAU / 2 : 0); },

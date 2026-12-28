@@ -145,10 +145,13 @@ export function landing(g) {
 export function goToJail(g) { change(g, () => { arrest(current(g)); g.again = false; g.phase = 'end'; }); }
 // Feld ist erledigt. Bei einem Pasch darf derselbe Spieler noch einmal.
 export function settleField(g) { g.phase = g.again && !current(g).jail && !current(g).out ? 'roll' : 'end'; }
-export function nextTurn(g) {
+// games: Kennungen der Spiele für alle. Mit ihnen kann nach dem Zug ein Sonderereignis kommen, frühestens nach einer Runde und einem Zug.
+export function nextTurn(g, games) {
   change(g, () => {
+    g.count = (g.count || 0) + 1; g.since = (g.since || 0) + 1; if (g.fever && --g.fever.left <= 0) g.fever = null;
     do g.turn = (g.turn + 1) % g.players.length; while (current(g).out);
     g.phase = 'roll'; g.doubles = 0; g.again = false; g.dice = null; g.visited = false; g.bet = null;
+    const n = alive(g).length; if (games?.length && n > 1 && g.since > n * 1.5 && Math.random() < (g.count > n * 8 ? 0.3 : 0.2)) { g.since = 0; g.party = plan(g, games); }
   });
 }
 
@@ -260,3 +263,46 @@ export function payments(g, list, why, extra) {
 }
 export const ride = (g, pos, extra) => change(g, () => { current(g).pos = pos; g.phase = 'land'; extra?.(); });
 export const encore = (g, extra) => change(g, () => { g.phase = 'roll'; extra?.(); });
+
+// ---- Sonderereignisse: alle spielen gleichzeitig ----
+// Die meisten nehmen Geld oder Karten aus dem Spiel oder verteilen freie Felder schneller, damit die Partie vorankommt.
+// n: Betrag, er wächst mit der Spieldauer
+export const SPECIALS = {
+  steuer: { name: 'Steuerprüfung', text: (m) => `Alle zahlen ${m} an die Bank. Nur der Sieger nicht.` },
+  topf: { name: 'Alles im Topf', text: (m) => `Jeder zahlt ${m} ein. Der Sieger bekommt die Hälfte vom Topf, den Rest behält die Bank.` },
+  zeche: { name: 'Die Zeche bitte', text: (m, m2) => `Wer Letzter wird, zahlt ${m2} an die Bank.` },
+  krach: { name: 'Börsenkrach', text: () => 'Alle verlieren 10 Prozent ihres Geldes, der Letzte sogar 20. Nur der Sieger verliert nichts.' },
+  fieber: { name: 'Mietfieber', text: () => 'Zwei Runden lang zahlen alle doppelte Miete. Nur der Sieger zahlt normal.' },
+  raub: { name: 'Kartenraub', text: () => 'Der Sieger sucht sich eine Karte vom Letzten aus.' },
+  pfand: { name: 'Pfändung', text: () => 'Der Letzte gibt eine Besitzkarte an die Bank zurück.' },
+  razzia: { name: 'Großrazzia', text: () => 'Der Letzte muss ins Gefängnis.' },
+  land: { name: 'Landverteilung', text: () => 'Die Bank verschenkt freie Felder: Der Sieger bekommt zwei, der Letzte keins, alle anderen eins.' },
+};
+const some = (l) => l[Math.floor(Math.random() * l.length)];
+export function plan(g, games) {
+  const all = alive(g), free = freeFields(g).length, cards = all.every((p) => loose(g, p.color).length), rounds = (g.count || 0) / all.length;
+  const pool = ['steuer', 'topf', 'zeche', 'krach', 'razzia', Object.keys(g.props).length > 4 && 'fieber', cards && 'raub', cards && 'pfand', ...(free > all.length ? Array(free > 14 ? 5 : 2).fill('land') : [])].filter(Boolean).filter((k) => k !== g.lastParty);
+  const what = some(pool), used = g.played || [], left = games.filter((id) => !used.includes(id)), id = some(left.length ? left : games);
+  g.lastParty = what; g.played = [...(left.length ? used : []), id];
+  return { what, id, n: Math.min(3000, Math.round(5 + rounds * 1.5) * 100) };
+}
+// places: Platz je Farbe, card: Wahl des Siegers beim Kartenraub
+// Ergebnis: ein Satz je Farbe, dazu die Karten, die auf dem Tisch den Besitzer wechseln
+export function settleParty(g, places, card) {
+  return change(g, () => {
+    const { what, n } = g.party, all = alive(g), low = Math.max(...all.map((p) => places[p.color])), said = Object.fromEntries(all.map((p) => [p.color, 'Für dich ändert sich nichts.'])); g.party = null;
+    if (low === 1) { for (const p of all) said[p.color] = 'Gleichstand! Nichts passiert.'; return said; }
+    const top = all.filter((p) => places[p.color] === 1), rest = all.filter((p) => places[p.color] > 1), lost = rest.filter((p) => places[p.color] === low), last = some(lost), title = SPECIALS[what].name;
+    const pay = (p, m) => { const v = Math.min(m, p.balance); if (v > 0) book(g, p.color, BANK, v, title); said[p.color] = `Du zahlst ${money(v)}.`; return v; };
+    if (what === 'steuer') rest.forEach((p) => pay(p, n));
+    if (what === 'zeche') lost.forEach((p) => pay(p, n * 2));
+    if (what === 'krach') rest.forEach((p) => pay(p, Math.round((p.balance * (lost.includes(p) ? 0.2 : 0.1)) / 100) * 100));
+    if (what === 'topf') { const pot = all.reduce((s, p) => s + pay(p, n), 0), win = Math.floor(pot / 2 / top.length / 10) * 10; for (const p of top) if (win > 0) { book(g, BANK, p.color, win, title); said[p.color] = `Du bekommst ${money(win)} aus dem Topf.`; } }
+    if (what === 'fieber') { g.fever = { safe: top.map((p) => p.color), left: all.length * 2 }; for (const p of all) said[p.color] = top.includes(p) ? 'Du zahlst weiter normale Miete.' : 'Du zahlst zwei Runden lang doppelte Miete.'; }
+    if (what === 'razzia') { if (!last.jail) Object.assign(last, { pos: JAIL, jail: true, tries: 0 }); said[last.color] = 'Stell deine Figur ins Gefängnis.'; }
+    if (what === 'pfand') { const i = some(loose(g, last.color)); if (i !== undefined) { delete g.props[i]; said[last.color] = `Gib die Karte ${FIELDS[i].name} an die Bank.`; } }
+    if (what === 'raub') { const i = card?.i, o = g.props[i]; if (o && o.owner === card.from && !groupBuilt(g, i)) { o.owner = card.to; said[card.from] = `Gib die Karte ${FIELDS[i].name} an ${player(g, card.to).name}.`; said[card.to] = `${FIELDS[i].name} gehört jetzt dir.`; } }
+    if (what === 'land') { const free = freeFields(g).sort(() => Math.random() - 0.5); for (const p of [...all].sort((a, b) => places[a.color] - places[b.color])) { const got = free.splice(0, top.includes(p) ? 2 : lost.includes(p) ? 0 : 1); for (const i of got) g.props[i] = { owner: p.color, houses: 0, mort: false, paid: FIELDS[i].price }; said[p.color] = got.length ? `Nimm dir: ${got.map((i) => FIELDS[i].name).join(' und ')}.` : 'Du bekommst diesmal nichts.'; } }
+    return said;
+  });
+}

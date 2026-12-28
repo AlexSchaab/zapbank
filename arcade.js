@@ -27,7 +27,7 @@ function swiper() {
 let rally = { at: -1e9 }; // gemeinsame Strecke der Flitzerbahn
 export const ARCADE = [
   // ---------- Gemeinsames Feld ----------
-  { id: 'pong', name: 'Neon-Pong', shared: true, secs: 90, to: 5, how: 'Schieb deinen Balken mit dem Finger und lass den Ball nicht vorbei. Wer zuerst 5 Punkte hat, gewinnt.',
+  { id: 'pong', name: 'Neon-Pong', shared: true, secs: 90, balls: 3, how: 'Schieb deinen Balken mit dem Finger und lass den Ball nicht vorbei. Nach drei Bällen gewinnt, wer mehr Punkte hat.',
     make(s) {
       const { c } = s, half = s.lv.map((l) => [21, 15, 11, 9][l]), y = [50, 50], goal = [50, 50], fx = sparks(c), slow = min(...s.lv); let b, wait = 700, trail = [], aim = 0;
       const X = (i) => (i ? s.L - 7 : 7), serve = (i) => { b = { x: s.L / 2, y: 50, vx: (i ? 1 : -1) * [42, 58, 74, 88][slow], vy: rnd(-26, 26) }; trail = []; wait = s.t + 800; };
