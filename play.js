@@ -10,13 +10,16 @@ import { STIMME } from './stimmspiele.js';
 import { NEIGUNG } from './neigungsspiele.js';
 import { AUSBRUCH } from './ausbruch.js';
 import { ARCADE } from './arcade.js';
-import { MODERN } from './modern.js';
+import { MODERN as M1 } from './modern.js';
+import { MODERN2 } from './modern2.js';
+import { MODERN3 } from './modern3.js';
 import { PHYSIK } from './physikspiele.js';
 import { KOOP, koopView } from './koop.js';
 import { OLYMPIA } from './olympia.js';
 
 export const LEVELS = ['sehr leicht', 'leicht', 'mittel', 'knifflig'];
 export const levelOf = (age) => (age <= 5 ? 0 : age <= 8 ? 1 : age <= 13 ? 2 : 3);
+const MODERN = [...MODERN3, ...MODERN2, ...M1];
 export const GAMES = [...CALM, ...ARCADE, ...MODERN, ...PHYSIK, AUSBRUCH, ...STIMME, ...NEIGUNG];
 export { CALM, ARCADE, MODERN, PHYSIK, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA };
 export const wide = () => innerWidth > innerHeight;
