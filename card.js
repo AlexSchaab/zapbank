@@ -48,14 +48,16 @@ function classify(x, y) {
 
 // points: [{x, y}] in CSS-Pixeln, size: {w, h} des Bildschirms.
 // Ergebnis: {card, full}, {hint: 'corner'} oder {}
-export function match(points, size, scale) {
+// home: feste Seite des Spielers (0 unten, 1 links, 2 oben, 3 rechts). Nah an dieser Kante gilt sie immer.
+export function match(points, size, scale, home) {
   const hits = [];
   let corner = false;
   for (let i = 0; i < points.length; i++) {
     for (let j = i + 1; j < points.length; j++) {
       const a = points[i], b = points[j];
       const x = (b.x - a.x) / scale, y = (b.y - a.y) / scale;
-      const side = entry((a.x + b.x) / 2 / scale, (a.y + b.y) / 2 / scale, size.w / scale, size.h / scale);
+      const mx = (a.x + b.x) / 2 / scale, my = (a.y + b.y) / 2 / scale, w = size.w / scale, ht = size.h / scale;
+      const side = home >= 0 && [ht - my, mx, my, w - mx][home] < 55 ? (home % 2 ? 'h' : 'v') : entry(mx, my, w, ht);
       // Von oben oder unten ist die Karte um 90 Grad gedreht.
       const h = side !== 'v' && classify(x, y), v = side !== 'h' && classify(y, -x);
       // In einer Ecke ist die Seite unklar. Dann zählt nur ein Ergebnis, das für beide Seiten passt.
@@ -70,8 +72,8 @@ export function match(points, size, scale) {
 
 // Hört auf dem ganzen Bildschirm zu und misst, solange die Karte liegt.
 export class CardReader {
-  constructor({ scale, onCard, onHint, onPoints }) {
-    Object.assign(this, { scale, onCard, onHint, onPoints });
+  constructor({ scale, home, onCard, onHint, onPoints }) {
+    Object.assign(this, { scale, home, onCard, onHint, onPoints });
     this.points = [];
     this.lastMulti = 0;
     this.handler = (e) => this.touch(e);
@@ -103,7 +105,7 @@ export class CardReader {
     const t = performance.now();
     if (this.now) this.votes[this.now] += t - this.last;
     this.last = t;
-    const r = match(this.points, { w: innerWidth, h: innerHeight }, this.scale);
+    const r = match(this.points, { w: innerWidth, h: innerHeight }, this.scale, this.home);
     this.now = r.card ? r.card + (r.full ? ':full' : ':part') : null;
     if (this.now) this.votes[this.now] ??= 0;
     if (r.hint) this.onHint?.(r.hint);

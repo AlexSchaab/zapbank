@@ -108,15 +108,15 @@ function splitView(me) {
 // Gemeinsames Feld: x läuft immer entlang der langen Seite von Spieler 0 zu Spieler 1, die Breite ist 100.
 function sharedView(me) {
   const { c, game, duel, tone, TIME } = me, ps = duel ? me.players : [{ name: 'Emil', color: me.players[0].color === 'orange' ? 'blau' : 'orange' }, me.players[0]];
-  const rots = duel ? me.rots : [me.rots[0], me.rots[0]], lv = duel ? me.lvs : [me.lvs[0], me.lvs[0]], flip = !duel && rots[0] === 2;
+  const rots = duel ? me.rots : [me.rots[0], me.rots[0]], lv = duel ? me.lvs : [me.lvs[0], me.lvs[0]];
   const s = { c, B: 100, L: 150, t: 0, ps, lv, ai: !duel, score: [0, 0], neon: ps.map((p) => NEON[p.color]), tone, to: game.to };
-  let base = 0;
+  let base = 0, flip = false; // allein sitzt der Spieler möglichst an seinem Ende
   s.text = (str, x, y, size, f, i) => { c.save(); c.translate(x, y); c.rotate((rots[i] * TAU) / 4 - base); label(c, str, 0, 0, size, f); c.restore(); };
   const over = (i) => me.finish(duel ? { winner: i } : { win: i === 1, s: i === 1 ? 'Gewonnen!' : i < 0 ? 'Gleichstand!' : 'Emil gewinnt!' });
   s.point = (i) => { if (me.end) return; s.score[i]++; tone(i === 1 || duel ? 780 : 220); if (s.score[i] >= s.to) over(i); };
   const into = (x, y) => { if (flip) { x = me.W - x; y = me.H - y; } return me.W > me.H ? { x: x / s.k, y: y / s.k } : { x: y / s.k, y: (me.W - x) / s.k }; };
   return {
-    fit() { s.k = min(me.W, me.H) / 100; s.L = max(me.W, me.H) / s.k; base = (me.W > me.H ? 0 : TAU / 4) + (flip ? TAU / 2 : 0); },
+    fit() { flip = !duel && rots[0] === (me.W > me.H ? 1 : 2); s.k = min(me.W, me.H) / 100; s.L = max(me.W, me.H) / s.k; base = (me.W > me.H ? 0 : TAU / 4) + (flip ? TAU / 2 : 0); },
     begin() { s.g = game.make(s); },
     who: (x, y) => (duel ? +(into(x, y).x >= s.L / 2) : 1),
     send(kind, i, x, y, id) { s.g[kind]?.({ ...into(x, y), id }, i); },

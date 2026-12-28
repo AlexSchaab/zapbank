@@ -1,5 +1,5 @@
 // Legt die App für den Offline-Betrieb ab. Bei Änderungen CACHE hier und VERSION in app.js erhöhen.
-const CACHE = 'zapbank-5';
+const CACHE = 'zapbank-6';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'bank.js', 'card.js', 'draw.js', 'games.js', 'arcade.js', 'play.js', 'manifest.webmanifest', 'fonts/rubik-latin-500-normal.woff2', 'fonts/rubik-latin-800-normal.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))));
 // Die neue Fassung wartet, bis die App sie nach einem Tippen freigibt oder ganz geschlossen wurde.

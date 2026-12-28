@@ -41,10 +41,10 @@ export function parseAmount(text, unit) {
   return r > 0 && Math.abs(r - n) < 1e-6 && r <= 10_000_000 ? r : null;
 }
 
-export function newGame(players, { start = 15000, go = 2000, facing = true, first = 0 } = {}) {
+export function newGame(players, { start = 15000, go = 2000, fixed = false, angle = 0, first = 0 } = {}) {
   return {
-    v: 2, go, facing, turn: first, phase: 'roll', dice: null, doubles: 0, again: false, passed: false, from: 0, event: null,
-    players: players.map((p) => ({ color: p.color, name: p.name, age: p.age || 30, balance: start, pos: 0, jail: false, tries: 0, out: false })),
+    v: 2, go, fixed, angle, turn: first, phase: 'roll', dice: null, doubles: 0, again: false, passed: false, from: 0, event: null,
+    players: players.map((p) => ({ color: p.color, name: p.name, age: p.age || 30, seat: p.seat, balance: start, pos: 0, jail: false, tries: 0, out: false })),
     props: {}, log: [], undo: [],
   };
 }

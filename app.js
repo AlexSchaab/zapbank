@@ -3,7 +3,7 @@ import { CardReader, CODES, defaultScale } from './card.js';
 import { drawEmil } from './games.js';
 import { GAMES, CALM, ARCADE, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 5; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 6; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -40,7 +40,7 @@ const paint = (color) => `--bg:${COLORS[color].bg};--fg:${COLORS[color].ink}`;
 const show = (...nodes) => { toastEl.classList.remove('on'); app.replaceChildren(...nodes); };
 let toastTimer;
 function toast(text, ms = 1500) {
-  toastEl.textContent = text; toastEl.classList.add('on');
+  toastEl.textContent = text; toastEl.className = `on ${game && app.querySelector('.table,.sheet,.scan') ? face(current(game).color) : ''}`;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('on'), ms);
 }
 let audio;
@@ -109,64 +109,96 @@ function start() {
   offerUpdate();
 }
 
+// ---- Sitzplätze ----
+// Seiten im Uhrzeigersinn: 0 unten, 1 links, 2 oben, 3 rechts. Das ist zugleich die Drehung des Textes in Vierteln.
+// at ist die Stelle an der Kante von 0 bis 1. Dreht das Gerät die Anzeige, wandern die Plätze mit.
+const angleNow = () => screen.orientation?.angle ?? 0;
+function seatOf(p) {
+  if (!game?.fixed || !p?.seat) return null;
+  let { side, at } = p.seat;
+  for (let k = (((angleNow() - game.angle) / 90) % 4 + 4) % 4; k > 0; k--) { if (side % 2 === 0) at = 1 - at; side = (side + 3) % 4; }
+  return { side, at };
+}
+const turnOf = (color) => seatOf(player(game, color))?.side ?? 0;
+const face = (color) => `r${game ? turnOf(color) : 0}`;
+// Reihenfolge rund um den Tisch, im Uhrzeigersinn ab oben links
+const around = ({ side, at }) => [2 + 1 - at, 3 + 1 - at, at, 1 + at][side];
+
 // ---- Neues Spiel ----
 function setup() {
-  const old = store.get('people', {});
-  const rows = Object.entries(COLORS).map(([color, c], i) => ({ color, c, on: old[color]?.on ?? i < 2, name: old[color]?.name || c.name, age: old[color]?.age || '' }));
-  const facing = el('input', { type: 'checkbox', checked: Math.min(innerWidth, innerHeight) >= 600 });
+  const old = store.get('people', {}), SEATS = [{ side: 2, at: 0.5 }, { side: 0, at: 0.5 }, { side: 1, at: 0.5 }, { side: 3, at: 0.5 }];
+  const rows = Object.entries(COLORS).map(([color, c], i) => ({ color, c, on: old[color]?.on ?? i < 2, name: old[color]?.name || c.name, age: old[color]?.age || '', seat: old[color]?.seat || SEATS[i] }));
+  let fixed = store.get('fixed', Math.min(innerWidth, innerHeight) >= 600), chosen = rows.find((r) => r.on) || rows[0];
   const money0 = el('input', { type: 'text', inputMode: 'decimal', value: '15' });
   const go0 = el('input', { type: 'text', inputMode: 'decimal', value: '2' });
   const go = btn('Los geht’s', () => {
     const ps = rows.filter((r) => r.on), s = parseAmount(money0.value.trim(), 'M'), g = parseAmount(go0.value.trim(), 'M');
     if (!s || !g) return toast('Bitte Beträge wie 15 oder 2,5 eingeben');
     if (ps.some((r) => r.age && !(+r.age >= 1 && +r.age <= 120))) return toast('Bitte das Alter in Jahren eingeben');
-    store.set('people', Object.fromEntries(rows.map((r) => [r.color, { on: r.on, name: r.name.trim(), age: +r.age || '' }])));
-    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT })), { start: s, go: g, facing: facing.checked, first: Math.floor(Math.random() * ps.length) });
+    store.set('people', Object.fromEntries(rows.map((r) => [r.color, { on: r.on, name: r.name.trim(), age: +r.age || '', seat: r.seat }]))); store.set('fixed', fixed);
+    if (fixed) ps.sort((a, b) => around(a.seat) - around(b.seat));
+    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat })), { start: s, go: g, fixed, angle: angleNow(), first: Math.floor(Math.random() * ps.length) });
     note = ''; save(); stayAwake(); table();
     toast(`${current(game).name} fängt an`, 2500);
   }, 'dark');
+  // Kleines Bild des Geräts: Namen an den Rand ziehen, oder erst den Namen und dann den Rand antippen
+  let grab = null;
+  const place = (e) => {
+    const b = device.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height, d = [1 - y, x, y, 1 - x], side = d.indexOf(Math.min(...d));
+    chosen.seat = { side, at: Math.min(0.95, Math.max(0.05, side % 2 ? y : x)) }; drawPlan();
+  };
+  const device = el('div', { className: 'device', style: `aspect-ratio:${innerWidth}/${innerHeight};width:min(100%,${Math.round((300 * innerWidth) / innerHeight)}px)`,
+    onpointerdown: (e) => { const c = e.target.closest('.chip'); if (c) { chosen = rows.find((r) => r.color === c.dataset.color); grab = e; drawPlan(); } else place(e); device.setPointerCapture(e.pointerId); },
+    onpointermove: (e) => { if (grab && Math.hypot(e.clientX - grab.clientX, e.clientY - grab.clientY) > 8) place(e); }, onpointerup: () => { grab = null; }, onpointercancel: () => { grab = null; } });
+  const plan = el('div', { className: 'plan' }, P('Wer sitzt wo? Zieh jeden Namen an den Rand, an dem er sitzt. Text und Karte richten sich danach, das Gerät bleibt einfach liegen.'), device);
+  const lies = btn('Gerät liegt in der Mitte', () => { fixed = true; draw(); }), moves = btn('Wir geben es herum', () => { fixed = false; draw(); });
   const list = rows.map((r) => {
-    const t = btn('', () => { r.on = !r.on; draw(); });
+    const t = btn('', () => { r.on = !r.on; if (r.on) chosen = r; else if (chosen === r) chosen = rows.find((k) => k.on) || r; draw(); });
     const level = el('small');
     const age = () => { level.textContent = `Minispiele: ${LEVELS[levelOf(+r.age || ADULT)]}`; };
     const box = el('div', { className: 'pick', style: paint(r.color) }, t,
       el('div', { className: 'who' },
-        el('input', { type: 'text', value: r.name, maxLength: 14, 'aria-label': `Name für ${r.c.name}`, oninput: (e) => { r.name = e.target.value; } }),
+        el('input', { type: 'text', value: r.name, maxLength: 14, 'aria-label': `Name für ${r.c.name}`, oninput: (e) => { r.name = e.target.value; drawPlan(); } }),
         el('input', { type: 'text', inputMode: 'numeric', value: r.age, maxLength: 3, placeholder: 'Alter', 'aria-label': `Alter für ${r.c.name}`, oninput: (e) => { r.age = e.target.value.trim(); age(); } }), level));
     age();
     r.draw = () => { box.classList.toggle('on', r.on); t.textContent = r.on ? 'Dabei' : r.c.name; t.setAttribute('aria-pressed', r.on); };
     return box;
   });
-  const draw = () => { rows.forEach((r) => r.draw()); go.disabled = rows.filter((r) => r.on).length < 2; };
+  const drawPlan = () => device.replaceChildren(el('span', {}, 'Bildschirm'), ...rows.filter((r) => r.on).map((r) => {
+    const { side } = r.seat, same = rows.filter((k) => k.on && k.seat.side === side).sort((a, b) => a.seat.at - b.seat.at), at = ((same.indexOf(r) + 0.5) / same.length) * 100;
+    const b = btn(r.name.trim() || r.c.name, () => { chosen = r; }, `chip s${side}${r === chosen ? ' sel' : ''}`, { style: `${paint(r.color)};${side % 2 ? 'top' : 'left'}:${at}%`, 'aria-pressed': r === chosen }); b.dataset.color = r.color; return b;
+  }));
+  const draw = () => { rows.forEach((r) => r.draw()); go.disabled = rows.filter((r) => r.on).length < 2; plan.hidden = !fixed; lies.classList.toggle('dark', fixed); moves.classList.toggle('dark', !fixed); drawPlan(); };
   draw();
   show(el('section', { className: 'screen page' }, el('div', {},
     el('h2', {}, 'Wer spielt mit?'), el('p', {}, 'Tippe auf die Farbe deiner Karte. Zwei bis vier Spieler. Das Alter bestimmt, wie schwer die Minispiele sind. Ohne Alter spielst du wie ein Erwachsener.'), list,
+    el('div', { className: 'row' }, lies, moves), plan,
     el('div', { className: 'row' }, el('label', {}, 'Startgeld in Mio', money0), el('label', {}, 'Geld für „Los“ in Mio', go0)),
-    el('label', { className: 'check' }, facing, 'Wir sitzen uns gegenüber (obere Felder drehen)'),
     el('div', { className: 'row' }, btn('Zurück', start), go))));
 }
 
 // ---- Spieltisch ----
-const isTurned = (color) => {
-  if (!game) return false;
-  const i = game.players.findIndex((p) => p.color === color), n = game.players.length;
-  return game.facing && (n === 4 ? i < 2 : i === 0);
-};
 const where = (p) => (p.out ? 'ausgeschieden' : p.jail ? 'im Gefängnis' : p.pos === B.JAIL ? 'nur zu Besuch' : nameOf(p.pos));
 function table() {
   if (!game) return start();
   const cv = el('canvas', { className: 'ring', role: 'img', 'aria-label': 'Spielbrett mit allen Figuren' }), me = current(game);
-  const seats = game.players.map((p) => el('button', {
-    type: 'button', className: 'seat' + (isTurned(p.color) ? ' turned' : '') + (p === me ? ' now' : ''), style: paint(p.color), disabled: p.out,
-    onclick: () => (p === me ? turn() : actions(p.color)),
-  }, el('b', {}, p.name), el('strong', {}, money(p.balance)), el('span', {}, where(p)), p === me && el('em', {}, 'Du bist dran')));
-  const mid = el('div', { className: 'mid' },
+  show(layout(game.players, (p) => el('button', {
+    type: 'button', className: 'seat' + (p === me ? ' now' : ''), style: paint(p.color), disabled: p.out, onclick: () => (p === me ? turn() : actions(p.color)),
+  }, el('div', {}, el('b', {}, p.name), el('strong', {}, money(p.balance)), el('span', {}, where(p)), p === me && el('em', {}, 'Du bist dran'))),
+  el('div', { className: 'mid' },
     btn('Rückgängig', () => { if (B.undo(game)) { note = ''; save(); table(); toast('Letzter Schritt zurückgenommen'); } }, '', { disabled: !game.undo.length }),
-    cv, btn('Menü', menu, 'dark'));
-  const top = game.players.length === 4 ? 2 : 1;
-  show(el('section', { className: `screen table n${game.players.length}` }, seats.slice(0, top), mid, seats.slice(top)));
+    cv, btn('Menü', menu, 'dark'))));
   drawBoard(cv);
   offerUpdate();
+}
+// Verteilt die Felder der Spieler um die Mitte: an ihre Plätze oder, ohne feste Plätze, oben und unten.
+function layout(players, cell, mid) {
+  const n = players.length, make = (p) => { const b = cell(p); b.classList.add(face(p.color)); return b; };
+  if (!game.fixed) { const top = n === 4 ? 2 : 1; return el('section', { className: `screen table n${n}` }, players.slice(0, top).map(make), mid, players.slice(top).map(make)); }
+  const strips = [0, 1, 2, 3].map((side) => players.filter((p) => seatOf(p).side === side).sort((a, b) => seatOf(a).at - seatOf(b).at)), has = strips.map((l) => l.length > 0);
+  const strip = (side) => has[side] && el('div', { className: `strip s${side}` }, strips[side].map(make));
+  const box = el('section', { className: 'screen table fixed' + (has[1] || has[3] ? ' ends' : ''), style: `grid-template-rows:${has[2] ? '1fr' : '0'} ${has[0] || has[2] ? 'auto' : '1fr'} ${has[0] ? '1fr' : '0'};grid-template-columns:${has[1] ? '1fr' : '0'} ${has[1] || has[3] ? 'auto' : '1fr'} ${has[3] ? '1fr' : '0'}` });
+  box.append(...[strip(2), strip(1), mid, strip(3), strip(0)].filter(Boolean)); return box;
 }
 // Spielbrett: 40 Felder im Viereck, „Los“ unten rechts, dann im Uhrzeigersinn. Einheit ist ein Zwölftel der Kante.
 function fieldRect(i) {
@@ -182,8 +214,9 @@ function loadPhoto() {
 function drawBoard(cv, walk) {
   const q = Math.min(devicePixelRatio || 1, 2), s = cv.clientWidth, c = cv.getContext('2d'), z = s / 12;
   cv.width = cv.height = s * q; c.scale(q * z, q * z);
+  c.beginPath(); c.roundRect(0.05, 0.05, 11.9, 11.9, 0.84); c.clip(); // runde Ecken, außen bleibt es durchsichtig
   c.fillStyle = '#dcefe0'; c.fillRect(0, 0, 12, 12);
-  if (photo) { c.globalAlpha = 0.85; c.drawImage(photo, 0, 0, 12, 12); c.globalAlpha = 1; } else if (!walk) { // eigenes Muster: Farbstrahlen in den vier Kartenfarben und Emil in der Mitte
+  if (photo) { c.drawImage(photo, 0, 0, 12, 12); } else if (!walk) { // eigenes Muster: Farbstrahlen in den vier Kartenfarben und Emil in der Mitte
     c.save(); c.beginPath(); c.rect(1.5, 1.5, 9, 9); c.clip(); c.globalAlpha = 0.16;
     Object.values(COLORS).forEach((p, i) => { for (let k = 0; k < 2; k++) { const g = ((i + k * 4) * Math.PI) / 4 + 0.2; c.fillStyle = p.bg; c.beginPath(); c.moveTo(6, 6); c.arc(6, 6, 8, g, g + Math.PI / 8); c.fill(); } });
     c.globalAlpha = 0.4; drawEmil(c, 5.8, 8, 0.036); c.restore();
@@ -205,7 +238,7 @@ function drawBoard(cv, walk) {
     if (step === walk?.n && step) { c.strokeStyle = '#d8322f'; c.lineWidth = 0.16; c.strokeRect(x + 0.08, y + 0.08, w - 0.16, h - 0.16); }
   });
   if (walk) { c.fillStyle = COLORS[current(game).color].bg; c.globalAlpha = 0.92; c.fillRect(1.5, 1.5, 9, 9); c.globalAlpha = 1; c.strokeStyle = '#1b1420'; }
-  c.lineWidth = 0.1; c.strokeRect(0.05, 0.05, 11.9, 11.9);
+  c.lineWidth = 0.14; c.beginPath(); c.roundRect(0.07, 0.07, 11.86, 11.86, 0.82); c.strokeStyle = '#1b1420'; c.stroke();
   const me = current(game), list = B.alive(game).map((p) => (walk && p === me ? { ...p, pos: (walk.from + walk.at) % 40, me: true } : { ...p, me: p === me }));
   for (const p of [...list.filter((x) => !x.me), ...list.filter((x) => x.me)]) { // wer dran ist, liegt obenauf
     const [x, y, w, h] = fieldRect(p.pos), same = list.filter((k) => k.pos === p.pos), n = same.indexOf(p), off = same.length > 1 ? 0.36 : 0, r = p.me ? 0.52 : 0.4;
@@ -258,7 +291,7 @@ function menu() {
 
 // ---- Blätter: ein Bildschirm in der Farbe eines Spielers, zu ihm gedreht ----
 function sheet(color, ...kids) {
-  show(el('section', { className: 'screen sheet' + (isTurned(color) ? ' turned' : ''), style: paint(color) }, el('div', {}, kids)));
+  show(el('section', { className: `screen sheet ${face(color)}`, style: paint(color) }, el('div', {}, kids)));
 }
 const tile = (i) => el('div', { className: 'tile', style: `--c:${FIELDS[i].own ? GROUPS[FIELDS[i].t][1] : '#1b1420'}` }, nameOf(i));
 const colorBtn = (p, onclick) => btn(p.name, onclick, 'colored', { style: paint(p.color) });
@@ -301,7 +334,7 @@ const priceOf = (color, i) => learn(color, info(i), 'price', `Kaufpreis von ${na
 const houseCost = (color, i) => learn(color, board.house, FIELDS[i].t, `Was kostet ein Haus bei ${GROUPS[FIELDS[i].t][0]}?`);
 
 // ---- Karten ----
-function scanScreen(color, turned, title, sub, ...buttons) {
+function scanScreen(color, home, title, sub, ...buttons) {
   const narrow = innerWidth / scale < 110, flat = innerHeight / scale < 110;
   const px = (mm) => mm * scale;
   const ghost = (side, arrow) => {
@@ -309,10 +342,12 @@ function scanScreen(color, turned, title, sub, ...buttons) {
     const size = side === 't' || side === 'b' ? `width:${across}px;height:${deep}px;margin-left:${-across / 2}px` : `width:${deep}px;height:${across}px;margin-top:${-across / 2}px`;
     return el('div', { className: 'cardmark ' + side, style: size }, arrow);
   };
+  // Fester Platz: nur ein Feld, direkt vor dem Spieler
+  const own = () => { const m = ghost('blrt'[[0, 1, 3, 2].indexOf(home.side)], '▲▶▼◀'[home.side]), along = home.side % 2 ? innerHeight : innerWidth, half = px(27) + 6; m.style[home.side % 2 ? 'top' : 'left'] = `${Math.max(half, Math.min(along - half, home.at * along))}px`; return m; };
   const hint = el('p', { role: 'status' }, 'Karte nur halb auflegen, Pfeil nach innen. Der Silberstreifen bleibt neben dem Bildschirm.');
   const box = el('section', { className: 'screen scan' + (narrow ? ' narrow' : ''), style: paint(color) },
-    !narrow && [ghost('l', '▶'), ghost('r', '◀')], !flat && [ghost('t', '▼'), ghost('b', '▲')],
-    el('div', { className: turned ? 'turned' : '' }, el('h2', {}, title), sub && el('div', { className: 'big', style: 'font-size:clamp(28px,6vmin,56px)' }, sub), hint, buttons));
+    home ? own() : [!narrow && [ghost('l', '▶'), ghost('r', '◀')], !flat && [ghost('t', '▼'), ghost('b', '▲')]],
+    el('div', { className: `r${home?.side ?? 0}${home ? ' own' : ''}` }, el('h2', {}, title), sub && el('div', { className: 'big', style: 'font-size:clamp(28px,6vmin,56px)' }, sub), hint, buttons));
   const dots = [];
   show(box);
   return {
@@ -325,13 +360,19 @@ function scanScreen(color, turned, title, sub, ...buttons) {
 }
 const HINTS = { again: 'Nicht erkannt. Kurz abheben und das Pfeil-Ende fester andrücken.', corner: 'Bitte weiter weg von der Ecke auflegen.' };
 
+// Sitzen mehrere an einer Seite, liegt das Kartenfeld jeweils vor dem eigenen Abschnitt.
+function cardSeat(p) {
+  const s = seatOf(p); if (!s) return null;
+  const same = game.players.map(seatOf).filter((k) => k.side === s.side).sort((a, b) => a.at - b.at);
+  return { side: s.side, at: (same.findIndex((k) => k.at === s.at) + 0.5) / same.length };
+}
 function askCard({ expect, title, sub }) {
   return new Promise((resolve) => {
-    let reader;
+    let reader; const home = cardSeat(player(game, expect));
     const end = (v) => { reader.stop(); resolve(v); };
-    const ui = scanScreen(expect, isTurned(expect), title, sub, btn('Ohne Karte bestätigen', () => end(true)), btn('Abbrechen', () => end(false)));
+    const ui = scanScreen(expect, home, title, sub, btn('Ohne Karte bestätigen', () => end(true)), btn('Abbrechen', () => end(false)));
     reader = new CardReader({
-      scale, onPoints: ui.points, onHint: (h) => { ui.hint.textContent = HINTS[h]; },
+      scale, home: home?.side, onPoints: ui.points, onHint: (h) => { ui.hint.textContent = HINTS[h]; },
       onCard: (card) => {
         if (card === expect) return end(true);
         beep(200, 150);
@@ -347,7 +388,7 @@ function cardTest() {
   const score = el('p');
   const draw = () => { score.textContent = Object.entries(seen).map(([k, v]) => `${COLORS[k].name} ${v}`).join(', ') + `. Nicht erkannt: ${missed}`; };
   const leave = (next) => { reader.stop(); next(); };
-  const ui = scanScreen('lila', false, 'Karten testen', '', score,
+  const ui = scanScreen('lila', null, 'Karten testen', '', score,
     btn('Maßstab anpassen', () => {
       // Der Abstand der beiden Punkte ist bekannt. Daraus folgt der Maßstab dieses Geräts.
       if (best.length !== 2) return toast('Leg zuerst einmal die blaue Karte auf');
@@ -416,7 +457,7 @@ function moved(c, n, dice) {
   return new Promise((ok) => {
     const cv = el('canvas', { className: 'way' }), walk = { from: game.from, n, at: 0 }, pos = current(game).pos;
     const timer = setInterval(() => { if (!cv.isConnected) return clearInterval(timer); walk.at++; drawBoard(cv, walk); beep(300 + walk.at * 30); if (walk.at >= n) clearInterval(timer); }, 230);
-    show(el('section', { className: 'screen sheet walk' + (isTurned(c) ? ' turned' : ''), style: paint(c) }, el('div', {}, cv,
+    show(el('section', { className: `screen sheet walk ${face(c)}`, style: paint(c) }, el('div', {}, cv,
       el('div', { className: 'mitte' }, el('h2', {}, `Zieh ${n} Felder weiter`), dice, P(`Von ${nameOf(walk.from)} nach`), tile(pos), game.passed && el('small', {}, `Über „Los“: +${money(game.go)}`), btn('Weiter', () => { clearInterval(timer); ok(); }, 'main')))));
     drawBoard(cv, walk);
   });
@@ -524,12 +565,11 @@ function auction(i) {
   const draw = () => { big.textContent = bid ? money(bid) : nameOf(i); sub.textContent = `${lead ? `${lead.name} führt.` : 'Wer bietet?'} Noch ${left} s`; seats.forEach((s) => s.draw()); };
   const seats = all.map((p) => {
     const bs = [100, 500].map((n) => btn(`+${n} Tsd`, () => { bid += n; lead = p; left = pace; beep(400 + Math.min(bid / 10, 500)); draw(); }));
-    const box = el('div', { className: 'seat' + (isTurned(p.color) ? ' turned' : ''), style: paint(p.color) }, el('b', {}, p.name), el('span', {}, `Guthaben ${money(p.balance)}`), el('div', { className: 'pair' }, bs));
-    return { box, draw() { box.classList.toggle('now', p === lead); bs.forEach((b, k) => { b.disabled = p === lead || p.balance < bid + [100, 500][k]; }); } };
+    const box = el('div', { className: 'seat', style: paint(p.color) }, el('div', {}, el('b', {}, p.name), el('span', {}, `Guthaben ${money(p.balance)}`), el('div', { className: 'pair' }, bs)));
+    return { p, box, draw() { box.classList.toggle('now', p === lead); bs.forEach((b, k) => { b.disabled = p === lead || p.balance < bid + [100, 500][k]; }); } };
   });
-  const top = all.length === 4 ? 2 : 1;
-  show(el('section', { className: `screen table n${all.length}` }, seats.slice(0, top).map((s) => s.box),
-    el('div', { className: 'mid gavel' }, btn('Abbrechen', () => { clearInterval(timer); turn(); }), el('div', {}, big, sub)), seats.slice(top).map((s) => s.box)));
+  show(layout(all, (p) => seats.find((k) => k.p === p).box,
+    el('div', { className: 'mid gavel' }, btn('Abbrechen', () => { clearInterval(timer); turn(); }), el('div', {}, big, sub))));
   draw();
   timer = setInterval(async () => {
     left--; draw(); if (left <= 3 && left > 0) beep(300);
@@ -572,7 +612,7 @@ async function event(c) {
     if (e.kind === 'duel') {
       const other = await pickPlayer(c, 'Gegen wen spielst du?');
       if (!other) return turn();
-      const flip = isTurned(c) && !isTurned(other), pair = [player(game, flip ? c : other), player(game, flip ? other : c)];
+      const [a, b] = [turnOf(c), turnOf(other)], flip = wide() ? a === 1 || b === 3 || (a === 2 && b === 0) : a === 2 || (b === 0 && a !== 0), pair = [player(game, flip ? c : other), player(game, flip ? other : c)];
       const { winner } = await runGame(freshGame(pair), pair);
       return winner < 0 ? end('Gleichstand, niemand bekommt etwas') : win(pair[winner].color, 'Duell');
     }
@@ -588,8 +628,8 @@ async function event(c) {
 // ---- Minispiele starten: erst erklären, dann zählen, dann spielen ----
 // Drehung der beiden Hälften. Im Querformat liegt die Trennlinie von oben nach unten, sonst quer.
 function rotsFor(players) {
-  if (players.length === 1) return { rots: [isTurned(players[0].color) ? 2 : 0] };
-  const start = !wide() || !game ? [2, 0] : players.map((p) => (isTurned(p.color) ? 2 : 0)), key = `${wide() ? 'quer' : 'hoch'}${start.join('')}`, saved = store.get('rots', {});
+  if (players.length === 1) return { rots: [turnOf(players[0].color)] };
+  const at = game?.fixed ? players.map((p) => turnOf(p.color)) : wide() && game ? [0, 0] : [2, 0], start = at[0] === at[1] && (!wide() || at[0] % 2) ? (wide() ? [1, 3] : [2, 0]) : at, key = `${wide() ? 'quer' : 'hoch'}${start.join('')}`, saved = store.get('rots', {});
   return { rots: saved[key] || start, turn(i) { const n = [...this.rots]; n[i] = (n[i] + 1) % 4; store.set('rots', { ...saved, [key]: n }); } };
 }
 async function runGame(g, players) {
@@ -747,6 +787,8 @@ async function watchUpdates() {
   document.addEventListener('visibilitychange', check); addEventListener('online', check); setInterval(check, 15 * 60_000);
 }
 
+// Dreht das Gerät die Anzeige, wird der Tisch neu gelegt. Andere Blätter richten sich beim nächsten Schritt aus.
+addEventListener('resize', () => { if (document.querySelector('.ring')) table(); });
 loadPhoto();
 start();
 if (store.get('version', VERSION) < VERSION) toast(`ZapBank ist jetzt auf Version ${VERSION}`, 3000);
