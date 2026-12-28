@@ -11,13 +11,14 @@ import { NEIGUNG } from './neigungsspiele.js';
 import { AUSBRUCH } from './ausbruch.js';
 import { ARCADE } from './arcade.js';
 import { MODERN } from './modern.js';
+import { PHYSIK } from './physikspiele.js';
 import { KOOP, koopView } from './koop.js';
 import { OLYMPIA } from './olympia.js';
 
 export const LEVELS = ['sehr leicht', 'leicht', 'mittel', 'knifflig'];
 export const levelOf = (age) => (age <= 5 ? 0 : age <= 8 ? 1 : age <= 13 ? 2 : 3);
-export const GAMES = [...CALM, ...ARCADE, ...MODERN, AUSBRUCH, ...STIMME, ...NEIGUNG];
-export { CALM, ARCADE, MODERN, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA };
+export const GAMES = [...CALM, ...ARCADE, ...MODERN, ...PHYSIK, AUSBRUCH, ...STIMME, ...NEIGUNG];
+export { CALM, ARCADE, MODERN, PHYSIK, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA };
 export const wide = () => innerWidth > innerHeight;
 const secsOf = (g, l) => (Array.isArray(g.secs) ? g.secs[l] : g.secs);
 

@@ -4,12 +4,12 @@ import { drawEmil } from './games.js';
 import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { RUFE, RUNDE, padsFor, playAll as startAll, seatsFor } from './runde.js';
-import { GAMES, CALM, ARCADE, MODERN, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA, LEVELS, levelOf, play as startPlay, wide } from './play.js';
+import { GAMES, CALM, ARCADE, MODERN, PHYSIK, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA, LEVELS, levelOf, play as startPlay, wide } from './play.js';
 import { ladderOf } from './stimmspiele.js';
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 33; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 34; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -115,7 +115,7 @@ function start() {
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
-    btn('94 Minispiele üben', practice),
+    btn('104 Minispiele üben', practice),
     btn('Karten testen', cardTest), fresh && fits() && btn(`Version ${fresh.version} laden`, () => update(false)), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
@@ -770,7 +770,7 @@ const eventPool = () => GAMES.filter((g) => !g.solo && (opt('stimme') || !STIMME
 const tiltTime = () => opt('neigung') && hasTilt() && !stiff && Math.random() < 0.3; // nur für Spiele, die jemand allein spielt
 function freshGame(players) {
   const small = Math.min(...players.map((p) => levelOf(p.age))) < 2, open = players.length === 1 ? soloPool() : eventPool(), only = (l) => l.filter((x) => open.includes(x));
-  const first = players.length === 1 && tiltTime() ? NEIGUNG : only(opt('stimme') && Math.random() < 0.15 ? STIMME : Math.random() < (small ? 0.6 : 0.8) ? (Math.random() < 0.5 ? MODERN : ARCADE) : CALM);
+  const first = players.length === 1 && tiltTime() ? NEIGUNG : only(opt('stimme') && Math.random() < 0.15 ? STIMME : Math.random() < (small ? 0.6 : 0.8) ? (Math.random() < 0.65 ? [...MODERN, ...PHYSIK] : ARCADE) : CALM);
   const id = draw1(first, open); recall(id); return SOLO.find((x) => x.id === id);
 }
 const TEAM = 0.25; // so oft ist ein Ereignisfeld ein Koop-Spiel
@@ -1154,7 +1154,7 @@ function learnWords(mic, p) {
     timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); bar.style.width = `${mic.level * 100}%`; }, 60); draw();
   });
 }
-const KINDS = [['Alle zusammen', RUNDE], ['Koop: zu zweit ein Ziel', KOOP], ['Modern', MODERN], ['Olympia: allein gegen drei', OLYMPIA], ['Arcade', ARCADE], ['Mit der Stimme', [...RUFE, ...STIMME]], ['Mit Neigung', NEIGUNG], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
+const KINDS = [['Alle zusammen', RUNDE], ['Koop: zu zweit ein Ziel', KOOP], ['Physik: malen und staunen', PHYSIK], ['Modern', MODERN], ['Olympia: allein gegen drei', OLYMPIA], ['Arcade', ARCADE], ['Mit der Stimme', [...RUFE, ...STIMME]], ['Mit Neigung', NEIGUNG], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
 const shelf = () => store.get('practice', { a: 3, b: 3, duel: false });
 // Jedes Vorschaubild ist ein Streifen aus vier Bildern. Mit „live“ laufen sie nacheinander ab.
 const preview = (g, live) => { film(); return el('span', { className: 'shot' + (live ? ' live' : ''), style: `background-image:url(vorschau/${g.id}.webp)`, ariaHidden: 'true' }); };
