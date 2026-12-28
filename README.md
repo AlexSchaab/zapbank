@@ -1,16 +1,19 @@
 # ZapBank
 
-Inoffizielle Begleit-App für die Monopoly Zapped Edition, deren iOS-App auf neueren Geräten nicht mehr läuft. ZapBank führt die Konten, liest die Bankkarten aus dem Spiel auf dem Touchscreen und bringt eigene Minispiele mit. Reines HTML, CSS und JavaScript ohne Build-Schritt.
+Inoffizielle Begleit-App für die Monopoly Zapped Edition, deren iOS-App auf neueren Geräten nicht mehr läuft. ZapBank würfelt, kennt alle Positionen und Konten, führt durch jeden Zug, liest die Bankkarten aus dem Spiel auf dem Touchscreen und bringt 20 eigene Minispiele mit. Spielbrett, Figuren, Besitzkarten, Häuser und Hotels bleiben echt auf dem Tisch. Reines HTML, CSS und JavaScript ohne Build-Schritt.
 
 Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit Hasbro verbunden, von Hasbro weder geprüft noch unterstützt. MONOPOLY ist eine Marke von Hasbro.
 
 - `card.js`: Kartenerkennung (zwei leitfähige Punkte, von allen vier Seiten)
-- `bank.js`: Spielstand, Buchungen, Rückgängig
-- `games.js`: Minispiele Nachtwache und Glühwürmchen
+- `bank.js`: Regeln und Spielstand: Würfeln, Felder, Miete, Häuser, Hypotheken, Handel, Rückgängig
+- `games.js`: 20 Minispiele, allein oder als Duell, in vier Stufen nach Alter (`secs` und `goal` je Spiel)
 - `app.js`: Oberfläche
 - `sw.js`: Offline-Betrieb. Bei jeder Änderung `CACHE` hochzählen.
 
+Preise und Mieten sind nicht enthalten. Die App fragt sie beim ersten Mal von der Besitzkarte ab und merkt sie sich auf dem Gerät.
+
 Lokal starten: `python3 -m http.server 8000`, dann `http://localhost:8000` öffnen.
+
 ## Veröffentlichen mit GitHub Pages
 
 Im Repository unter Settings > Pages als Quelle „Deploy from a branch“, Branch `main`, Ordner `/ (root)` wählen. Alle Pfade sind relativ, die App läuft daher unter jedem Unterpfad.

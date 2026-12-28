@@ -1,4 +1,4 @@
-// Spielstand und Buchungen. Alle Beträge in Tausend.
+// Spielstand und Regeln, ohne Oberfläche. Alle Beträge in Tausend.
 export const COLORS = {
   blau: { name: 'Blau', bg: '#1d5fbf', ink: '#ffffff' },
   lila: { name: 'Lila', bg: '#8e2c86', ink: '#ffffff' },
@@ -6,12 +6,29 @@ export const COLORS = {
   orange: { name: 'Orange', bg: '#f08a24', ink: '#1b1420' },
 };
 export const BANK = 'bank';
+export const JAIL = 10, MAX_TRIES = 3, HOUSES = 32, HOTELS = 12;
+
+// Farbgruppen, wie sie auf den Besitzkarten zu sehen sind.
+export const GROUPS = {
+  b: ['Braun', '#8a5a3c'], h: ['Hellblau', '#8fd0ee'], p: ['Pink', '#e0559b'], o: ['Orange', '#f08a24'],
+  r: ['Rot', '#d8322f'], y: ['Gelb', '#f5d327'], g: ['Grün', '#2f9a4c'], d: ['Dunkelblau', '#27449c'],
+  S: ['Bahnhof', '#55505c'], U: ['Werk', '#b9b3c2'],
+};
+// Reihenfolge der 40 Felder: L Los, E Ereignis, T Steuer, S Bahnhof, J Gefängnis, U Werk, F frei, X ins Gefängnis
+const TRACK = 'LbEbTShEhhJpUppSoEooFrErrSyyUyXggEgSEdTd';
+const NAMES = { L: 'Los', E: 'Ereignisfeld', T: 'Steuerfeld', J: 'Gefängnis, nur zu Besuch', F: 'Freies Feld', X: 'Ab ins Gefängnis' };
+const seen = {};
+export const FIELDS = [...TRACK].map((t, i) => {
+  const own = t in GROUPS;
+  seen[t] = (seen[t] || 0) + 1;
+  return { i, t, own, street: own && t !== 'S' && t !== 'U', name: own ? `${GROUPS[t][0]} ${seen[t]}` : NAMES[t] };
+});
+export const groupOf = (i) => FIELDS.filter((f) => f.t === FIELDS[i].t);
 
 export function money(n) {
   const a = Math.abs(n), s = n < 0 ? '−' : '';
   return a >= 1000 ? s + (a / 1000).toLocaleString('de-DE', { maximumFractionDigits: 3 }) + ' Mio' : s + a + ' Tsd';
 }
-
 // '2,6' in Millionen wird 2600. Ungültige oder zu kleine Eingaben ergeben null.
 export function parseAmount(text, unit) {
   if (!/^\d+(,\d+)?$/.test(text)) return null;
@@ -20,51 +37,174 @@ export function parseAmount(text, unit) {
   return r > 0 && Math.abs(r - n) < 1e-6 && r <= 10_000_000 ? r : null;
 }
 
-export function newGame(players, { start = 15000, go = 2000, facing = true } = {}) {
+export function newGame(players, { start = 15000, go = 2000, facing = true, first = 0 } = {}) {
   return {
-    go, facing,
-    players: players.map((p) => ({ color: p.color, name: p.name, balance: start, jail: false, tries: 0 })),
-    log: [], undo: [],
+    v: 2, go, facing, turn: first, phase: 'roll', dice: null, doubles: 0, again: false, passed: false, from: 0, event: null,
+    players: players.map((p) => ({ color: p.color, name: p.name, age: p.age || 30, balance: start, pos: 0, jail: false, tries: 0, out: false })),
+    props: {}, log: [], undo: [],
   };
 }
-const snap = (g) => JSON.stringify({ players: g.players, log: g.log });
 export const player = (g, color) => g.players.find((p) => p.color === color);
+export const current = (g) => g.players[g.turn];
+export const propsOf = (g, color) => Object.keys(g.props).map(Number).filter((i) => g.props[i].owner === color).sort((a, b) => a - b);
 
-function change(g, fn) {
-  g.undo.push(snap(g));
-  if (g.undo.length > 40) g.undo.shift();
-  fn();
+function change(g, fn, dice) {
+  const { undo: stack, forced, ...rest } = g;
+  stack.push({ s: JSON.stringify(rest), dice });
+  if (stack.length > 60) stack.shift();
+  return fn();
+}
+// Ein zurückgenommener Wurf fällt beim nächsten Mal gleich aus. So lässt sich nicht neu würfeln.
+export function undo(g) {
+  const u = g.undo.pop();
+  if (!u) return false;
+  Object.assign(g, JSON.parse(u.s));
+  if (u.dice) g.forced = [...u.dice, ...(g.forced || [])];
+  return true;
+}
+function book(g, from, to, amount, why) {
+  const a = player(g, from), b = player(g, to);
+  if (a) a.balance -= amount;
+  if (b) b.balance += amount;
+  g.log.push({ from, to, amount, why });
+  if (g.log.length > 200) g.log.shift();
+}
+export function transfer(g, from, to, amount, why, extra) {
+  const a = player(g, from), b = player(g, to);
+  if (!(amount > 0) || from === to || (!a && !b) || (a && a.balance < amount)) return false;
+  change(g, () => { book(g, from, to, amount, why); extra?.(); });
+  return true;
 }
 
-export function transfer(g, from, to, amount, why) {
-  const a = player(g, from), b = player(g, to);
-  if (!(amount > 0) || from === to || (!a && !b)) return false;
-  if (a && a.balance < amount) return false;
+// ---- Zug ----
+const arrest = (p) => Object.assign(p, { pos: JAIL, jail: true, tries: 0 });
+export function throwDice(g) {
+  const f = g.forced?.splice(0, 2);
+  if (f?.length === 2) return f;
+  const one = () => { const b = new Uint8Array(1); do crypto.getRandomValues(b); while (b[0] >= 252); return (b[0] % 6) + 1; };
+  return [one(), one()];
+}
+// Ergebnis: 'move', 'stay' (weiter im Gefängnis), 'bail' (jetzt Kaution) oder 'arrest' (dritter Pasch)
+export function roll(g, dice) {
+  return change(g, () => {
+    const p = current(g), pasch = dice[0] === dice[1];
+    g.dice = dice; g.passed = false; g.again = false; g.from = p.pos;
+    if (p.jail) {
+      if (!pasch) { p.tries++; g.phase = p.tries >= MAX_TRIES ? 'bail' : 'end'; return p.tries >= MAX_TRIES ? 'bail' : 'stay'; }
+      p.jail = false; p.tries = 0;
+    } else if (pasch) {
+      if (++g.doubles === 3) { arrest(p); g.phase = 'end'; return 'arrest'; }
+      g.again = true;
+    }
+    advance(g, p, dice[0] + dice[1]);
+    return 'move';
+  }, dice);
+}
+function advance(g, p, steps) {
+  g.passed = p.pos + steps >= 40;
+  p.pos = (p.pos + steps) % 40;
+  if (g.passed) book(g, BANK, p.color, g.go, 'Los');
+  g.phase = 'land';
+}
+// Nach dem Ausbruchsspiel. Frei heißt: normal würfeln. Sonst ist der Zug vorbei.
+export function escape(g, won) {
   change(g, () => {
-    if (a) a.balance -= amount;
-    if (b) b.balance += amount;
-    g.log.push({ from, to, amount, why });
-    if (g.log.length > 200) g.log.shift();
+    const p = current(g);
+    if (won) { p.jail = false; p.tries = 0; g.phase = 'roll'; } else { p.tries++; g.phase = p.tries >= MAX_TRIES ? 'bail' : 'end'; }
+  });
+}
+export function payBail(g, amount) {
+  const p = current(g), forced = g.phase === 'bail';
+  return transfer(g, p.color, BANK, amount, 'Kaution', () => {
+    p.jail = false; p.tries = 0;
+    if (forced && g.dice) advance(g, p, g.dice[0] + g.dice[1]); else g.phase = 'roll';
+  });
+}
+export function landing(g) {
+  const p = current(g), f = FIELDS[p.pos];
+  if (f.own) {
+    const o = g.props[f.i];
+    if (!o) return { kind: 'free', f };
+    if (o.owner === p.color) return { kind: 'mine', f };
+    if (o.mort) return { kind: 'mortgaged', f, owner: o.owner };
+    return { kind: 'rent', f, owner: o.owner };
+  }
+  return { kind: { E: 'event', T: 'tax', X: 'arrest' }[f.t] || 'rest', f };
+}
+export function goToJail(g) { change(g, () => { arrest(current(g)); g.again = false; g.phase = 'end'; }); }
+// Feld ist erledigt. Bei einem Pasch darf derselbe Spieler noch einmal.
+export function settleField(g) { g.phase = g.again && !current(g).jail && !current(g).out ? 'roll' : 'end'; }
+export function nextTurn(g) {
+  change(g, () => {
+    do g.turn = (g.turn + 1) % g.players.length; while (current(g).out);
+    g.phase = 'roll'; g.doubles = 0; g.again = false; g.dice = null;
+  });
+}
+
+// ---- Besitz ----
+export const ownsGroup = (g, color, i) => groupOf(i).every((f) => g.props[f.i]?.owner === color);
+export function buy(g, color, i, price, why = 'Kauf') {
+  if (g.props[i]) return false;
+  return transfer(g, color, BANK, price, why, () => { g.props[i] = { owner: color, houses: 0, mort: false, paid: price }; });
+}
+// Welcher Mietwert gilt? { slot, factor } für Straßen und Bahnhöfe, { dice } für Werke
+export function rentRule(g, i) {
+  const o = g.props[i], f = FIELDS[i], n = groupOf(i).filter((x) => g.props[x.i]?.owner === o.owner).length;
+  if (f.t === 'U') return { dice: n === 2 ? 2 : 1 };
+  if (f.t === 'S') return { slot: n - 1, factor: 1 };
+  return { slot: o.houses, factor: o.houses === 0 && ownsGroup(g, o.owner, i) ? 2 : 1 };
+}
+export function stock(g) {
+  const h = Object.values(g.props).map((p) => p.houses);
+  return { houses: HOUSES - h.filter((n) => n < 5).reduce((a, b) => a + b, 0), hotels: HOTELS - h.filter((n) => n === 5).length };
+}
+export function canBuild(g, i) {
+  const o = g.props[i];
+  if (!o || !FIELDS[i].street || o.houses >= 5 || !ownsGroup(g, o.owner, i)) return false;
+  const all = groupOf(i).map((f) => g.props[f.i]), s = stock(g);
+  return all.every((x) => !x.mort && x.houses >= o.houses) && (o.houses === 4 ? s.hotels > 0 : s.houses > 0);
+}
+export function canSell(g, i) {
+  const o = g.props[i];
+  return !!o?.houses && groupOf(i).every((f) => g.props[f.i].houses <= o.houses) && (o.houses < 5 || stock(g).houses >= 4);
+}
+export const groupBuilt = (g, i) => FIELDS[i].street && groupOf(i).some((f) => g.props[f.i]?.houses > 0);
+export const build = (g, i, cost) => canBuild(g, i) && transfer(g, g.props[i].owner, BANK, cost, 'Bauen', () => { g.props[i].houses++; });
+export const sell = (g, i, cost) => canSell(g, i) && transfer(g, BANK, g.props[i].owner, Math.floor(cost / 2), 'Hausverkauf', () => { g.props[i].houses--; });
+export const mortgage = (g, i, value) => !g.props[i].mort && !groupBuilt(g, i) && transfer(g, BANK, g.props[i].owner, value, 'Hypothek', () => { g.props[i].mort = true; });
+export const redeem = (g, i, value) => g.props[i].mort && transfer(g, g.props[i].owner, BANK, value, 'Hypothek ausgelöst', () => { g.props[i].mort = false; });
+// cash > 0: a zahlt an b. cash < 0: b zahlt an a.
+export function trade(g, a, b, giveA, giveB, cash) {
+  const payer = player(g, cash >= 0 ? a : b), n = Math.abs(cash);
+  if (payer.balance < n || (!n && !giveA.length && !giveB.length)) return false;
+  if ([...giveA, ...giveB].some((i) => groupBuilt(g, i))) return false;
+  if (giveA.some((i) => g.props[i]?.owner !== a) || giveB.some((i) => g.props[i]?.owner !== b)) return false;
+  change(g, () => {
+    if (n) book(g, payer.color, payer.color === a ? b : a, n, 'Handel');
+    for (const i of giveA) g.props[i].owner = b;
+    for (const i of giveB) g.props[i].owner = a;
   });
   return true;
 }
-export function setJail(g, color, jail, tries = 0) {
-  change(g, () => Object.assign(player(g, color), { jail, tries }));
+// Pleite: alles geht an den Gläubiger, bei der Bank wird der Besitz wieder frei.
+export function bankrupt(g, color, to) {
+  change(g, () => {
+    const p = player(g, color);
+    if (p.balance > 0) book(g, color, to, p.balance, 'Pleite');
+    for (const i of propsOf(g, color)) { if (to === BANK) delete g.props[i]; else { g.props[i].owner = to; g.props[i].houses = 0; } }
+    p.out = true; p.jail = false;
+    if (current(g) === p) { g.again = false; g.phase = 'end'; }
+  });
 }
-// Freikaufen ist eine einzige Buchung, damit ein Schritt zurück beides zurücknimmt.
-export function payBail(g, color, amount) {
-  if (!transfer(g, color, BANK, amount, 'Kaution')) return false;
-  Object.assign(player(g, color), { jail: false, tries: 0 });
-  return true;
-}
-export function undo(g) {
-  const s = g.undo.pop();
-  if (!s) return false;
-  Object.assign(g, JSON.parse(s));
-  return true;
-}
-export function ranking(g, assets = {}) {
-  return g.players
-    .map((p) => ({ ...p, total: p.balance + (assets[p.color] || 0) }))
-    .sort((a, b) => b.total - a.total);
+export const alive = (g) => g.players.filter((p) => !p.out);
+// Vermögen: Geld, Kaufpreise (mit Hypothek die Hälfte) und Baukosten
+export function ranking(g, board = {}) {
+  return g.players.map((p) => {
+    let total = p.balance;
+    for (const i of propsOf(g, p.color)) {
+      const o = g.props[i], price = board.fields?.[i]?.price ?? o.paid;
+      total += (o.mort ? Math.floor(price / 2) : price) + o.houses * (board.house?.[FIELDS[i].t] || 0);
+    }
+    return { ...p, total };
+  }).sort((a, b) => a.out - b.out || b.total - a.total);
 }
