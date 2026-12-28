@@ -8,7 +8,7 @@ import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, LEVELS, levelOf, play, 
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 22; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 23; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -20,7 +20,7 @@ const store = {
 };
 let game = store.get('game', null);
 if (game?.v !== 2) game = null; // Spielstände der ersten Fassung passen nicht mehr
-if (game) game.played ??= store.get('recent', []); // Partien von vor Version 21 kennen ihre gespielten Minispiele noch nicht
+if (game && !game.mem) Object.assign(game, { mem: true, played: [...new Set([...(game.played || []), ...store.get('recent', [])])] }); // Ältere Partien kennen ihre gespielten Minispiele noch nicht vollständig
 // Was auf den Besitzkarten steht, gibt man einmal ein. Danach weiß es die App.
 const board = { fields: {}, house: {}, station: [], price: {}, ...store.get('board', {}) };
 let scale = store.get('scale', 0) || defaultScale();
@@ -185,6 +185,7 @@ function align(next) {
 
 // ---- Neues Spiel ----
 function setup() {
+  let speed = B.TEMPO[store.get('tempo', 0)] ? store.get('tempo', 0) : 0;
   const old = store.get('people', {}), SEATS = [{ side: 2, at: 0.5 }, { side: 0, at: 0.5 }, { side: 1, at: 0.5 }, { side: 3, at: 0.5 }];
   const rows = Object.entries(COLORS).map(([color, c], i) => ({ color, c, on: old[color]?.on ?? i < 2, name: old[color]?.name || c.name, age: old[color]?.age || '', seat: old[color]?.seat || SEATS[i] }));
   let fixed = store.get('fixed', Math.min(innerWidth, innerHeight) >= 600), chosen = rows.find((r) => r.on) || rows[0];
@@ -196,7 +197,7 @@ function setup() {
     if (ps.some((r) => r.age && !(+r.age >= 1 && +r.age <= 120))) return toast('Bitte das Alter in Jahren eingeben');
     store.set('people', Object.fromEntries(rows.map((r) => [r.color, { on: r.on, name: r.name.trim(), age: +r.age || '', seat: r.seat }]))); store.set('fixed', fixed); store.set('money', [money0.value.trim(), go0.value.trim()]);
     if (fixed) ps.sort((a, b) => around(a.seat) - around(b.seat));
-    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat })), { start: s, go: g, fixed, angle: angleNow(), options, first: Math.floor(Math.random() * ps.length) }); game.played = [];
+    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat })), { start: s, go: g, fixed, angle: angleNow(), options, tempo: speed, first: Math.floor(Math.random() * ps.length) }); Object.assign(game, { mem: true, played: [] });
     note = ''; save(); stayAwake();
     const go2 = () => { table(); toast(`${current(game).name} fängt an`, 2500); };
     if (fixed && options.rand && !store.get('lage', null)?.size && Math.min(innerWidth, innerHeight) >= 600) align(go2); else go2();
@@ -228,10 +229,19 @@ function setup() {
     const { side } = r.seat, same = rows.filter((k) => k.on && k.seat.side === side).sort((a, b) => a.seat.at - b.seat.at), at = ((same.indexOf(r) + 0.5) / same.length) * 100;
     const b = btn(r.name.trim() || r.c.name, () => { chosen = r; }, `chip s${side}${r === chosen ? ' sel' : ''}`, { style: `${paint(r.color)};${side % 2 ? 'top' : 'left'}:${at}%`, 'aria-pressed': r === chosen }); b.dataset.color = r.color; return b;
   }));
-  const draw = () => { rows.forEach((r) => r.draw()); go.disabled = rows.filter((r) => r.on).length < 2; plan.hidden = !fixed; lies.classList.toggle('dark', fixed); moves.classList.toggle('dark', !fixed); drawPlan(); };
+  // Zahnrad: wie schnell die Partie vorbei sein soll
+  const gear = btn('', () => { tempo.hidden = !tempo.hidden; gear.setAttribute('aria-expanded', String(!tempo.hidden)); }, 'gear', { ariaExpanded: 'false' }), tempo = el('div', { className: 'tempo', hidden: true });
+  const lasts = (t) => { const q = Math.round(t.mins[Math.max(2, rows.filter((r) => r.on).length)] / 15), h = Math.floor(q / 4), part = ['', '¼', '½', '¾'][q % 4]; return `etwa ${h}${part} ${q === 4 ? 'Stunde' : 'Stunden'}`; };
+  const drawTempo = () => {
+    gear.replaceChildren(el('span', { ariaHidden: 'true' }, '⚙\uFE0E'), el('span', {}, el('b', {}, `Tempo: ${B.TEMPO[speed].name}`), el('small', {}, lasts(B.TEMPO[speed]))));
+    tempo.replaceChildren(P('Wie schnell soll das Spiel vorbei sein? Je schneller, desto härter werden Sonderereignisse, Ereignisfelder, Steuern und Mieten. Die Minispiele selbst bleiben gleich schwer.'),
+      ...B.TEMPO.map((t, i) => btn([el('b', {}, t.name), el('span', {}, lasts(t)), el('small', {}, t.text)], () => { speed = i; store.set('tempo', i); drawTempo(); }, i === speed ? 'dark' : '', { ariaPressed: String(i === speed) })),
+      el('small', {}, 'Die Zeiten sind aus simulierten Partien geschätzt, bis nur noch einer übrig ist.'));
+  };
+  const draw = () => { drawTempo(); rows.forEach((r) => r.draw()); go.disabled = rows.filter((r) => r.on).length < 2; plan.hidden = !fixed; lies.classList.toggle('dark', fixed); moves.classList.toggle('dark', !fixed); drawPlan(); };
   draw();
   show(el('section', { className: 'screen page' }, el('div', {},
-    el('h2', {}, 'Wer spielt mit?'), el('p', {}, 'Tippe auf die Farbe deiner Karte. Zwei bis vier Spieler. Das Alter bestimmt, wie schwer die Minispiele sind. Ohne Alter spielst du wie ein Erwachsener.'), list,
+    el('header', { className: 'top' }, el('h2', {}, 'Wer spielt mit?'), gear), tempo, el('p', {}, 'Tippe auf die Farbe deiner Karte. Zwei bis vier Spieler. Das Alter bestimmt, wie schwer die Minispiele sind. Ohne Alter spielst du wie ein Erwachsener.'), list,
     el('div', { className: 'row' }, lies, moves), plan,
     el('h2', {}, 'Was ist dabei?'), switches(options),
     el('div', { className: 'row' }, el('label', {}, 'Startgeld in Mio', money0), el('label', {}, 'Geld für „Los“ in Mio', go0)),
@@ -468,7 +478,7 @@ function turn() {
     return sheet(c, el('h2', {}, 'Du sitzt im Gefängnis'), P(`Versuch ${p.tries + 1} von ${MAX_TRIES}: Such dir einen Weg aus. ${p.tries + 1 < MAX_TRIES ? 'Klappt Ausbruch oder Pasch nicht, sitzt du eine Runde länger.' : 'Klappt es diesmal nicht, musst du die Kaution zahlen.'}`),
       el('div', { className: 'acts' }, btn('Ausbruch wagen', jailbreak, 'main'), btn('Auf Pasch würfeln', throwNow), btn(`Kaution: ${money(BAIL)}`, bail)), extras(c));
   }
-  sheet(c, el('h2', {}, game.again ? 'Pasch! Noch einmal' : `${p.name}, du bist dran`), note && P(note), el('div', { className: 'big' }, money(p.balance)), P(`Du stehst auf: ${where(p)}`),
+  sheet(c, el('h2', {}, game.again ? 'Pasch! Noch einmal' : `${p.name}, du bist dran`), note && P(note), el('div', { className: 'big' }, money(p.balance)), P(`Du stehst auf: ${where(p)}`), B.rentUp(game) > 1 && P(`Alle Mieten sind gerade mal ${String(B.rentUp(game)).replace('.', ',')}.`),
     btn('Würfeln', throwNow, 'main'), opt('casino') && !game.visited && !game.again && btn(`Erst ins Casino: Level ${B.casinoOf(p).level}`, casino), extras(c));
 }
 const extras = (c) => el('div', { className: 'pair' }, btn('Besitz und Handel', () => actions(c), 'ghost'), btn('Zum Tisch', table, 'ghost'));
@@ -495,15 +505,15 @@ async function throwNow() {
 function moved(c, n, dice) {
   return new Promise((ok) => {
     const l = lageNow(), cv = l ? edge() : el('canvas', { className: 'way' }), walk = { from: game.from, n, at: 0 }, pos = current(game).pos, color = COLORS[c].bg;
-    let ahead = l ? 2 : 0, beat = 0; // erst zeigt der Pfeil kurz auf das alte Feld
+    let ahead = l ? 2 : 0, beat = 0; const past = game.passed ? 40 - game.from : 0, bonus = past && el('div', { className: 'los', hidden: true }, `„Los“: +${money(game.go)}`); // erst zeigt der Pfeil kurz auf das alte Feld
     const draw = () => (l ? paintEdge(cv, l, { walk, tokens: B.alive(game).filter((k) => k.color !== c).map((k) => ({ i: k.pos, color: COLORS[k.color].bg })), arrow: { i: (walk.from + walk.at) % 40, color, back: walk.at === n ? (Math.floor(beat / 3) % 2) * 14 : 0 } }) : drawBoard(cv, walk));
     const timer = setInterval(() => {
       if (!cv.isConnected) return clearInterval(timer);
       if (ahead) { ahead--; return; }
-      if (walk.at < n) { walk.at++; beep(300 + walk.at * 30); } else { beat++; if (!l) return clearInterval(timer); }
+      if (walk.at < n) { walk.at++; beep(300 + walk.at * 30); if (walk.at === past) { bonus.hidden = false; kaching(); } } else { beat++; if (!l) return clearInterval(timer); }
       draw();
     }, l ? 180 : 130);
-    const text = [el('h2', {}, `Zieh ${n} Felder weiter`), dice, P(`Von ${nameOf(walk.from)} nach`), tile(pos), game.passed && el('small', {}, `Über „Los“: +${money(game.go)}`), btn('Weiter', () => { clearInterval(timer); ok(); }, 'main')];
+    const text = [el('h2', {}, `Zieh ${n} Felder weiter`), dice, P(`Von ${nameOf(walk.from)} nach`), tile(pos), bonus || null, btn('Weiter', () => { clearInterval(timer); ok(); }, 'main')];
     if (l) show(el('section', { className: `screen sheet rim ${face(c)}`, style: paint(c) }, el('div', {}, text)), cv);
     else show(el('section', { className: `screen sheet walk ${face(c)}`, style: paint(c) }, el('div', {}, cv, el('div', { className: 'mitte' }, text))));
     draw();
@@ -583,8 +593,8 @@ async function land() {
   if (l.kind === 'arrest') { aim = B.JAIL; await tell(c, 'Ab ins Gefängnis!', P('Stell deine Figur ins Gefängnis. Geld für „Los“ gibt es dabei nicht.')); aim = null; B.goToJail(game); note = 'Du sitzt im Gefängnis'; save(); return turn(); }
   if (l.kind === 'rent') return rent(c, i, l.owner);
   if (l.kind === 'tax') {
-    const n = priceNow(i);
-    const a = await ask(c, [el('h2', {}, 'Steuern sind fällig'), el('div', { className: 'big' }, money(n))], [['Bezahlen', 1, 'main'], ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']]);
+    const t = B.tempoOf(game), n = B.scaled(priceNow(i), t.tax);
+    const a = await ask(c, [el('h2', {}, 'Steuern sind fällig'), el('div', { className: 'big' }, money(n)), t.tax > 1 && P(`Tempo ${t.name}: ${money(priceNow(i))} mal ${String(t.tax).replace('.', ',')}`)], [['Bezahlen', 1, 'main'], ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']]);
     if (a === 2) { await changePrice(c, i, `Wie hoch ist die ${nameOf(i)}?`); return land(); }
     if (!a) return table();
     if (await must(c, BANK, n, () => B.transfer(game, c, BANK, n, 'Steuer', () => B.settleField(game)))) { note = `Du hast ${money(n)} Steuern gezahlt`; turn(); }
@@ -629,6 +639,7 @@ async function rent(c, i, owner) {
     n *= r.factor; why = r.factor > 1 ? 'Doppelte Miete, denn die ganze Farbe gehört zusammen' : `Miete ${text}`;
   }
   if (game.fever && !game.fever.safe.includes(c)) { n *= 2; why += '. Mietfieber: alles doppelt!'; }
+  const up = B.rentUp(game); if (up > 1) { n = Math.round((n * up) / 10) * 10; why += `. Tempo ${B.tempoOf(game).name}: Mieten mal ${String(up).replace('.', ',')}`; }
   const a = await ask(c, [el('h2', {}, `Miete an ${o.name}`), tile(i), el('div', { className: 'big' }, money(n)), P(why)], [['Bezahlen', 1, 'main'], list && ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']].filter(Boolean));
   if (a === 2) { const m = await amount(c, `Miete für ${nameOf(i)} ${FIELDS[i].street ? housesText(slot) : `bei ${slot + 1} ${slot ? 'Bahnhöfen' : 'Bahnhof'}`}?`, `Bisher: ${money(list[slot])}`); if (m) { list[slot] = m; saveBoard(); } return rent(c, i, owner); }
   if (!a) return table();
@@ -683,8 +694,8 @@ function freshGame(players) {
 }
 async function event(c) {
   if (!game.event) {
-    const x = opt('minis') ? Math.random() : 0.5 + Math.random() * 0.5, kind = opt('minis') ? (x < 0.5 ? 'duel' : x < 0.82 ? 'bonus' : 'bill') : x < 0.75 ? 'bonus' : 'bill';
-    game.event = { kind, text: any(EVENTS[kind]), n: kind === 'duel' ? PRIZE : any(kind === 'bonus' ? [500, 800, 1000, 1500] : [300, 500, 800]) }; save();
+    const t = B.tempoOf(game), x = Math.random(), kind = opt('minis') ? (x < t.kinds[0] ? 'duel' : x < t.kinds[1] ? 'bonus' : 'bill') : x < t.luck ? 'bonus' : 'bill';
+    game.event = { kind, text: any(EVENTS[kind]), n: kind === 'duel' ? PRIZE : kind === 'bonus' ? B.scaled(any([500, 800, 1000, 1500]), t.bonus) : B.scaled(any([300, 500, 800]), t.bill), loser: kind === 'duel' && !!t.duel }; save();
   }
   const e = game.event, p = player(game, c);
   const end = (text) => { game.event = null; done(text); turn(); };
@@ -695,13 +706,17 @@ async function event(c) {
   }
   if (!e.lost) {
     const title = { duel: 'Duell!', bonus: 'Glück gehabt!', bill: 'Oh je, eine Rechnung!' }[e.kind];
-    const prize = { duel: `Der Sieger bekommt ${money(e.n)}.`, bonus: `Zu gewinnen: ${money(e.n)}`, bill: `Verlierst du, zahlst du ${money(e.n)}.` }[e.kind];
+    const prize = { duel: e.loser ? `Der Verlierer zahlt dem Sieger ${money(e.n)}.` : `Der Sieger bekommt ${money(e.n)}.`, bonus: `Zu gewinnen: ${money(e.n)}`, bill: `Verlierst du, zahlst du ${money(e.n)}.` }[e.kind];
     if (!(await ask(c, [el('h2', {}, title), P(e.text), P(prize)], [['Spielen', true, 'main'], ['Zum Tisch', false, 'ghost']]))) return table();
     if (e.kind === 'duel') {
       const other = await pickPlayer(c, 'Gegen wen spielst du?');
       if (!other) return turn();
       const [a, b] = [turnOf(c), turnOf(other)], flip = wide() ? a === 1 || b === 3 || (a === 2 && b === 0) : a === 2 || (b === 0 && a !== 0), pair = [player(game, flip ? c : other), player(game, flip ? other : c)];
       const { winner } = await runGame(freshGame(pair), pair, { pool: eventPool() });
+      if (winner >= 0 && e.loser) { // zahlt höchstens, was da ist
+        const w = pair[winner], l = pair[1 - winner], n = Math.min(e.n, l.balance); B.payments(game, [{ from: l.color, to: w.color, n }], 'Duell', () => { game.event = null; B.settleField(game); });
+        note = `${w.name} bekommt ${money(n)} von ${l.name}`; save(); beep(520, 660, 780, 1040); return turn();
+      }
       return winner < 0 ? end('Gleichstand, niemand bekommt etwas') : win(pair[winner].color, 'Duell');
     }
     const r = await runGame(freshGame([p]), [p], { pool: eventPool() });
@@ -734,9 +749,9 @@ let deaf = false; // Mikrofon nicht erlaubt: dann bis zum Neuladen nur Spiele oh
 async function special() {
   const e = game.party, g = [...RUNDE, ...RUFE].find((x) => x.id === e.id), s = B.SPECIALS[e.what], players = B.alive(game), n = players.length;
   if (!g || !s || n < 2) { game.party = null; save(); return turn(); }
-  const at = players.map(seatOf), seats = at.every(Boolean) ? at : seatsFor(n), rule = s.text(money(e.n), money(e.n * 2));
+  const at = players.map(seatOf), seats = at.every(Boolean) ? at : seatsFor(n), rule = s.text(money(e.n), money(e.n * 2), B.tempoOf(game));
   beep(392, 523, 659, 784);
-  const act = await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true, seen(g.id) && !e.swapped && 'Anderes Spiel');
+  const act = await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true, e.again && !e.swapped && 'Anderes Spiel');
   if (act === 'tausch') { Object.assign(e, { id: instead(g, partyGames()).id, swapped: true }); save(); return special(); }
   const mic = g.voice ? await openMic().catch(() => null) : null;
   if (g.voice && !mic) { deaf = true; e.id = any(RUNDE).id; save(); toast('Kein Mikrofon, darum ein anderes Spiel'); return special(); }
@@ -764,7 +779,7 @@ function parkEvent(c) {
   } else if (level === 'vorn') {
     const cards = B.loose(game, c), rich = player(game, c).balance >= 1000;
     e.what = any([cards.length && 'zurueck', cards.length && 'zurueck', cards.length && 'abgeben', rich && 'spende', 'razzia'].filter(Boolean));
-    e.i = cards.length ? any(cards) : null; e.n = Math.min(3000, Math.max(500, Math.round(player(game, c).balance / 1000) * 100));
+    e.i = cards.length ? any(cards) : null; e.n = B.scaled(Math.min(3000, Math.max(500, Math.round(player(game, c).balance / 1000) * 100)), B.tempoOf(game).hard);
   } else e.what = any(['fund', 'runde', 'bahn', 'wette', 'nochmal']);
   return e;
 }

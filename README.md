@@ -13,6 +13,7 @@ Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit H
 - `stimme.js`, `stimmspiele.js`: Mikrofon, Lautstärke und die Wörter „links“ und „rechts“, alles auf dem Gerät, und die Spiele damit
 - `runde.js`, `runde2.js`: 20 Spiele für zwei bis vier Personen gleichzeitig und zwei Stimmspiele reihum (`playAll`)
 - `neigung.js`, `neigungsspiele.js`: Neigungssensor mit Nullstellung und fünf Spiele für eine Person
+- Tempo: `TEMPO` in `bank.js` legt fest, wie schnell eine Partie vorbei ist (Ereignisse, Rechnungen, Steuern, Mieten)
 - `auftakt.js`: Startbild mit Trommeln und Fanfare, Ton aus Web Audio
 - `draw.js`: Zeichenhelfer
 - `rand.js`: das Brett am Bildschirmrand: Lage der echten Felder neben dem Gerät, Streifen, Pfeil und Figuren

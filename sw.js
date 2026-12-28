@@ -1,5 +1,5 @@
 // Legt die App für den Offline-Betrieb ab. Bei Änderungen CACHE hier und VERSION in app.js erhöhen.
-const CACHE = 'zapbank-22';
+const CACHE = 'zapbank-23';
 // Vorschaubilder der Minispiele
 const IDS = 'abfahrt angeln angler asteroiden ausbruch ballon blase blitz bombe dauerton drachen ei eis enten eule farbe flitzer frosch frost gluehwurm golf hyper igel jaeger karussell kisten klebekugel komet kopfueber kreisel kristall kurven labyrinth laser laternen lichtspur mauer maulwurf mond murmeln nacht obst pilzkorb planet pong puck pusteparty rennbahn ringflug rohre rufkugel schafe schatten scheiben schlange schreiflug seil singvogel sirene socken stadt steine sternbild strasse stuhl tablett takt tau tonsprung tor uhrwerk wolken zeit'.split(' ');
 const FILES = ['./', 'index.html', 'style.css', 'rahmen.js', 'app.js', 'auftakt.js', 'rand.js', 'runde.js', 'runde2.js', 'bank.js', 'card.js', 'draw.js', 'games.js', 'arcade.js', 'ausbruch.js', 'stimme.js', 'stimmspiele.js', 'neigung.js', 'neigungsspiele.js', 'play.js', 'manifest.webmanifest', 'fonts/rubik-latin-500-normal.woff2', 'fonts/rubik-latin-800-normal.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',

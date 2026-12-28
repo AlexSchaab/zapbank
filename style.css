@@ -239,3 +239,17 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .intro .again button, .party .again button { min-height:44px; background:#1b1420; color:#fff; }
 .heart .again { margin-top:0; gap:.3rem; }
 .heart .again p { font-size:.85rem; }
+.top { display:flex; justify-content:space-between; align-items:center; gap:.8rem; flex-wrap:wrap; }
+.gear { display:flex; align-items:center; gap:.6rem; text-align:left; flex:none; }
+.gear > span:first-child { font-size:1.9rem; line-height:1; }
+.gear b, .gear small { display:block; }
+.tempo { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; }
+.tempo[hidden] { display:none; }
+.tempo p, .tempo > small { grid-column:1/-1; margin:0; }
+.tempo button { display:grid; gap:.2rem; text-align:left; align-content:start; padding:.7rem .9rem; }
+.tempo button small { font-weight:500; }
+@media (max-width:520px) { .tempo { grid-template-columns:1fr; } }
+.los { justify-self:center; background:#ffd23e; color:#1b1420; font-weight:800; font-size:clamp(24px,5vmin,44px); padding:.25em .7em; border-radius:99px; animation:los .45s cubic-bezier(.3,1.7,.5,1); }
+.los[hidden] { display:block; visibility:hidden; animation:none; }
+@keyframes los { from { transform:scale(.3); } }
+@media (prefers-reduced-motion:reduce) { .los { animation:none; } }
