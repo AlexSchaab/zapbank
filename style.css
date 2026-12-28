@@ -128,8 +128,36 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .intro{background:var(--bg);color:var(--fg);display:grid;place-items:center;place-content:center;overflow:hidden}
 .intro>div{display:grid;gap:14px;text-align:center}
 .intro h2{font-size:clamp(32px,7vmin,56px)}
-.gamelist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.gamelist button{min-height:64px;padding:8px 6px;font-size:16px}
+.shot{display:block;aspect-ratio:4/3;background-size:400% 100%;background-position:0 0}
+.shot.live{animation:film 2.8s steps(4,jump-none) infinite}
+@keyframes film{to{background-position:100% 0}}
+.shelf>div{max-width:1100px;min-height:100%;align-content:start}
+.shelf>div:has(.carousel){grid-template-rows:auto 1fr;align-items:center}
+.shelf header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.shelf header h2{flex:1 0 auto}
+.shelf header button{min-height:48px;padding:6px 16px;font-size:16px}
+.shelf h3{margin:8px 0 -4px;font-size:18px}
+.either{display:flex;gap:4px}
+.gamelist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.gamelist button{display:flex;align-items:center;gap:10px;min-height:64px;padding:5px;font-size:16px;text-align:left;overflow:hidden}
+.gamelist .shot{width:80px;flex:none;border-radius:8px}
+.carousel{overflow:hidden;margin:0 -20px}
+.wheel{--h:min(50vh,60vw,460px);position:relative;height:calc(var(--h) + 50px);perspective:1100px;touch-action:pan-y;cursor:grab}
+.card3d{position:absolute;top:18px;left:50%;height:var(--h);width:calc(var(--h)*4/3);margin-left:calc(var(--h)*-2/3);padding:0;border-radius:20px;overflow:hidden;background:var(--ink);box-shadow:0 10px 24px rgba(27,20,32,.35);transition:transform .45s cubic-bezier(.2,.8,.3,1),opacity .45s}
+.card3d .shot{height:100%;width:100%}
+.wheel.drag .card3d{transition:none}
+.under{display:flex;justify-content:center;align-items:center;gap:20px;text-align:center}
+.under>div{width:min(260px,48vw)}
+.under p{margin:2px 0 0}
+.arrow{width:64px;height:64px;padding:0 0 6px;font-size:40px;line-height:1;border-radius:50%}
+.page>.detail{max-width:1040px;min-height:100%;grid-template-columns:1.15fr 1fr;gap:28px;align-items:center;align-content:center}
+.detail>.shot{border-radius:20px}
+.detail>div{display:grid;gap:14px}
+.detail .main{background:#ffd23e;color:var(--ink);min-height:68px;font-size:22px}
+.detail .ghost{min-height:68px}
+.intro .row{justify-content:center}
+.intro .row button{flex:none;min-height:44px;background:rgba(0,0,0,.28);color:#fff}
+@media(orientation:portrait),(max-width:700px){.page>.detail{grid-template-columns:1fr;max-width:640px}}
 .levels button{padding:8px 4px;font-size:15px}
 .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .acts button{min-height:76px;font-size:18px}
@@ -185,3 +213,4 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .loud{height:18px;border-radius:9px;background:rgba(0,0,0,.28);overflow:hidden}.loud i{display:block;height:100%;width:0;background:#ffd23e}
 .values{display:grid;gap:6px}
 .sheet .value{display:flex;justify-content:space-between;gap:12px;font-weight:500;min-height:46px;padding:8px 16px}
+@media(max-height:480px){.shelf>div{padding-top:10px;gap:6px}.intro>div{gap:6px}.intro h2{font-size:24px}.intro p{font-size:15px}.intro button.main{min-height:52px}}

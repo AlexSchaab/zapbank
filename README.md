@@ -1,6 +1,6 @@
 # ZapBank
 
-Inoffizielle Begleit-App für die Monopoly Zapped Edition, deren iOS-App auf neueren Geräten nicht mehr läuft. ZapBank würfelt, kennt alle Positionen und Konten, führt durch jeden Zug, liest die Bankkarten aus dem Spiel auf dem Touchscreen und bringt 44 eigene Minispiele mit. Spielbrett, Figuren, Besitzkarten, Häuser und Hotels bleiben echt auf dem Tisch. Reines HTML, CSS und JavaScript ohne Build-Schritt.
+Inoffizielle Begleit-App für die Monopoly Zapped Edition, deren iOS-App auf neueren Geräten nicht mehr läuft. ZapBank würfelt, kennt alle Positionen und Konten, führt durch jeden Zug, liest die Bankkarten aus dem Spiel auf dem Touchscreen und bringt 46 eigene Minispiele mit. Spielbrett, Figuren, Besitzkarten, Häuser und Hotels bleiben echt auf dem Tisch. Reines HTML, CSS und JavaScript ohne Build-Schritt.
 
 Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit Hasbro verbunden, von Hasbro weder geprüft noch unterstützt. MONOPOLY ist eine Marke von Hasbro.
 

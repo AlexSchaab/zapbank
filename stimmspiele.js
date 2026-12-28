@@ -104,4 +104,80 @@ export const STIMME = [
         },
       };
     } },
+
+  { id: 'singvogel', name: 'Singvogel', voice: 'pitch', unit: true, most: true, secs: [50, 50, 48, 46], goal: [22, 34, 46, 56],
+    how: 'Sing einen Ton: Je höher du singst, desto höher fliegt der Vogel, je tiefer, desto tiefer. Sammle die Noten ein!', touch: 'Leg den Finger auf den Bildschirm: Der Vogel fliegt auf die Höhe deines Fingers. Sammle die Noten ein!',
+    make(a) {
+      const { c } = a, L = a.lv, H = a.h - a.top, X = a.w * 0.25, V = [17, 21, 26, 31][L], SPAN = [6, 8, 9, 10][L]; let y = 0.5, want = 0.5, mid = 0, heard = [], sing = 0, wing = 0, next = a.w * 0.6, phase = random() * 6, made = 0, x = 0, dizzy = 0; const notes = [], clouds = [], fx = [];
+      const Y = (v) => a.top + 6 + v * (H - 16), finger = (p) => { want = clamp((p.y - a.top - 6) / (H - 16), 0, 1); sing = a.t; };
+      return {
+        down: finger, move: finger,
+        step(dt) {
+          const q = dt / 1000; x += V * q; wing += dt / (a.t - sing < 200 ? 55 : 130);
+          if (a.mic) {
+            const f = a.mic.pitch(); // Der eigene mittlere Ton wird am Anfang gelernt und wandert langsam mit
+            if (f) { const tone = 12 * Math.log2(f / 110); sing = a.t; if (heard.length < 25) { heard.push(tone); mid = [...heard].sort((p, q) => p - q)[heard.length >> 1]; } else mid += clamp(tone - mid, -6, 6) * 0.0012; want = clamp(0.5 - (tone - mid) / (2 * SPAN), 0, 1); } else if (a.t - sing > 500) want += (1 - want) * 0.6 * q; // ohne Ton sinkt der Vogel
+          }
+          y += clamp(want - y, -1.5 * q, 1.5 * q);
+          while (next < x + a.w + 20) { const wave = 0.5 + [0.32, 0.36, 0.4, 0.42][L] * sin(phase); notes.push({ x: next, y: wave, k: made % 4 }); if (L > 1 && made % 7 === 5) clouds.push({ x: next + 3, y: wave > 0.5 ? wave - 0.42 : wave + 0.42 }); phase += [0.42, 0.55, 0.7, 0.82][L]; next += [16, 15, 14, 14][L]; made++; }
+          const reach = [0.15, 0.12, 0.1, 0.09][L];
+          for (const n of notes) if (!n.got && abs(n.x - x) < 5 && abs(n.y - y) < reach) { n.got = true; fx.push({ x: X, y: Y(n.y), at: a.t }); a.ok(X + 4, Y(n.y) - 6, true); }
+          for (const k of clouds) if (!k.hit && abs(k.x - x) < 6 && abs(k.y - y) < 0.12) { k.hit = true; dizzy = a.t + 600; a.bad(X, Y(y) - 8, 'Blitz!'); }
+          while (notes.length && notes[0].x < x - a.w * 0.4) notes.shift(); while (clouds.length && clouds[0].x < x - a.w * 0.4) clouds.shift();
+        },
+        draw() {
+          const w = a.w, h = a.h, g = c.createLinearGradient(0, a.top, 0, h); g.addColorStop(0, '#35c2b0'); g.addColorStop(0.65, '#c6f0c0'); g.addColorStop(1, '#fff3c4'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+          for (let i = 0; i < 5; i++) line(c, 0, Y(0.1 + i * 0.2), w, Y(0.1 + i * 0.2), 0.35, 'rgba(27,60,60,.28)');
+          for (let i = 0; i < 9; i++) { const s = w / 5, p = ((i * s - x * 0.4) % (s * 9) + s * 9) % (s * 9) - s; box(c, p + s * 0.4, h - 16, 2, 16, 0, '#7a4a20'); circle(c, p + s * 0.4 + 1, h - 18, 8 + (i % 3) * 2, i % 2 ? '#e8739a' : '#f7a3bd'); }
+          for (const n of notes) { if (n.got) continue; const p = X + n.x - x, v = Y(n.y) + sin(a.t / 250 + n.x) * 0.6, col = ['#d8322f', '#8e2c86', '#1d5fbf', '#e07a10'][n.k]; oval(c, p, v, 2.5, 1.9, col, -0.35); line(c, p + 2.1, v - 0.6, p + 2.1, v - 8, 0.8, col); line(c, p + 2.1, v - 8, p + 5, v - 6, 1.2, col); }
+          for (const k of clouds) { const p = X + k.x - x, v = Y(k.y); oval(c, p, v, 7, 3.6, '#4c4a66'); oval(c, p - 3, v - 2.4, 4, 3, '#5d5b7c'); oval(c, p + 3, v - 2, 3.6, 2.8, '#5d5b7c'); if (floor(a.t / 200) % 3) poly(c, [[p - 1, v + 3], [p + 2, v + 3], [p + 0.5, v + 6], [p + 2.4, v + 6], [p - 1.6, v + 11], [p - 0.4, v + 7.4], [p - 2.2, v + 7.4]], '#ffd23e'); }
+          for (const f of fx) { const k = (a.t - f.at) / 400; if (k > 1) continue; c.globalAlpha = 1 - k; c.strokeStyle = '#fff'; c.lineWidth = 1; c.beginPath(); c.arc(f.x, f.y, 3 + k * 9, 0, TAU); c.stroke(); c.globalAlpha = 1; }
+          const v = Y(y), up = sin(wing) * 3.5; c.save(); c.translate(X, v); c.rotate(clamp((want - y) * 1.6, -0.5, 0.5) + (a.t < dizzy ? sin(a.t / 40) * 0.4 : 0)); poly(c, [[-6, 0], [-12, -3], [-11, 2.5]], '#c9551f'); oval(c, 0, 0, 7, 5.6, '#ff8a3c'); oval(c, 1, 2, 4.8, 3.2, '#ffe2b8'); oval(c, -1.5, -1 - up * 0.35, 4, 2 + abs(up) * 0.6, '#d9642a', -0.3); circle(c, 3.6, -2, 1.7, '#fff'); circle(c, 4.1, -2, 0.85, '#1b1420');
+          const open = a.t - sing < 200 ? 1.6 : 0.3; poly(c, [[6.2, -1.2], [10, -0.4 - open * 0.4], [6.4, 0]], '#ffd23e'); poly(c, [[6.2, 0.2], [9.4, 0.4 + open], [6, 1.4]], '#f0b020'); c.restore();
+          if (a.mic && heard.length < 25) { box(c, w * 0.12, a.top + 5, w * 0.76, 14, 7, 'rgba(27,20,32,.75)'); a.text('Sing los: laaaa!', w / 2, a.top + 12, 8, '#ffd23e'); }
+        },
+      };
+    } },
+
+  { id: 'pusteparty', name: 'Pusteparty', voice: 'level', unit: true, most: true, secs: [50, 48, 46, 44], goal: [9, 13, 17, 21],
+    how: 'Emil hat Geburtstag! Puste die Kerzen aus, wenn der Pfeil auf sie zeigt. Kräftig pusten löscht auch die Nachbarn.', touch: 'Emil hat Geburtstag! Tippe, wenn der Pfeil auf eine brennende Kerze zeigt.',
+    make(a) {
+      const { c } = a, L = a.lv, N = [4, 5, 6, 7][L], SWING = [2600, 2100, 1750, 1500][L]; let list = [], aim = 0, sway = 0, ready = true, puff = 0, power = 0, fresh = 0, cake = 0, joy = 0, breath = 0; const smoke = [];
+      // Kerzen: normal, Zauberkerze (geht einmal wieder an), Wunderkerze (nicht auspusten!)
+      const bake = () => { const kinds = Array(N).fill('normal'); if (L > 0) kinds[floor(random() * N)] = 'zauber'; if (L > 1) { let k; do k = floor(random() * N); while (kinds[k] !== 'normal'); kinds[k] = 'wunder'; } list = kinds.map((kind, i) => ({ kind, lit: true, back: 0, hue: ['#4aa3ff', '#e05cff', '#4be07a', '#ffa23e'][(i + cake) % 4] })); fresh = a.t; cake++; };
+      bake(); const cx = (i) => a.w / 2 + ((i + 0.5) / N - 0.5) * min(a.w * 0.8, 110), base = () => a.top + (a.h - a.top) * 0.64;
+      const blow = (s) => {
+        if (a.t < breath) return; let hit = false;
+        puff = a.t; power = s; const wide = s > 0.8 ? 1.25 : 0.62;
+        list.forEach((k, i) => { if (!k.lit || abs(i - aim) > wide) return; const x = cx(i), y = base() - 26; hit = true; k.lit = false; for (let j = 0; j < 4; j++) smoke.push({ x, y, q: 1, v: rnd(-4, 4) }); if (k.kind === 'wunder') { a.bad(x, y - 6, 'Die nicht!'); k.back = a.t + 900; return; } a.ok(x, y - 6); if (k.kind === 'zauber' && !k.used) { k.used = true; k.back = a.t + 2600; } });
+        breath = a.t + (hit ? 250 : [500, 800, 1000, 1200][L]); if (!hit && L > 0) a.say('Luft holen!'); // wer daneben pustet, muss erst Luft holen
+      };
+      return {
+        state: () => ({ list, aim }),
+        down() { blow(0.6); },
+        step(dt) {
+          sway += dt; aim = (N - 1) / 2 + Math.sin((sway / SWING) * Math.PI) * ((N - 1) / 2 + 0.25);
+          // Ein Pusten zählt einmal: Kurz sammeln, wie kräftig es wird, dann muss es wieder leiser werden.
+          if (a.mic) { const v = a.mic.level; if (ready && v > 0.32) { ready = false; blow(v); } else if (!ready && !puff) ready = v < 0.2; else if (!ready) { if (v > 0.8 && a.t - puff < 260 && power < 0.8) { breath = 0; blow(v); } if (v < 0.2 && a.t - puff > 200) ready = true; } }
+          for (const k of list) if (k.back && a.t > k.back) { k.back = 0; k.lit = true; }
+          for (let i = smoke.length; i--;) { const s = smoke[i]; s.q -= dt / 900; s.y -= dt / 70; s.x += s.v * dt / 1000; if (s.q <= 0) smoke.splice(i, 1); }
+          if (!joy && list.every((k) => k.kind === 'wunder' || (!k.lit && !k.back))) joy = a.t + 900; if (joy && a.t > joy) { joy = 0; bake(); }
+        },
+        draw() {
+          const w = a.w, h = a.h, b = base(), W = min(a.w * 0.9, 124), l = w / 2 - W / 2; const g = c.createRadialGradient(w / 2, b - 25, 5, w / 2, b, max(w, h) * 0.75), lit = list.filter((k) => k.lit).length / N; g.addColorStop(0, `rgb(${120 + 110 * lit},${60 + 70 * lit},${90 + 10 * lit})`); g.addColorStop(1, '#2a1240'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+          for (let i = 0; i < 9; i++) { const p = (w / 8) * i, d = a.top - 2 + sin((i / 8) * Math.PI) * 3; poly(c, [[p - 4, d], [p + 4, d], [p, d + 6]], ['#e2473a', '#ffd23e', '#4aa3ff', '#4be07a'][i % 4]); }
+          const drop = min(1, (a.t - fresh) / 350), off = cake > 1 ? (1 - drop) * -w : 0; c.save(); c.translate(off, 0);
+          oval(c, w / 2, b + 27, W * 0.56, 5, '#d9d0de'); box(c, l, b + 4, W, 22, 4, '#f7a3bd'); box(c, l, b + 13, W, 4, 0, '#fff'); box(c, l, b - 2, W, 9, 4.5, '#fff6e0'); for (let i = 0; i < 11; i++) circle(c, l + 5 + (i * (W - 10)) / 10, b + 7 + (i % 2) * 2, 3.2, '#fff6e0'); for (let i = 0; i < 9; i++) circle(c, l + 9 + (i * (W - 18)) / 8, b + 21, 1.6, ['#e2473a', '#4aa3ff', '#ffd23e'][i % 3]);
+          list.forEach((k, i) => {
+            const x = cx(i), y = b - 20; if (k.kind === 'wunder') { line(c, x, b, x, y + 3, 0.9, '#9a93a8'); if (k.lit) for (let j = 0; j < 9; j++) { const w2 = j * 0.7 + a.t / 90, r = 3 + ((j * 7 + floor(a.t / 60)) % 5); line(c, x, y, x + Math.cos(w2) * r, y + sin(w2) * r, 0.5, j % 2 ? '#fff' : '#ffd23e'); } return; }
+            box(c, x - 2, y, 4, 20, 1.2, k.hue); for (let j = 0; j < 3; j++) line(c, x - 1.8, y + 6 + j * 5, x + 1.8, y + 3.5 + j * 5, 1, 'rgba(255,255,255,.75)'); line(c, x, y, x, y - 2.4, 0.6, '#3b2a30');
+            if (k.lit) { const f = sin(a.t / 70 + i * 2) * 0.7 + (a.t - puff < 250 ? (i - aim) * 1.5 : 0); c.globalAlpha = 0.25; circle(c, x + f * 0.4, y - 6, 7.5, '#ffd23e'); c.globalAlpha = 1; poly(c, [[x - 2.3, y - 4.4], [x + f, y - 12], [x + 2.3, y - 4.4]], '#ff8a2c'); circle(c, x, y - 4.4, 2.3, '#ff8a2c'); circle(c, x, y - 4, 1.2, '#fff3a8'); } else if (k.back && k.back - a.t < 1000 && floor(a.t / 90) % 2) circle(c, x, y - 2.6, 1, '#ffb03c');
+          }); c.restore();
+          drawEmil(c, w * 0.1, h - 2, 0.2, 0, false); poly(c, [[w * 0.1 - 1, h - 20], [w * 0.1 + 7, h - 20], [w * 0.1 + 3.4, h - 31]], '#e05cff');
+          for (const s of smoke) { c.globalAlpha = s.q * 0.5; circle(c, s.x, s.y, 3.6 - s.q * 2, '#fff'); } c.globalAlpha = 1;
+          const ax = a.w / 2 + ((aim + 0.5) / N - 0.5) * min(a.w * 0.8, 110), ay = b - 38; box(c, ax - 2.6, ay - 13.8, 5.2, 8, 1.5, '#1b1420'); poly(c, [[ax - 7, ay - 8], [ax + 7, ay - 8], [ax, ay + 1.6]], '#1b1420'); poly(c, [[ax - 5, ay - 7], [ax + 5, ay - 7], [ax, ay]], '#ffd23e'); box(c, ax - 1.6, ay - 13, 3.2, 7, 1, '#ffd23e');
+          if (a.t - puff < 350) { const k = (a.t - puff) / 350; c.globalAlpha = 1 - k; for (const o of [-3, 0, 3]) line(c, ax + o * (1 + k), ay + 2 + k * 6, ax + o * (1 + k * 2), ay + 7 + k * 10, 0.9 + power, '#fff'); c.globalAlpha = 1; } meter(a);
+        },
+      };
+    } },
 ];

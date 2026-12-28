@@ -31,14 +31,26 @@ export function guess(frames, models) {
   return near(models.links) <= near(models.rechts) ? 'links' : 'rechts';
 }
 
+// Tonhöhe in Hertz oder 0, wenn kein klarer Ton da ist (Rauschen, Pusten). wave: 2048 Werte
+export function pitchOf(wave, rate) {
+  const n = wave.length >> 2, x = new Float32Array(n), hz = rate / 4; for (let i = 0; i < n; i++) x[i] = (wave[i * 4] + wave[i * 4 + 1] + wave[i * 4 + 2] + wave[i * 4 + 3]) / 4;
+  const lo = Math.floor(hz / 900), hi = Math.min(n >> 1, Math.ceil(hz / 85)), v = new Float32Array(hi + 2); let top = 0;
+  for (let k = lo - 1; k <= hi + 1; k++) { let r = 0, m = 1e-9; for (let i = 0; i < n - k; i++) { r += x[i] * x[i + k]; m += x[i] * x[i] + x[i + k] * x[i + k]; } v[k] = (2 * r) / m; }
+  for (let k = lo; k <= hi; k++) if (v[k] > v[k - 1] && v[k] >= v[k + 1]) top = Math.max(top, v[k]);
+  if (top < 0.8) return 0;
+  for (let k = lo; k <= hi; k++) if (v[k] > v[k - 1] && v[k] >= v[k + 1] && v[k] > top * 0.92) { const d = v[k - 1] - 2 * v[k] + v[k + 1]; return hz / (k + (d ? (0.5 * (v[k - 1] - v[k + 1])) / d : 0)); } // erste hohe Spitze, sonst landet man eine Oktave zu tief
+  return 0;
+}
+
 export async function openMic() {
   const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx(); ctx.resume(); // noch im Fingertipp, sonst bleibt es auf dem iPad stumm
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); } catch (e) { ctx.close(); throw e; }
   await ctx.resume();
   const node = ctx.createAnalyser(); node.fftSize = FFT; node.smoothingTimeConstant = 0; node.minDecibels = -110; node.maxDecibels = -10; const src = ctx.createMediaStreamSource(stream); src.connect(node);
+  const deep = ctx.createAnalyser(), long = new Float32Array(2048); deep.fftSize = 2048; src.connect(deep);
   const wave = new Float32Array(FFT), bins = new Float32Array(FFT / 2), shape = maker(ctx.sampleRate);
-  const mic = { level: 0, floor: -55, top: 26, onWord: null, talking: false, stop() { cancelAnimationFrame(raf); src.disconnect(); for (const t of stream.getTracks()) t.stop(); ctx.close(); } };
+  const mic = { level: 0, floor: -55, top: 26, onWord: null, talking: false, pitch() { if (mic.level < 0.05) return 0; deep.getFloatTimeDomainData(long); return pitchOf(long, ctx.sampleRate); }, stop() { cancelAnimationFrame(raf); src.disconnect(); for (const t of stream.getTracks()) t.stop(); ctx.close(); } };
   let raf, before = [], word = null, quiet = 0, began = 0, smooth = -80, begun = performance.now();
   const listen = (now) => {
     raf = requestAnimationFrame(listen);

@@ -1,6 +1,9 @@
 // Legt die App für den Offline-Betrieb ab. Bei Änderungen CACHE hier und VERSION in app.js erhöhen.
-const CACHE = 'zapbank-12';
-const FILES = ['./', 'index.html', 'style.css', 'rahmen.js', 'app.js', 'rand.js', 'bank.js', 'card.js', 'draw.js', 'games.js', 'arcade.js', 'ausbruch.js', 'stimme.js', 'stimmspiele.js', 'play.js', 'manifest.webmanifest', 'fonts/rubik-latin-500-normal.woff2', 'fonts/rubik-latin-800-normal.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'zapbank-13';
+// Vorschaubilder der Minispiele
+const IDS = 'angeln asteroiden ausbruch blase drachen ei flitzer frosch frost gluehwurm golf hyper igel kisten komet kopfueber kreisel kristall laser laternen lichtspur mauer maulwurf mond murmeln nacht obst pilzkorb pong puck pusteparty rohre rufkugel schafe schatten schlange schreiflug singvogel socken stadt steine sternbild takt tonsprung uhrwerk wolken'.split(' ');
+const FILES = ['./', 'index.html', 'style.css', 'rahmen.js', 'app.js', 'rand.js', 'bank.js', 'card.js', 'draw.js', 'games.js', 'arcade.js', 'ausbruch.js', 'stimme.js', 'stimmspiele.js', 'play.js', 'manifest.webmanifest', 'fonts/rubik-latin-500-normal.woff2', 'fonts/rubik-latin-800-normal.woff2', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
+  ...IDS.map((id) => `vorschau/${id}.webp`)];
 // Die Fassungen 1 bis 3 kennen das Pop-up für neue Versionen nicht. Sie werden sofort abgelöst und neu geladen.
 const ancient = async () => (await caches.keys()).some((k) => /^zapbank-[123]$/.test(k));
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))

@@ -5,7 +5,7 @@ import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 12; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 13; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -98,7 +98,7 @@ function start() {
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
-    btn('44 Minispiele üben', practice),
+    btn('46 Minispiele üben', practice),
     btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
@@ -703,21 +703,21 @@ function rotsFor(players) {
   const at = game?.fixed ? players.map((p) => turnOf(p.color)) : wide() && game ? [0, 0] : [2, 0], start = at[0] === at[1] && (!wide() || at[0] % 2) ? (wide() ? [1, 3] : [2, 0]) : at, key = `${wide() ? 'quer' : 'hoch'}${start.join('')}`, saved = store.get('rots', {});
   return { rots: saved[key] || start, turn(i) { const n = [...this.rots]; n[i] = (n[i] + 1) % 4; store.set('rots', { ...saved, [key]: n }); } };
 }
-async function runGame(g, players, more = {}) {
+async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: mit „Zurück“, liefert dann null
   const duel = players.length === 2, ready = new Set(); let draw;
-  await new Promise((ok) => {
+  const stay = more.skip || await new Promise((ok) => {
     draw = () => {
       const r = rotsFor(players), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
       const card = (p, i) => {
         const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
-        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { ready.add(i); beep(520); if (ready.size === players.length) ok(); else draw(); }, 'main', { disabled: ready.has(i) });
-        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, duel && btn('Text drehen', () => { r.turn(i); draw(); }, 'turn')));
+        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
+        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, duel && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), btn('Text drehen', () => { r.turn(i); draw(); }))));
       };
       show(el('section', { className: 'screen versus' + (side ? ' side' : '') }, players.map(card)));
     };
     draw(); addEventListener('resize', draw);
   });
-  removeEventListener('resize', draw); show();
+  removeEventListener('resize', draw); if (!stay) return null; show();
   if (g.voice) return voiceGame(g, players, more);
   return play(app, g, players, { rots: rotsFor(players).rots, tone: sound, ...more });
 }
@@ -761,23 +761,59 @@ function learnWords(mic, p) {
     timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); bar.style.width = `${mic.level * 100}%`; }, 60); draw();
   });
 }
+const KINDS = [['Arcade', ARCADE], ['Mit der Stimme', STIMME], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
+const shelf = () => store.get('practice', { a: 3, b: 3, duel: false });
+// Jedes Vorschaubild ist ein Streifen aus vier Bildern. Mit „live“ laufen sie nacheinander ab.
+const preview = (g, live) => el('span', { className: 'shot' + (live ? ' live' : ''), style: `background-image:url(vorschau/${g.id}.webp)`, ariaHidden: 'true' });
 function practice() {
-  const s = store.get('practice', { a: 3, b: 3, duel: false }), AGES = [4, 7, 11, ADULT];
-  const set = (k, v) => { s[k] = v; store.set('practice', s); practice(); };
-  const levels = (k, label) => el('div', {}, P(label), el('div', { className: 'row levels' }, LEVELS.map((n, i) => btn(n, () => set(k, i), s[k] === i ? 'dark' : '', { 'aria-pressed': s[k] === i }))));
-  const run = async (g) => {
-    const ps = [{ name: 'Lila', color: 'lila', age: AGES[s.b] }, { name: 'Orange', color: 'orange', age: AGES[s.a] }], keep = game; game = null;
-    try { await runGame(g, s.duel && !g.solo ? ps : [ps[1]]); } finally { game = keep; }
-    practice();
+  const s = shelf(), set = (k, v) => { s[k] = v; store.set('practice', s); practice(); };
+  const either = (k, a, b) => el('div', { className: 'either' }, [[a, false], [b, true]].map(([t, v]) => btn(t, () => set(k, v), !!s[k] === v ? 'dark' : '', { ariaPressed: String(!!s[k] === v) })));
+  const open = (g) => { s.last = g.id; s.top = document.querySelector('.page')?.scrollTop || 0; store.set('practice', s); detail(g); };
+  show(el('section', { className: 'screen page shelf' }, el('div', {},
+    el('header', {}, btn('Zurück', start, 'ghost'), el('h2', {}, 'Minispiele'), either('duel', 'Allein', 'Zu zweit'), either('list', 'Karussell', 'Liste')),
+    s.list ? KINDS.map(([t, l]) => [el('h3', {}, t), el('div', { className: 'gamelist' }, l.map((g) => { const b = btn(g.name, () => open(g)); b.prepend(preview(g)); return b; }))]) : carousel(s, open))));
+  if (s.list) document.querySelector('.page').scrollTop = s.top || 0;
+}
+// Karussell: wischen, Pfeile oder ein Spiel antippen. Bis zur ersten Berührung dreht es sich langsam von selbst.
+function carousel(s, open) {
+  const N = SHELF.length, ring = el('div', { className: 'wheel' }), name = el('h2', {}), group = el('p', {}), wrap = (v) => ((v % N) + N) % N;
+  let pos = Math.max(0, SHELF.findIndex((x) => x.g.id === s.last)), grab = null, dragged = false, idle = !matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const cards = SHELF.map(({ g }) => { const b = btn('', () => { if (!dragged) open(g); }, 'card3d', { ariaLabel: g.name }); b.replaceChildren(preview(g)); return b; });
+  const place = () => {
+    const mid = wrap(Math.round(pos));
+    cards.forEach((b, i) => {
+      let o = wrap(i - pos); if (o > N / 2) o -= N; const d = Math.abs(o), near = d < 3.6;
+      if (!near) return b.remove();
+      if (!b.isConnected || b.parentNode !== ring) ring.append(b);
+      const side = Math.max(-1, Math.min(1, o)); b.style.transform = `translateX(${side * 62 + (o - side) * 34}%) translateZ(${-Math.min(d, 1) * 120 - d * 60}px) rotateY(${-side * 48}deg)`; b.style.zIndex = String(50 - Math.round(d * 10)); b.style.opacity = String(Math.min(1, 3.6 - d));
+      b.firstChild.classList.toggle('live', i === mid); b.tabIndex = i === mid ? 0 : -1;
+    });
+    name.textContent = SHELF[mid].g.name; group.textContent = SHELF[mid].group;
   };
-  const top = document.querySelector('.page')?.scrollTop || 0;
-  show(el('section', { className: 'screen page' }, el('div', {},
-    el('h2', {}, 'Minispiele üben'),
-    el('div', { className: 'row' }, btn('Allein', () => set('duel', false), s.duel ? '' : 'dark'), btn('Zu zweit', () => set('duel', true), s.duel ? 'dark' : '')),
-    levels('a', s.duel ? 'Stufe unten' : 'Stufe'), s.duel && levels('b', 'Stufe oben'),
-    [['Gefängnis', [AUSBRUCH]], ['Mit der Stimme', STIMME], ['Arcade', ARCADE], ['Ruhige Spiele', CALM]].map(([t, l]) => [el('h2', {}, t), el('div', { className: 'gamelist' }, l.map((g) => btn(g.solo && s.duel ? `${g.name} (allein)` : g.name, () => run(g))))]),
-    btn('Zurück', start))));
-  document.querySelector('.page').scrollTop = top;
+  const go = (to) => { ring.classList.remove('drag'); pos = to; place(); }, step = (n) => { idle = false; go(Math.round(pos) + n); };
+  ring.addEventListener('pointerdown', (e) => { idle = false; dragged = false; if (!grab) grab = { id: e.pointerId, x: e.clientX, from: Math.round(pos), at: performance.now() }; });
+  ring.addEventListener('pointermove', (e) => { if (grab?.id !== e.pointerId) return; const dx = e.clientX - grab.x; if (!dragged && Math.abs(dx) < 10) return; if (!dragged) { dragged = true; ring.classList.add('drag'); ring.setPointerCapture(e.pointerId); } pos = grab.from - dx / (ring.clientHeight * 0.62); place(); });
+  const drop = (e) => { if (grab?.id !== e.pointerId) return; const dx = e.clientX - grab.x, quick = performance.now() - grab.at < 260 && Math.abs(dx) > 24, one = grab.from - Math.sign(dx), to = Math.round(pos); if (dragged) go(quick && to === grab.from ? one : to); grab = null; };
+  ring.addEventListener('pointerup', drop); ring.addEventListener('pointercancel', drop);
+  place();
+  const timer = setInterval(() => { if (!ring.isConnected || !idle) return clearInterval(timer); go(pos + 1); }, 2600);
+  const box = el('div', { className: 'carousel' }, ring, el('div', { className: 'under' }, btn('‹', () => step(-1), 'arrow', { ariaLabel: 'Voriges Spiel' }), el('div', {}, name, group), btn('›', () => step(1), 'arrow', { ariaLabel: 'Nächstes Spiel' })));
+  box.addEventListener('keydown', (e) => { const n = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (n) { e.preventDefault(); step(n); } });
+  return box;
+}
+// Große Vorschau mit Erklärung. Erst „Starten“ beginnt das Spiel, danach landet man wieder hier.
+function detail(g) {
+  const s = shelf(), ages = [4, 7, 11, ADULT], duel = s.duel && !g.solo, set = (k, v) => { s[k] = v; store.set('practice', s); detail(g); };
+  const levels = (k, label) => el('div', {}, P(label), el('div', { className: 'row levels' }, LEVELS.map((n, i) => btn(n, () => set(k, i), s[k] === i ? 'dark' : '', { ariaPressed: String(s[k] === i) }))));
+  const run = async () => {
+    const ps = [{ name: 'Lila', color: 'lila', age: ages[s.b] }, { name: 'Orange', color: 'orange', age: ages[s.a] }], keep = game; let r; game = null;
+    try { r = await runGame(g, duel ? ps : [ps[1]], { skip: !duel, back: true }); } finally { game = keep; }
+    if (r) detail(g); else practice();
+  };
+  show(el('section', { className: 'screen page' }, el('div', { className: 'detail' }, preview(g, true), el('div', {},
+    el('h2', {}, g.name), P(g.how), g.voice && P('Dieses Spiel hört dir über das Mikrofon zu. Ohne Mikrofon geht es mit dem Finger.'), s.duel && g.solo && P('Dieses Spiel spielst du allein.'),
+    levels('a', duel ? 'Stufe unten' : 'Stufe'), duel && levels('b', 'Stufe oben'),
+    el('div', { className: 'row' }, btn('Zurück', practice, 'ghost'), btn('Starten', run, 'main'))))));
 }
 
 // ---- Besitz, Handel, Korrekturen ----
