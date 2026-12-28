@@ -24,12 +24,12 @@ const label = (c, s, x, y, size, f, fit) => { c.font = `800 ${size}px Rubik, sys
 
 // players: ein Spieler oder zwei (der erste sitzt oben oder links). rots: Drehung je Spieler in Vierteldrehungen.
 // Ergebnis: allein und im Koop { win, score }, im Duell { winner: 0, 1 oder -1 }
-export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {}, ease = 1, haste = 1, rush = 1, mic = null, tilt = null, open = false, probe = false, roles = [0, 1], bots = [] } = {}) {
+export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {}, ease = 1, haste = 1, rush = 1, mic = null, tilt = null, open = false, probe = false, roles = [0, 1], bots = [], face } = {}) {
   return new Promise((resolve) => {
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv);
     const c = cv.getContext('2d'), duel = players.length === 2, lvs = players.map((p) => levelOf(p.age)), TIME = max(...lvs.map((l) => secsOf(game, l))) * 1000 * haste;
     const LIMIT = TIME * (probe ? 0.5 : 1); // Proberunde: gleiches Spiel, halb so lang
-    const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, LIMIT, probe, ease, mic, tilt, open, roles, bots, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
+    const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, LIMIT, probe, ease, mic, tilt, open, roles, bots, face, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
     const view = game.koop ? koopView(me) : game.shared ? sharedView(me) : splitView(me);
     let last = 0, raf, beat = 4;
     const fit = () => { me.W = cv.clientWidth; me.H = cv.clientHeight; const q = sharpness(me.W, me.H); me.q = q; cv.width = me.W * q; cv.height = me.H * q; view.fit(); };

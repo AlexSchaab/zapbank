@@ -9,7 +9,7 @@ import { ladderOf } from './stimmspiele.js';
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 31; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 32; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -944,9 +944,9 @@ async function parking(c) {
 
 // ---- Minispiele starten: erst erklären, dann zählen, dann spielen ----
 // Drehung der beiden Hälften. Im Querformat liegt die Trennlinie von oben nach unten, sonst quer.
-function rotsFor(players) {
+function rotsFor(players, team) { // team: Koop, beide sitzen vor demselben Bild
   if (players.length === 1) return { rots: [turnOf(players[0].color)] };
-  const at = game?.fixed ? players.map((p) => turnOf(p.color)) : wide() && game ? [0, 0] : [2, 0], start = at[0] === at[1] && (!wide() || at[0] % 2) ? (wide() ? [1, 3] : [2, 0]) : at, key = `${wide() ? 'quer' : 'hoch'}${start.join('')}`, saved = store.get('rots', {});
+  const at = game?.fixed ? players.map((p) => turnOf(p.color)) : wide() && game ? [0, 0] : [2, 0], start = team ? (game?.fixed ? at : [0, 0]) : at[0] === at[1] && (!wide() || at[0] % 2) ? (wide() ? [1, 3] : [2, 0]) : at, key = `${team ? 'team' : ''}${wide() ? 'quer' : 'hoch'}${start.join('')}`, saved = store.get('rots', {});
   return { rots: saved[key] || start, turn(i) { const n = [...this.rots]; n[i] = (n[i] + 1) % 4; store.set('rots', { ...saved, [key]: n }); } };
 }
 // Proberunde: vor jedem Spiel in der Partie einmal, halb so lang und ohne Wertung. Gemerkt je Zug und Spiel, damit Neuladen keine zweite schenkt.
@@ -958,7 +958,7 @@ async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: 
   const swap = () => { if (early()) return; again = false; g = instead(g, more.pool); recall(g.id); more.swapped?.(g.id); ready.clear(); beep(440, 660); draw(); };
   const stay = more.skip || await new Promise((ok) => {
     draw = () => {
-      const r = rotsFor(players), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
+      const r = rotsFor(players, g.koop), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
       const card = (p, i) => {
         const l = levelOf(p.age), rule = g.koop ? (duel ? 'Ihr gewinnt oder verliert zusammen.' : `Emil hilft dir: ${g.roles[1 - roles[0]].name}.`) : PARTY.includes(g) ? 'Du spielst gegen Emil. Dein Knopf liegt vor dir.' : g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
         const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(upright); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
@@ -987,7 +987,7 @@ function perform(g, players, more, sensor) {
   if (PARTY.includes(g)) return againstEmil(g, players[0], more);
   if (g.tilt) return tiltGame(g, players[0], more, sensor || openTilt(upright));
   if (g.voice) return voiceGame(g, players, more);
-  return play(app, g, players, { rots: rotsFor(players).rots, tone: sound, ...more });
+  const { rots } = rotsFor(players, g.koop); return play(app, g, players, { rots, face: g.koop && game?.fixed ? turnOf(B.current(game).color) : rots[0], tone: sound, ...more });
 }
 // Stimmspiele: Ein Mikrofon hört alle, darum spielt man zu zweit nacheinander. Töne bleiben aus, sonst hört die App sich selbst.
 // Neigung: Gerät hochnehmen, kurz ausprobieren, spielen und wieder in die Brettmitte legen
