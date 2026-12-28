@@ -8,7 +8,7 @@ import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, LEVELS, levelOf, play, 
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 23; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 24; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -137,11 +137,12 @@ const OPTIONS = [
   ['casino', 'Casino', 'Vor dem Würfeln darf jeder einmal zocken. Wer gewinnt, steigt auf.', false],
   ['sonder', 'Sonderereignisse', 'Ab und zu spielen nach einem Zug alle gleichzeitig, und es geht um etwas. Das macht die Partie schneller.', true],
   ['minis', 'Minispiele auf Ereignisfeldern', 'Aus: Emil bringt dort einfach Geld oder eine Rechnung.', true],
-  ['stimme', 'Spiele mit der Stimme', 'Rufen und Töne machen. Das Mikrofon hört nur in diesen Spielen zu, nichts verlässt das Gerät.', true],
+  ['stimme', 'Spiele mit der Stimme', 'Rufen und Töne machen. Klappt nur, wenn die anderen dabei leise sind. Das Mikrofon hört nur in diesen Spielen zu, nichts verlässt das Gerät.', false],
   ['neigung', 'Spiele mit Neigung', 'Nur wenn jemand allein spielt: Du nimmst das Gerät in die Hand und kippst es. Danach legst du es zurück aufs Brett.', true],
   ['gluck', 'Glücksfeld Frei Parken', 'Wer hinten liegt, kann viel gewinnen. Wer führt, muss um seinen Besitz spielen.', true],
   ['rand', 'Brett am Bildschirmrand', 'Das Gerät liegt in der Brettmitte und zeigt auf die echten Felder.', true],
 ];
+if (!store.get('leise', false)) { const o = store.get('options', null); if (o) store.set('options', { ...o, stimme: false }); store.set('leise', true); } // Seit Version 24 sind Stimmspiele von Haus aus aus, einmalig auch bei gemerkter Auswahl
 const lastOptions = () => Object.fromEntries(OPTIONS.map(([k, , , d]) => [k, store.get('options', {})[k] ?? d]));
 const opt = (k) => game.options?.[k] ?? OPTIONS.find((o) => o[0] === k)[3];
 const switches = (values, change) => el('div', { className: 'opts' }, OPTIONS.map(([k, name, text]) => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: values[k], onchange: (e) => { values[k] = e.target.checked; store.set('options', { ...values }); change?.(k); } }), el('span', {}, el('b', {}, name), el('small', {}, text)))));
@@ -550,6 +551,7 @@ async function bet(table) {
   turn();
 }
 async function gamble() {
+  if (!opt('stimme') && STIMME.some((x) => x.id === game.bet.id)) { game.bet.id = instead({}, GAMES.filter((x) => TABLES[game.bet.table].includes(x.id) && !STIMME.includes(x))).id; save(); }
   const p = current(game), { table, id, n } = game.bet, g = GAMES.find((x) => x.id === id);
   const r = await runGame(g, [{ ...p, age: AGES[Math.max(0, levelOf(p.age) - DOWN[table])] }], { ease: EASE[table], haste: HASTE[table], pool: !game.bet.swapped && GAMES.filter((x) => TABLES[table].includes(x.id) && (opt('stimme') || !STIMME.includes(x))), swapped: (to) => { Object.assign(game.bet, { id: to, swapped: true }); save(); } });
   const up = B.settleBet(game, !!r.win); save();
@@ -749,6 +751,7 @@ let deaf = false; // Mikrofon nicht erlaubt: dann bis zum Neuladen nur Spiele oh
 async function special() {
   const e = game.party, g = [...RUNDE, ...RUFE].find((x) => x.id === e.id), s = B.SPECIALS[e.what], players = B.alive(game), n = players.length;
   if (!g || !s || n < 2) { game.party = null; save(); return turn(); }
+  if (g.voice && !opt('stimme')) { e.id = instead(g, RUNDE).id; e.again = false; save(); return special(); } // inzwischen im Menü ausgeschaltet
   const at = players.map(seatOf), seats = at.every(Boolean) ? at : seatsFor(n), rule = s.text(money(e.n), money(e.n * 2), B.tempoOf(game));
   beep(392, 523, 659, 784);
   const act = await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true, e.again && !e.swapped && 'Anderes Spiel');
