@@ -1,8 +1,9 @@
 import * as B from './bank.js';
 import { CardReader, CODES, defaultScale } from './card.js';
-import { GAMES, LEVELS, levelOf, play, drawEmil } from './games.js';
+import { drawEmil } from './games.js';
+import { GAMES, CALM, ARCADE, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 4; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 5; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -53,6 +54,17 @@ function beep(...notes) {
     });
   } catch { /* ohne Ton weiter */ }
 }
+// Kasse: kurzes Rattern, dann die Glocke
+function kaching() {
+  try {
+    audio ??= new AudioContext(); audio.resume(); const now = audio.currentTime;
+    const noise = audio.createBuffer(1, audio.sampleRate * 0.06, audio.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+    [0, 0.07].forEach((at, i) => { const n = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain(); n.buffer = noise; f.type = 'bandpass'; f.frequency.value = i ? 3800 : 2200; f.Q.value = 1.2; g.gain.value = 0.9; n.connect(f).connect(g).connect(audio.destination); n.start(now + at); });
+    [[0.13, 1], [0.24, 0.8]].forEach(([at, v]) => [[2093, 0.16, 0.9], [2637, 0.1, 0.7], [4186, 0.09, 0.55], [5588, 0.05, 0.35], [7040, 0.03, 0.2]].forEach(([f, a, len]) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = now + at; o.frequency.value = f * (v < 1 ? 1.122 : 1); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(a * v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len);
+    }));
+  } catch { /* ohne Ton weiter */ }
+}
 // Quaken: ein tiefer, schnarrender Ton in zwei kurzen Stößen
 function croak(f) {
   try {
@@ -83,7 +95,7 @@ function start() {
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
-    btn('20 Minispiele üben', practice),
+    btn('40 Minispiele üben', practice),
     btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', {}, `Fanprojekt, nicht mit Hasbro verbunden. Version ${VERSION}`))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
@@ -143,7 +155,7 @@ const isTurned = (color) => {
 const where = (p) => (p.out ? 'ausgeschieden' : p.jail ? 'im Gefängnis' : p.pos === B.JAIL ? 'nur zu Besuch' : nameOf(p.pos));
 function table() {
   if (!game) return start();
-  const cv = el('canvas', { className: 'ring', role: 'img', 'aria-label': 'Rundkurs mit allen Figuren' }), me = current(game);
+  const cv = el('canvas', { className: 'ring', role: 'img', 'aria-label': 'Spielbrett mit allen Figuren' }), me = current(game);
   const seats = game.players.map((p) => el('button', {
     type: 'button', className: 'seat' + (isTurned(p.color) ? ' turned' : '') + (p === me ? ' now' : ''), style: paint(p.color), disabled: p.out,
     onclick: () => (p === me ? turn() : actions(p.color)),
@@ -153,33 +165,93 @@ function table() {
     cv, btn('Menü', menu, 'dark'));
   const top = game.players.length === 4 ? 2 : 1;
   show(el('section', { className: `screen table n${game.players.length}` }, seats.slice(0, top), mid, seats.slice(top)));
-  drawRing(cv);
+  drawBoard(cv);
   offerUpdate();
 }
-// Rundkurs: außen die 40 Felder, innen ein Streifen in der Farbe des Besitzers, darauf die Figuren
-function drawRing(cv) {
-  const q = Math.min(devicePixelRatio || 1, 2), s = cv.clientWidth, c = cv.getContext('2d'), R = s / 2, step = (Math.PI * 2) / 40;
-  cv.width = cv.height = s * q; c.scale(q, q); c.translate(R, R);
-  const at = (i) => i * step + Math.PI / 2;
-  const arc = (i, r, w, f) => { c.strokeStyle = f; c.lineWidth = w; c.beginPath(); c.arc(0, 0, r, at(i) - step * 0.44, at(i) + step * 0.44); c.stroke(); };
-  const plain = { L: '#ffd23e', E: '#1b1420', T: '#c9bfd0', J: '#6b5f73', F: '#e3dae8', X: '#6b5f73' };
+// Spielbrett: 40 Felder im Viereck, „Los“ unten rechts, dann im Uhrzeigersinn. Einheit ist ein Zwölftel der Kante.
+function fieldRect(i) {
+  const side = Math.floor(i / 10), n = i % 10, a = n ? 10.5 - n : 10.5, w = n ? 1 : 1.5;
+  return [[a, 10.5, w, 1.5], [0, a, 1.5, w], [n ? 12 - a - 1 : 0, 0, w, 1.5], [10.5, n ? 12 - a - 1 : 0, 1.5, w]][side];
+}
+let photo = null; // eigenes Foto vom Brett, liegt nur auf diesem Gerät
+function loadPhoto() {
+  const url = store.get('photo', null); photo = null; if (!url) return;
+  const im = new Image(); im.onload = () => { photo = im; const cv = document.querySelector('.ring'); if (cv) drawBoard(cv); }; im.src = url;
+}
+// walk: { from, n, at } zeigt den Weg der Figur, die gerade zieht
+function drawBoard(cv, walk) {
+  const q = Math.min(devicePixelRatio || 1, 2), s = cv.clientWidth, c = cv.getContext('2d'), z = s / 12;
+  cv.width = cv.height = s * q; c.scale(q * z, q * z);
+  c.fillStyle = '#dcefe0'; c.fillRect(0, 0, 12, 12);
+  if (photo) { c.globalAlpha = 0.85; c.drawImage(photo, 0, 0, 12, 12); c.globalAlpha = 1; } else if (!walk) { // eigenes Muster: Farbstrahlen in den vier Kartenfarben und Emil in der Mitte
+    c.save(); c.beginPath(); c.rect(1.5, 1.5, 9, 9); c.clip(); c.globalAlpha = 0.16;
+    Object.values(COLORS).forEach((p, i) => { for (let k = 0; k < 2; k++) { const g = ((i + k * 4) * Math.PI) / 4 + 0.2; c.fillStyle = p.bg; c.beginPath(); c.moveTo(6, 6); c.arc(6, 6, 8, g, g + Math.PI / 8); c.fill(); } });
+    c.globalAlpha = 0.4; drawEmil(c, 5.8, 8, 0.036); c.restore();
+  }
+  const plain = { L: '#ffd23e', E: '#fff', T: '#fff', J: '#f4b27a', F: '#fff', X: '#f4b27a' }, sign = { L: 'LOS', E: '?', T: '%', F: 'P', X: '!' };
+  c.textAlign = 'center'; c.textBaseline = 'middle';
   FIELDS.forEach((f) => {
-    arc(f.i, R * 0.88, R * 0.17, f.own ? GROUPS[f.t][1] : plain[f.t]);
-    const o = game.props[f.i]; if (o) arc(f.i, R * 0.74, R * 0.06, COLORS[o.owner].bg);
-    if (f.t === 'E' || f.t === 'L') { c.fillStyle = f.t === 'E' ? '#fff' : '#1b1420'; c.font = `800 ${R * 0.13}px Rubik,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(f.t === 'E' ? '?' : 'L', Math.cos(at(f.i)) * R * 0.88, Math.sin(at(f.i)) * R * 0.88); }
+    const [x, y, w, h] = fieldRect(f.i), side = Math.floor(f.i / 10), o = game.props[f.i];
+    if (!photo) { c.fillStyle = f.own ? (f.street ? '#fff' : GROUPS[f.t][1]) : plain[f.t]; c.fillRect(x, y, w, h); }
+    const bar = (at, d, col) => { c.fillStyle = col; c.fillRect(...[[x, y + at, w, d], [x + w - at - d, y, d, h], [x, y + h - at - d, w, d], [x + at, y, d, h]][side]); };
+    if (f.street && !photo) bar(0, 0.5, GROUPS[f.t][1]);
+    if (o) bar(1.08, 0.42, COLORS[o.owner].bg);
+    if (o?.houses) { const n = o.houses === 5 ? 1 : o.houses; for (let k = 0; k < n; k++) { const d = o.houses === 5 ? 0.5 : (k + 0.5) / n; c.fillStyle = '#1b1420'; const [hx, hy] = [[x + w * d, y + 0.25], [x + w - 0.25, y + h * d], [x + w * d, y + h - 0.25], [x + 0.25, y + h * d]][side], e = o.houses === 5 ? 0.17 : 0.1; c.fillRect(hx - e - 0.03, hy - e - 0.03, e * 2 + 0.06, e * 2 + 0.06); c.fillStyle = o.houses === 5 ? '#ff5a4a' : '#5ee08a'; c.fillRect(hx - e, hy - e, e * 2, e * 2); } }
+    if (f.t === 'J' && !photo) { c.strokeStyle = '#1b1420'; c.lineWidth = 0.09; c.strokeRect(x + 0.45, y + 0.25, 0.8, 0.8); for (const k of [0.65, 0.85, 1.05]) { c.beginPath(); c.moveTo(x + k, y + 0.25); c.lineTo(x + k, y + 1.05); c.stroke(); } }
+    if (sign[f.t] && !photo) { c.fillStyle = '#1b1420'; c.font = `800 ${f.t === 'L' ? 0.55 : 0.75}px Rubik,sans-serif`; c.fillText(sign[f.t], x + w / 2, y + h / 2 + 0.04); }
+    const step = walk ? (f.i - walk.from + 40) % 40 : 0;
+    if (step > 0 && step <= walk.n) { c.fillStyle = step <= walk.at ? 'rgba(255,210,62,.75)' : 'rgba(255,210,62,.35)'; c.fillRect(x, y, w, h); }
+    if (!photo) { c.strokeStyle = '#1b1420'; c.lineWidth = 0.05; c.strokeRect(x, y, w, h); }
+    if (step === walk?.n && step) { c.strokeStyle = '#d8322f'; c.lineWidth = 0.16; c.strokeRect(x + 0.08, y + 0.08, w - 0.16, h - 0.16); }
   });
-  B.alive(game).forEach((p) => {
-    const same = B.alive(game).filter((x) => x.pos === p.pos), r = R * (0.6 - same.indexOf(p) * 0.15), me = p === current(game), z = R * (me ? 0.095 : 0.07);
-    const x = Math.cos(at(p.pos)) * r, y = Math.sin(at(p.pos)) * r;
-    c.fillStyle = '#1b1420'; c.beginPath(); c.arc(x, y, z + R * 0.025, 0, 7); c.fill(); c.fillStyle = COLORS[p.color].bg; c.beginPath(); c.arc(x, y, z, 0, 7); c.fill();
-  });
+  if (walk) { c.fillStyle = COLORS[current(game).color].bg; c.globalAlpha = 0.92; c.fillRect(1.5, 1.5, 9, 9); c.globalAlpha = 1; c.strokeStyle = '#1b1420'; }
+  c.lineWidth = 0.1; c.strokeRect(0.05, 0.05, 11.9, 11.9);
+  const me = current(game), list = B.alive(game).map((p) => (walk && p === me ? { ...p, pos: (walk.from + walk.at) % 40, me: true } : { ...p, me: p === me }));
+  for (const p of [...list.filter((x) => !x.me), ...list.filter((x) => x.me)]) { // wer dran ist, liegt obenauf
+    const [x, y, w, h] = fieldRect(p.pos), same = list.filter((k) => k.pos === p.pos), n = same.indexOf(p), off = same.length > 1 ? 0.36 : 0, r = p.me ? 0.52 : 0.4;
+    const px = x + w / 2 + off * (n % 2 ? 1 : -1), py = y + h / 2 + (same.length > 2 ? off * (n > 1 ? 1 : -1) : 0);
+    c.fillStyle = p.me ? '#ffd23e' : '#fff'; c.beginPath(); c.arc(px, py, r + 0.12, 0, 7); c.fill(); c.fillStyle = '#1b1420'; c.beginPath(); c.arc(px, py, r + 0.04, 0, 7); c.fill(); c.fillStyle = COLORS[p.color].bg; c.beginPath(); c.arc(px, py, r - 0.04, 0, 7); c.fill();
+  }
+}
+// Foto zurechtrücken: vier Ecken auf das Brett ziehen, dann wird es gerade gezogen.
+async function takePhoto(file) {
+  const im = new Image(), url = URL.createObjectURL(file);
+  try { await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = url; }); } catch { return toast('Dieses Bild kann ich nicht öffnen', 2500); }
+  const big = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), W = Math.round(im.naturalWidth * big), H = Math.round(im.naturalHeight * big);
+  const src = el('canvas', { width: W, height: H }); src.getContext('2d').drawImage(im, 0, 0, W, H); URL.revokeObjectURL(url);
+  const m = Math.abs(W / H - 1) < 0.02 ? 0 : 0.12, pts = [[1 - m, 1 - m], [m, 1 - m], [m, m], [1 - m, m]]; // Los, Gefängnis, Frei Parken, Gehen Sie
+  const NAMES = ['LOS', 'Gefängnis', 'Frei Parken', 'In das Gefängnis'], view = el('canvas', { className: 'crop' });
+  const draw = () => {
+    const q = Math.min(devicePixelRatio || 1, 2), w = view.clientWidth, h = (w * H) / W; view.style.height = h + 'px'; view.width = w * q; view.height = h * q; const c = view.getContext('2d'); c.scale(q, q); c.drawImage(src, 0, 0, w, h);
+    c.strokeStyle = '#ffd23e'; c.lineWidth = 3; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x * w, y * h) : c.moveTo(x * w, y * h))); c.closePath(); c.stroke();
+    pts.forEach(([x, y], i) => { c.beginPath(); c.arc(x * w, y * h, 15, 0, 7); c.fillStyle = i ? 'rgba(255,210,62,.55)' : 'rgba(216,50,47,.7)'; c.fill(); c.stroke(); c.font = '800 13px Rubik,sans-serif'; c.textAlign = x > 0.5 ? 'right' : 'left'; const tx = x * w + (x > 0.5 ? -20 : 20), ty = y * h + (y > 0.5 ? -14 : 24); c.lineWidth = 4; c.strokeStyle = '#1b1420'; c.strokeText(NAMES[i], tx, ty); c.fillStyle = '#fff'; c.fillText(NAMES[i], tx, ty); c.strokeStyle = '#ffd23e'; c.lineWidth = 3; });
+  };
+  let drag = -1; const at = (e) => { const b = view.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
+  view.addEventListener('pointerdown', (e) => { const [x, y] = at(e); drag = pts.map(([a, b], i) => [Math.hypot((a - x) * W, (b - y) * H), i]).sort((a, b) => a[0] - b[0])[0][1]; view.setPointerCapture(e.pointerId); });
+  view.addEventListener('pointermove', (e) => { if (drag >= 0) { pts[drag] = at(e).map((v) => Math.min(1, Math.max(0, v))); draw(); } }); view.addEventListener('pointerup', () => { drag = -1; });
+  show(el('section', { className: 'screen page' }, el('div', {}, el('h2', {}, 'Brett zurechtrücken'), P('Zieh die vier Punkte auf die Ecken deines Bretts. Der rote Punkt gehört auf „Los“.'), view,
+    btn('Weiterdrehen', () => { pts.push(pts.shift()); draw(); }), el('div', { className: 'row' }, btn('Abbrechen', menu), btn('Fertig', () => {
+      store.set('photo', flatten(src, pts.map(([x, y]) => [x * W, y * H])).toDataURL('image/jpeg', 0.8)); if (!store.get('photo', null)) return toast('Das Foto passt nicht in den Speicher', 2500);
+      loadPhoto(); table(); toast('Dein Brett liegt jetzt auf dem Tisch', 2500);
+    }, 'dark'))))); draw();
+}
+// Verzerrtes Viereck auf ein Quadrat ziehen. pts: Ecken unten rechts, unten links, oben links, oben rechts.
+function flatten(src, [br, bl, tl, tr]) {
+  const N = 900, dx1 = tr[0] - br[0], dx2 = bl[0] - br[0], sx = tl[0] - tr[0] + br[0] - bl[0], dy1 = tr[1] - br[1], dy2 = bl[1] - br[1], sy = tl[1] - tr[1] + br[1] - bl[1], det = dx1 * dy2 - dx2 * dy1 || 1;
+  const g = (sx * dy2 - dx2 * sy) / det, h = (dx1 * sy - sx * dy1) / det, a = tr[0] - tl[0] + g * tr[0], b = bl[0] - tl[0] + h * bl[0], d = tr[1] - tl[1] + g * tr[1], e = bl[1] - tl[1] + h * bl[1];
+  const W = src.width, from = src.getContext('2d').getImageData(0, 0, W, src.height).data, cv = el('canvas', { width: N, height: N }), c = cv.getContext('2d'), out = c.createImageData(N, N), to = new Uint32Array(out.data.buffer), pix = new Uint32Array(from.buffer);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N, k = g * u + h * v + 1, px = Math.round((a * u + b * v + tl[0]) / k), py = Math.round((d * u + e * v + tl[1]) / k); to[y * N + x] = px >= 0 && py >= 0 && px < W && py < src.height ? pix[py * W + px] : 0xffffffff; }
+  c.putImageData(out, 0, 0); return cv;
 }
 function menu() {
+  const file = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => file.files[0] && takePhoto(file.files[0]) });
   const who = (c) => (c === BANK ? 'Bank' : player(game, c)?.name);
   show(el('section', { className: 'screen page' }, el('div', {},
     el('h2', {}, 'Menü'),
     el('div', { className: 'row' }, btn('Zurück zum Spiel', table, 'dark'), btn('Startseite', start)),
     btn('Spiel beenden und Sieger zeigen', finish),
+    el('h2', {}, 'Foto vom Spielbrett'), P('Fotografiere dein Brett von oben. Die App rückt es gerade und zeigt es als Spielbrett. Das Foto bleibt auf diesem Gerät.'),
+    el('div', { className: 'row' }, btn(store.get('photo', null) ? 'Neues Foto' : 'Foto aufnehmen oder wählen', () => file.click()), store.get('photo', null) && btn('Foto entfernen', () => { store.set('photo', null); loadPhoto(); menu(); }), file),
     el('h2', {}, 'Letzte Buchungen'),
     game.log.length ? el('ul', { className: 'list' }, game.log.slice(-30).reverse().map((l) => el('li', {}, el('span', {}, `${l.why}: ${who(l.from)} an ${who(l.to)}`), el('b', {}, money(l.amount))))) : el('p', {}, 'Noch keine Buchungen.'))));
 }
@@ -339,7 +411,16 @@ async function throwNow() {
   else await moved(c, n, show2());
   turn();
 }
-const moved = (c, n, dice) => tell(c, `Zieh ${n} Felder weiter`, dice, P('Deine Figur kommt auf:'), tile(current(game).pos), game.passed && P(`Du bist über „Los“ gekommen: ${money(game.go)} sind schon auf deinem Konto.`));
+// Der Weg auf dem Brett: Die Figur wandert Feld für Feld zum Ziel.
+function moved(c, n, dice) {
+  return new Promise((ok) => {
+    const cv = el('canvas', { className: 'way' }), walk = { from: game.from, n, at: 0 }, pos = current(game).pos;
+    const timer = setInterval(() => { if (!cv.isConnected) return clearInterval(timer); walk.at++; drawBoard(cv, walk); beep(300 + walk.at * 30); if (walk.at >= n) clearInterval(timer); }, 230);
+    show(el('section', { className: 'screen sheet walk' + (isTurned(c) ? ' turned' : ''), style: paint(c) }, el('div', {}, cv,
+      el('div', { className: 'mitte' }, el('h2', {}, `Zieh ${n} Felder weiter`), dice, P(`Von ${nameOf(walk.from)} nach`), tile(pos), game.passed && el('small', {}, `Über „Los“: +${money(game.go)}`), btn('Weiter', () => { clearInterval(timer); ok(); }, 'main')))));
+    drawBoard(cv, walk);
+  });
+}
 
 async function bail() {
   const forced = game.phase === 'bail', c = current(game).color, n = game.dice ? game.dice[0] + game.dice[1] : 0;
@@ -348,7 +429,7 @@ async function bail() {
   turn();
 }
 async function jailbreak() {
-  const p = current(game), r = await runGame(GAMES[0], [p]);
+  const p = current(game), r = await runGame(GAMES.find((g) => g.solo), [p]);
   B.escape(game, r.win); note = r.win ? 'Emil und du seid frei! Würfle normal weiter.' : 'Nächste Runde wieder'; save();
   if (r.win) beep(520, 660, 780);
   turn();
@@ -365,7 +446,7 @@ async function must(color, to, n, apply) {
   }
   if (!(await askCard({ expect: color, title: 'Karte auflegen zum Bezahlen', sub: money(n) }))) { turn(); return false; }
   if (!apply()) { turn(); return false; }
-  save(); beep(520, 780);
+  save(); kaching();
   return true;
 }
 async function broke(color, to) {
@@ -405,7 +486,7 @@ async function offer(c, i) {
   const n = await priceOf(c, i);
   if (!n) return turn();
   if (player(game, c).balance < n) { toast('Dafür reicht dein Geld nicht', 2500); return turn(); }
-  if (await askCard({ expect: c, title: 'Karte auflegen zum Kaufen', sub: money(n) }) && B.buy(game, c, i, n)) { beep(520, 780); done(`Nimm dir die Besitzkarte ${name}`); }
+  if (await askCard({ expect: c, title: 'Karte auflegen zum Kaufen', sub: money(n) }) && B.buy(game, c, i, n)) { kaching(); done(`Nimm dir die Besitzkarte ${name}`); }
   turn();
 }
 function rename(color, i) {
@@ -468,32 +549,34 @@ const EVENTS = {
   duel: ['Such dir jemanden aus und spielt gegeneinander.', 'Das ganze Viertel schaut zu: Zeit für ein Duell!'],
 };
 const any = (l) => l[Math.floor(Math.random() * l.length)];
-// Kürzlich gespielte Spiele kommen erst später wieder dran.
-function freshGame() {
-  const recent = store.get('recent', []), g = any(GAMES.filter((x) => !x.solo && !recent.includes(x.id)));
-  store.set('recent', [...recent, g.id].slice(-12));
-  return g.id;
+// Kürzlich gespielte Spiele kommen erst später wieder dran. Sitzt ein Kind bis 8 mit am Spiel,
+// sind alle Spiele gleich wahrscheinlich, sonst kommen meistens die Arcade-Spiele.
+function freshGame(players) {
+  const recent = store.get('recent', []), small = Math.min(...players.map((p) => levelOf(p.age))) < 2;
+  const from = Math.random() < (small ? 0.5 : 0.8) ? ARCADE : CALM, left = from.filter((x) => !x.solo && !recent.includes(x.id)), g = any(left.length ? left : ARCADE);
+  store.set('recent', [...recent, g.id].slice(-20));
+  return g;
 }
 async function event(c) {
   if (!game.event) {
     const x = Math.random(), kind = x < 0.5 ? 'duel' : x < 0.82 ? 'bonus' : 'bill';
-    game.event = { kind, text: any(EVENTS[kind]), id: freshGame(), n: kind === 'duel' ? PRIZE : any(kind === 'bonus' ? [500, 800, 1000, 1500] : [300, 500, 800]) }; save();
+    game.event = { kind, text: any(EVENTS[kind]), n: kind === 'duel' ? PRIZE : any(kind === 'bonus' ? [500, 800, 1000, 1500] : [300, 500, 800]) }; save();
   }
-  const e = game.event, p = player(game, c), g = GAMES.find((x) => x.id === e.id);
+  const e = game.event, p = player(game, c);
   const end = (text) => { game.event = null; done(text); turn(); };
   const win = (who, why) => { B.transfer(game, BANK, who, e.n, why, () => { game.event = null; B.settleField(game); }); note = `${player(game, who).name} gewinnt ${money(e.n)}`; save(); beep(520, 660, 780, 1040); turn(); };
   if (!e.lost) {
     const title = { duel: 'Duell!', bonus: 'Glück gehabt!', bill: 'Oh je, eine Rechnung!' }[e.kind];
     const prize = { duel: `Der Sieger bekommt ${money(e.n)}.`, bonus: `Zu gewinnen: ${money(e.n)}`, bill: `Verlierst du, zahlst du ${money(e.n)}.` }[e.kind];
-    if (!(await ask(c, [el('h2', {}, title), P(e.text), el('div', { className: 'big small' }, g.name), P(prize)], [['Spielen', true, 'main'], ['Zum Tisch', false, 'ghost']]))) return table();
+    if (!(await ask(c, [el('h2', {}, title), P(e.text), P(prize)], [['Spielen', true, 'main'], ['Zum Tisch', false, 'ghost']]))) return table();
     if (e.kind === 'duel') {
       const other = await pickPlayer(c, 'Gegen wen spielst du?');
       if (!other) return turn();
       const flip = isTurned(c) && !isTurned(other), pair = [player(game, flip ? c : other), player(game, flip ? other : c)];
-      const { winner } = await runGame(g, pair);
+      const { winner } = await runGame(freshGame(pair), pair);
       return winner < 0 ? end('Gleichstand, niemand bekommt etwas') : win(pair[winner].color, 'Duell');
     }
-    const r = await runGame(g, [p]);
+    const r = await runGame(freshGame([p]), [p]);
     if (e.kind === 'bonus') return r.win ? win(c, 'Gewinn') : end('Diesmal gibt es leider nichts');
     if (r.win) { beep(520, 660, 780); return end('Geschafft, die Rechnung ist erledigt'); }
     e.lost = true; save();
@@ -503,18 +586,28 @@ async function event(c) {
 }
 
 // ---- Minispiele starten: erst erklären, dann zählen, dann spielen ----
+// Drehung der beiden Hälften. Im Querformat liegt die Trennlinie von oben nach unten, sonst quer.
+function rotsFor(players) {
+  if (players.length === 1) return { rots: [isTurned(players[0].color) ? 2 : 0] };
+  const start = !wide() || !game ? [2, 0] : players.map((p) => (isTurned(p.color) ? 2 : 0)), key = `${wide() ? 'quer' : 'hoch'}${start.join('')}`, saved = store.get('rots', {});
+  return { rots: saved[key] || start, turn(i) { const n = [...this.rots]; n[i] = (n[i] + 1) % 4; store.set('rots', { ...saved, [key]: n }); } };
+}
 async function runGame(g, players) {
+  const duel = players.length === 2, ready = new Set(); let draw;
   await new Promise((ok) => {
-    let missing = players.length;
-    const card = (p, turned) => {
-      const b = btn('Bereit', () => { b.disabled = true; b.textContent = 'Gleich geht es los'; beep(520); if (!--missing) ok(); }, 'main');
-      return el('div', { className: 'intro' + (turned ? ' turned' : ''), style: paint(p.color) }, el('div', {}, el('h2', {}, g.name), P(g.how), el('small', {}, `${p.name}, ${LEVELS[levelOf(p.age)]}${players.length === 1 ? `, Ziel: ${g.solo ? 'das Tor' : `${g.goal[levelOf(p.age)]} Punkte`}` : '. Wer zuerst am Ziel ist, gewinnt.'}`), b));
+    draw = () => {
+      const r = rotsFor(players), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
+      const card = (p, i) => {
+        const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo ? 'das Tor' : `${g.goal[l]} Punkte`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
+        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { ready.add(i); beep(520); if (ready.size === players.length) ok(); else draw(); }, 'main', { disabled: ready.has(i) });
+        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, duel && btn('Text drehen', () => { r.turn(i); draw(); }, 'turn')));
+      };
+      show(el('section', { className: 'screen versus' + (side ? ' side' : '') }, players.map(card)));
     };
-    show(el('section', { className: 'screen versus' }, players.length === 2 ? [card(players[0], true), card(players[1], false)] : card(players[0], isTurned(players[0].color))));
+    draw(); addEventListener('resize', draw);
   });
-  show();
-  const r = await play(app, g, players, { turned: isTurned(players[0].color), tone: sound });
-  return r;
+  removeEventListener('resize', draw); show();
+  return play(app, g, players, { rots: rotsFor(players).rots, tone: sound });
 }
 function practice() {
   const s = store.get('practice', { a: 3, b: 3, duel: false }), AGES = [4, 7, 11, ADULT];
@@ -530,7 +623,7 @@ function practice() {
     el('h2', {}, 'Minispiele üben'),
     el('div', { className: 'row' }, btn('Allein', () => set('duel', false), s.duel ? '' : 'dark'), btn('Zu zweit', () => set('duel', true), s.duel ? 'dark' : '')),
     levels('a', s.duel ? 'Stufe unten' : 'Stufe'), s.duel && levels('b', 'Stufe oben'),
-    el('div', { className: 'gamelist' }, GAMES.map((g) => btn(g.solo && s.duel ? `${g.name} (allein)` : g.name, () => run(g)))),
+    [['Arcade', ARCADE], ['Ruhige Spiele', CALM]].map(([t, l]) => [el('h2', {}, t), el('div', { className: 'gamelist' }, l.map((g) => btn(g.solo && s.duel ? `${g.name} (allein)` : g.name, () => run(g))))]),
     btn('Zurück', start))));
   document.querySelector('.page').scrollTop = top;
 }
@@ -574,7 +667,7 @@ async function deed(color, i, back) {
   const paid = async (n, run, text) => {
     if (!n) return;
     if (p.balance < n) return toast('Dafür reicht dein Geld nicht', 2500);
-    if (await askCard({ expect: color, title: 'Karte auflegen zum Bezahlen', sub: money(n) }) && run()) { save(); beep(520, 780); if (text) await tell(color, text); }
+    if (await askCard({ expect: color, title: 'Karte auflegen zum Bezahlen', sub: money(n) }) && run()) { save(); kaching(); if (text) await tell(color, text); }
   };
   if (a === 'build') { const n = await houseCost(color, i); await paid(n, () => B.build(game, i, n), o.houses === 4 ? `Stell ein Hotel auf ${nameOf(i)} und nimm die vier Häuser weg` : `Stell ein Haus auf ${nameOf(i)}`); }
   if (a === 'sell') { const n = await houseCost(color, i); if (n && B.sell(game, i, n)) { save(); beep(520); await tell(color, o.houses === 5 ? 'Nimm das Hotel weg und stell vier Häuser hin' : 'Nimm ein Haus vom Brett'); } }
@@ -601,7 +694,7 @@ async function deal(a, back) {
     if (!x.length && !y.length && !cash) { toast('Wählt erst etwas aus'); continue; }
     if ((cash > 0 ? A : Z).balance < Math.abs(cash)) { toast('Dafür reicht das Geld nicht'); continue; }
     if (await ask(b, [el('h2', {}, `${Z.name}, bist du einverstanden?`), P(`Du bekommst: ${names(x)}`), P(`Du gibst: ${names(y)}`), P(text())], [['Einverstanden', true, 'main'], ['Nein', false, 'ghost']])) {
-      if (B.trade(game, a, b, x, y, cash)) { save(); beep(520, 780); await tell(a, 'Abgemacht!', P('Tauscht jetzt die Besitzkarten.')); }
+      if (B.trade(game, a, b, x, y, cash)) { save(); kaching(); await tell(a, 'Abgemacht!', P('Tauscht jetzt die Besitzkarten.')); }
       return back();
     }
   }
@@ -654,6 +747,7 @@ async function watchUpdates() {
   document.addEventListener('visibilitychange', check); addEventListener('online', check); setInterval(check, 15 * 60_000);
 }
 
+loadPhoto();
 start();
 if (store.get('version', VERSION) < VERSION) toast(`ZapBank ist jetzt auf Version ${VERSION}`, 3000);
 store.set('version', VERSION);

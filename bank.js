@@ -16,12 +16,16 @@ export const GROUPS = {
 };
 // Reihenfolge der 40 Felder: L Los, E Ereignis, T Steuer, S Bahnhof, J Gefängnis, U Werk, F frei, X ins Gefängnis
 const TRACK = 'LbEbTShEhhJpUppSoEooFrErrSyyUyXggEgSEdTd';
-const NAMES = { L: 'Los', E: 'Ereignisfeld', T: 'Steuerfeld', J: 'Gefängnis, nur zu Besuch', F: 'Freies Feld', X: 'Ab ins Gefängnis' };
-const seen = {};
+// Namen, wie sie auf dem Spielbrett stehen, ab „Los“ in Zugrichtung.
+const NAMES = [
+  'Los', 'Badstraße', 'Gemeinschaftsfeld', 'Turmstraße', 'Einkommensteuer', 'Südbahnhof', 'Chausseestraße', 'Ereignisfeld', 'Elisenstraße', 'Poststraße',
+  'Gefängnis', 'Seestraße', 'Solaranlage', 'Hafenstraße', 'Neue Straße', 'Westbahnhof', 'Münchener Straße', 'Gemeinschaftsfeld', 'Wiener Straße', 'Berliner Straße',
+  'Frei Parken', 'Theaterstraße', 'Ereignisfeld', 'Museumstraße', 'Opernplatz', 'Nordbahnhof', 'Lessingstraße', 'Schillerstraße', 'Telekommunikation', 'Goethestraße',
+  'Gehen Sie in das Gefängnis', 'Rathausplatz', 'Hauptstraße', 'Gemeinschaftsfeld', 'Bahnhofstraße', 'Hauptbahnhof', 'Ereignisfeld', 'Parkstraße', 'Zusatzsteuer', 'Schlossallee',
+];
 export const FIELDS = [...TRACK].map((t, i) => {
   const own = t in GROUPS;
-  seen[t] = (seen[t] || 0) + 1;
-  return { i, t, own, street: own && t !== 'S' && t !== 'U', name: own ? `${GROUPS[t][0]} ${seen[t]}` : NAMES[t] };
+  return { i, t, own, street: own && t !== 'S' && t !== 'U', name: NAMES[i] };
 });
 export const groupOf = (i) => FIELDS.filter((f) => f.t === FIELDS[i].t);
 

@@ -1,20 +1,5 @@
-// Zwanzig eigene Minispiele. Jedes läuft in einer Arena: allein auf dem ganzen Bildschirm
-// oder als Duell auf zwei Hälften, die obere gedreht. Jede Arena hat ihre eigene Stufe,
-// damit ein vierjähriges Kind fair gegen einen Erwachsenen spielen kann.
-import { COLORS } from './bank.js';
-const TAU = Math.PI * 2, { sin, cos, abs, min, max, hypot, floor, random } = Math;
-const circle = (c, x, y, r, f) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, max(0, r), 0, TAU); c.fill(); };
-const oval = (c, x, y, a, b, f, rot = 0) => { c.fillStyle = f; c.beginPath(); c.ellipse(x, y, max(0, a), max(0, b), rot, 0, TAU); c.fill(); };
-const box = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
-const poly = (c, pts, f) => { c.fillStyle = f; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
-const line = (c, x1, y1, x2, y2, w, f) => { c.strokeStyle = f; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
-const rnd = (a, b) => a + random() * (b - a), int = (a, b) => floor(rnd(a, b + 1));
-const pick = (l) => l[floor(random() * l.length)];
-const mix = (l) => { const a = [...l]; for (let i = a.length; i-- > 1;) { const j = floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-
-export const LEVELS = ['sehr leicht', 'leicht', 'mittel', 'knifflig'];
-export const levelOf = (age) => (age <= 5 ? 0 : age <= 8 ? 1 : age <= 13 ? 2 : 3);
-
+// Zwanzig ruhige Minispiele, die schon mit vier Jahren gehen. Den Ablauf regelt play.js.
+import { TAU, sin, cos, abs, min, max, hypot, floor, random, circle, oval, box, poly, line, rnd, int, pick, mix } from './draw.js';
 // Emil, der Dachs. x, y ist der Boden unter seinen Füßen, k die Größe.
 export function drawEmil(c, x, y, k, step = 0, scared = false) {
   c.save(); c.translate(x, y); c.scale(k, k);
@@ -87,7 +72,7 @@ const near = (p, q, r) => hypot(p.x - q.x, p.y - q.y) < r;
 function rounds(a, fresh) { let wait = 0; const o = { next(ms = 500) { wait = a.t + ms; }, get busy() { return wait > 0; }, step() { if (wait && a.t > wait) { wait = 0; fresh(); } } }; fresh(); return o; }
 
 // a: { c, w, h, u (1 % der kurzen Seite), lv (0..3), t (ms), score, ok(), bad(), say(), win(), lose() }
-export const GAMES = [
+export const CALM = [
   { id: 'nacht', name: 'Nachtwache', solo: true, how: 'Halte gedrückt, dann schleicht Emil. Lass los, bevor die Eule die Augen öffnet!', secs: [45, 34, 26, 21], goal: [1, 1, 1, 1],
     make(a) {
       const L = a.lv, warn = [1400, 950, 650, 430][L], speed = [7500, 8000, 8500, 8800][L]; let lives = [3, 1, 0, 0][L];
@@ -474,64 +459,3 @@ export const GAMES = [
       };
     } },
 ];
-
-// ---- Ablauf ----
-// players: ein Spieler (allein) oder zwei (Duell, der erste sitzt oben). turned dreht ein Einzelspiel.
-// Im Duell läuft die Zeit nach dem jüngeren Spieler. Jeder hat sein eigenes Ziel, passend zum Alter.
-// Wer es zuerst erreicht, gewinnt. Läuft die Zeit ab, zählt, wer näher an seinem Ziel ist.
-// Ergebnis: allein { win, score }, im Duell { winner: 0, 1 oder -1 }
-export function play(root, game, players, { turned = false, tone = () => {} } = {}) {
-  return new Promise((resolve) => {
-    const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv);
-    const c = cv.getContext('2d'), duel = players.length === 2, lvs = players.map((p) => levelOf(p.age)), TIME = max(...lvs.map((l) => game.secs[l])) * 1000;
-    let W, H, t = -3000, last = 0, raf, end = null, beat = 4;
-    const arenas = players.map((p, i) => {
-      const a = { c, lv: lvs[i], p, t: 0, score: 0, fx: [], tone, goal: Math.ceil((game.goal[lvs[i]] * TIME) / (game.secs[lvs[i]] * 1000)), flip: duel ? i === 0 : turned };
-      const pop = (x, y, s, f) => { a.fx.push({ x, y, s, f, at: t }); };
-      a.text = (s, x, y, size, f = '#fff', weight = 800) => { c.font = `${weight} ${size}px Rubik, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = f; c.fillText(s, x, y, a.w * 0.94); };
-      a.ok = (x, y, quiet) => { a.score++; pop(x, y, '+1', '#fff'); if (!quiet) tone(660 + min(a.score, 12) * 30); if (a.score >= a.goal) { if (!duel) a.win(); else if (!end) { end = { at: t, winner: i }; tone(880); } } };
-      a.bad = (x, y, s) => { if (a.lv > 0 && a.score > 0) { a.score--; pop(x, y, s || '−1', '#ffd23e'); } else pop(x, y, s || 'Hoppla', '#ffd23e'); tone(180); };
-      a.say = (s) => pop(a.w / 2, a.h * 0.3, s, '#fff');
-      const stop = (win, s) => { if (!end) { end = { at: t, win, s }; tone(win ? 880 : 150); } };
-      a.win = (s = 'Geschafft!') => stop(true, s); a.lose = (s = 'Schade!') => stop(false, s);
-      return a;
-    });
-    const share = (i) => arenas[i].score / arenas[i].goal;
-    const fit = () => { const q = min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * q; cv.height = H * q; c.setTransform(q, 0, 0, q, 0, 0); for (const a of arenas) { a.w = W; a.h = duel ? H / 2 : H; a.u = min(a.w, a.h) / 100; } };
-    fit(); for (const a of arenas) a.g = game.make(a);
-    const held = new Map();
-    const local = (e, a) => { const r = cv.getBoundingClientRect(); let x = e.clientX - r.left, y = e.clientY - r.top; if (a.flip) { x = W - x; y = H - y; } return { x, y: duel ? y - H / 2 : y, id: e.pointerId }; };
-    const down = (e) => { e.preventDefault(); const y = e.clientY - cv.getBoundingClientRect().top, a = duel ? arenas[y < H / 2 ? 0 : 1] : arenas[0]; held.set(e.pointerId, a); if (t >= 0 && !end) a.g.down?.(local(e, a)); };
-    const move = (e) => { const a = held.get(e.pointerId); if (a && t >= 0 && !end) a.g.move?.(local(e, a)); };
-    const up = (e) => { const a = held.get(e.pointerId); held.delete(e.pointerId); if (a && t >= 0 && !end) a.g.up?.(local(e, a)); };
-    cv.addEventListener('pointerdown', down); cv.addEventListener('pointermove', move);
-    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, up);
-    addEventListener('resize', fit);
-    const paint = (a) => {
-      c.save(); if (a.flip) { c.translate(W, H); c.rotate(Math.PI); } if (duel) c.translate(0, H / 2);
-      c.beginPath(); c.rect(0, 0, a.w, a.h); c.clip(); a.g.draw();
-      for (const f of a.fx) { const q = (t - f.at) / 800; c.globalAlpha = max(0, 1 - q); c.lineJoin = 'round'; c.font = `800 ${a.u * 8}px Rubik, sans-serif`; c.textAlign = 'center'; c.strokeStyle = '#1b1420'; c.lineWidth = a.u * 2; const x = min(a.w * 0.85, max(a.w * 0.15, f.x)), y = max(a.h * 0.16, f.y - q * a.u * 14); c.strokeText(f.s, x, y); a.text(f.s, x, y, a.u * 8, f.f); c.globalAlpha = 1; }
-      const size = max(18, a.u * 5.5), col = COLORS[a.p.color]; box(c, 0, 0, a.w, size * 1.9, 0, col.bg);
-      a.text(`${a.p.name}: ${a.score} von ${a.goal}`, a.w / 2, size, size, col.ink);
-      if (t < 0 || end) { c.fillStyle = 'rgba(27,20,32,.6)'; c.fillRect(0, size * 1.9, a.w, a.h); const s = end ? (duel ? (end.winner < 0 ? 'Gleichstand!' : arenas[end.winner] === a ? 'Gewonnen!' : 'Knapp daneben') : end.s) : String(Math.ceil(-t / 1000)); a.text(s, a.w / 2, a.h * 0.55, a.u * (end ? 13 : 28)); }
-      c.restore();
-    };
-    const frame = (now) => {
-      const dt = min(50, last ? now - last : 16); last = now; t += dt;
-      if (t < 0) { const n = Math.ceil(-t / 1000); if (n < beat) { beat = n; tone(440); } }
-      if (t >= 0 && !end) {
-        for (const a of arenas) { a.t = t; a.g.step?.(dt); }
-        if (t >= TIME && !end) end = duel ? { at: t, winner: abs(share(0) - share(1)) < 0.02 ? -1 : share(0) > share(1) ? 0 : 1 } : { at: t, win: false, s: 'Zeit ist um!' };
-      }
-      for (const a of arenas) a.fx = a.fx.filter((f) => t - f.at < 800);
-      arenas.forEach(paint);
-      const f = max(0, 1 - max(0, t) / TIME), y = duel ? H / 2 - 4 : turned ? 0 : H - 10; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(0, y, W, duel ? 8 : 10); c.fillStyle = '#ffd23e'; c.fillRect((W * (1 - f)) / 2, y, W * f, duel ? 8 : 10);
-      if (end && t - end.at > 1900) {
-        cancelAnimationFrame(raf); for (const n of ['pointerup', 'pointercancel']) removeEventListener(n, up); removeEventListener('resize', fit); cv.remove();
-        return resolve(duel ? { winner: end.winner } : { win: end.win, score: arenas[0].score });
-      }
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-  });
-}
