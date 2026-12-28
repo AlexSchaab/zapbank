@@ -3,10 +3,10 @@ import { CardReader, CODES, defaultScale } from './card.js';
 import { drawEmil } from './games.js';
 import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
-import { RUNDE, padsFor, playAll, seatsFor } from './runde.js';
+import { RUFE, RUNDE, padsFor, playAll, seatsFor } from './runde.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 17; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 18; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -99,7 +99,7 @@ function start() {
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
-    btn('56 Minispiele üben', practice),
+    btn('68 Minispiele üben', practice),
     btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
@@ -458,7 +458,7 @@ function turn() {
   }
   if (game.phase === 'end') {
     return sheet(c, el('h2', {}, note || 'Dein Zug ist fertig'), P(`Dein Guthaben: ${money(p.balance)}`),
-      btn('Zug beenden', () => { B.nextTurn(game, opt('sonder') && RUNDE.map((g) => g.id)); note = ''; save(); if (game.party) return special(); table(); toast(`${current(game).name} ist dran`); }, 'main'), extras(c));
+      btn('Zug beenden', () => { B.nextTurn(game, opt('sonder') && partyGames().map((g) => g.id)); note = ''; save(); if (game.party) return special(); table(); toast(`${current(game).name} ist dran`); }, 'main'), extras(c));
   }
   if (p.jail) {
     return sheet(c, el('h2', {}, 'Du sitzt im Gefängnis'), P(`Versuch ${p.tries + 1} von ${MAX_TRIES}: Such dir einen Weg aus. ${p.tries + 1 < MAX_TRIES ? 'Klappt Ausbruch oder Pasch nicht, sitzt du eine Runde länger.' : 'Klappt es diesmal nicht, musst du die Kaution zahlen.'}`),
@@ -718,13 +718,17 @@ function around4(players, seats, mid, text, label, everyone) {
     show(el('section', { className: 'screen party' }, el('div', { className: 'heart' }, mid), cards));
   });
 }
+const partyGames = () => (opt('stimme') && !deaf && navigator.mediaDevices?.getUserMedia ? [...RUNDE, ...RUFE] : RUNDE);
+let deaf = false; // Mikrofon nicht erlaubt: dann bis zum Neuladen nur Spiele ohne Stimme
 async function special() {
-  const e = game.party, g = RUNDE.find((x) => x.id === e.id), s = B.SPECIALS[e.what], players = B.alive(game), n = players.length;
+  const e = game.party, g = [...RUNDE, ...RUFE].find((x) => x.id === e.id), s = B.SPECIALS[e.what], players = B.alive(game), n = players.length;
   if (!g || !s || n < 2) { game.party = null; save(); return turn(); }
   const at = players.map(seatOf), seats = at.every(Boolean) ? at : seatsFor(n), rule = s.text(money(e.n), money(e.n * 2));
   beep(392, 523, 659, 784);
   await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true);
-  show(); const { places } = await playAll(app, g, players, { seats, tone: sound }), rank = Object.fromEntries(players.map((p, i) => [p.color, places[i]])), low = Math.max(...places); let card = null;
+  const mic = g.voice ? await openMic().catch(() => null) : null;
+  if (g.voice && !mic) { deaf = true; e.id = any(RUNDE).id; save(); toast('Kein Mikrofon, darum ein anderes Spiel'); return special(); }
+  show(); const { places } = await playAll(app, g, players, { seats, tone: sound, mic }).finally(() => mic?.stop()), rank = Object.fromEntries(players.map((p, i) => [p.color, places[i]])), low = Math.max(...places); let card = null;
   if (e.what === 'raub' && low > 1) {
     const to = any(players.filter((p) => rank[p.color] === 1)), from = any(players.filter((p) => rank[p.color] === low)), list = B.loose(game, from.color);
     if (list.length) card = { from: from.color, to: to.color, i: await pickCard(to.color, `Welche Karte nimmst du von ${from.name}?`, list, true) };
@@ -887,7 +891,7 @@ function learnWords(mic, p) {
     timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); bar.style.width = `${mic.level * 100}%`; }, 60); draw();
   });
 }
-const KINDS = [['Alle zusammen', RUNDE], ['Arcade', ARCADE], ['Mit der Stimme', STIMME], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
+const KINDS = [['Alle zusammen', RUNDE], ['Arcade', ARCADE], ['Mit der Stimme', [...RUFE, ...STIMME]], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
 const shelf = () => store.get('practice', { a: 3, b: 3, duel: false });
 // Jedes Vorschaubild ist ein Streifen aus vier Bildern. Mit „live“ laufen sie nacheinander ab.
 const preview = (g, live) => el('span', { className: 'shot' + (live ? ' live' : ''), style: `background-image:url(vorschau/${g.id}.webp)`, ariaHidden: 'true' });
@@ -929,7 +933,7 @@ function carousel(s, open) {
 }
 // Große Vorschau mit Erklärung. Erst „Starten“ beginnt das Spiel, danach landet man wieder hier.
 function detail(g) {
-  if (RUNDE.includes(g)) return partyDetail(g);
+  if (RUNDE.includes(g) || RUFE.includes(g)) return partyDetail(g);
   const s = shelf(), ages = [4, 7, 11, ADULT], duel = s.duel && !g.solo, set = (k, v) => { s[k] = v; store.set('practice', s); detail(g); };
   const levels = (k, label) => el('div', {}, P(label), el('div', { className: 'row levels' }, LEVELS.map((n, i) => btn(n, () => set(k, i), s[k] === i ? 'dark' : '', { ariaPressed: String(s[k] === i) }))));
   const run = async () => {
@@ -947,12 +951,13 @@ function detail(g) {
 function partyDetail(g) {
   const s = shelf(), ages = [4, 7, 11, ADULT], many = s.many ?? 1, lv = s.lv ??= [3, 3, 3, 3], put = () => { store.set('practice', s); partyDetail(g); }, C = ['orange', 'lila', 'gruen', 'blau'];
   const run = async () => {
+    const mic = g.voice ? await openMic().catch(() => null) : null; if (g.voice && !mic) return toast('Dieses Spiel braucht das Mikrofon');
     const ps = Array.from({ length: Math.max(2, many) }, (_, i) => ({ name: many === 1 && i ? 'Emil' : COLORS[C[i]].name, color: C[i], age: ages[lv[many === 1 ? 0 : i]] })), keep = game; game = null; show();
-    try { await playAll(app, g, ps, { tone: sound, bots: many === 1 ? [1] : [] }); } finally { game = keep; }
+    try { await playAll(app, g, ps, { tone: sound, bots: many === 1 ? [1] : [], mic }); } finally { game = keep; mic?.stop(); }
     detail(g);
   };
   show(el('section', { className: 'screen page' }, el('div', { className: 'detail' }, preview(g, true), el('div', {},
-    el('h2', {}, g.name), P(g.how), P('Jeder drückt nur den Knopf in seiner Farbe am Rand.'),
+    el('h2', {}, g.name), P(g.how), P(g.voice ? 'Ein Mikrofon hört alle, darum ist immer nur einer dran. Die anderen sind leise.' : 'Jeder drückt nur den Knopf in seiner Farbe am Rand.'),
     el('div', { className: 'row levels' }, ['Gegen Emil', 'Zu zweit', 'Zu dritt', 'Zu viert'].map((t, i) => btn(t, () => { s.many = i + 1; put(); }, many === i + 1 ? 'dark' : '', { ariaPressed: String(many === i + 1) }))),
     Array.from({ length: many }, (_, i) => el('div', { className: 'row levels who', style: `--c:${COLORS[C[i]].bg}` }, LEVELS.map((n, k) => btn(n, () => { lv[i] = k; put(); }, lv[i] === k ? 'dark' : '', { ariaPressed: String(lv[i] === k), ariaLabel: `${COLORS[C[i]].name}: ${n}` })))),
     el('div', { className: 'row' }, btn('Zurück', practice, 'ghost'), btn('Starten', run, 'main'))))));

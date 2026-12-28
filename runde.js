@@ -1,8 +1,9 @@
-// Zehn Spiele für alle am Tisch gleichzeitig. Jeder hat genau einen Knopf an seinem Platz: tippen oder halten.
+// Spiele für alle am Tisch gleichzeitig, weitere in runde2.js. Jeder hat genau einen Knopf an seinem Platz: tippen oder halten.
 // So reicht ein Finger pro Person, und niemand muss etwas drehen oder lesen.
 // Maße in Hundertsteln der kurzen Bildschirmseite, dt in Millisekunden. Listen mit vier Werten gelten je Altersstufe.
 import { COLORS } from './bank.js';
 import { drawEmil } from './games.js';
+import { RUFE, RUNDE2 } from './runde2.js';
 import { TAU, sin, cos, abs, min, max, hypot, floor, random, circle, oval, box, poly, line, rnd, pick, mix, NEON } from './draw.js';
 
 const { atan2, sign, PI } = Math, clamp = (v, a, b) => max(a, min(b, v));
@@ -14,6 +15,7 @@ const at = (s, i, r) => [s.x + cos(s.ang[i]) * r, s.y + sin(s.ang[i]) * r];
 
 // s: c, n, lv, ang (Winkel je Spieler, gleichmäßig verteilt), F (Spielfeld), x, y, R (Mitte und Radius), t, neon, score, alive, note, burst, tone
 // s.out(i): ausgeschieden. s.end(): Schluss, es zählen die Punkte. bot(i): Soll Emil gerade drücken?
+export { RUFE };
 export const RUNDE = [
   { id: 'bombe', name: 'Heiße Bombe', secs: 90, how: 'Hast du die Bombe, tippe schnell! Dann fliegt sie weiter. Wer sie beim Knall hat, verliert ein Herz.',
     make(s) {
@@ -191,12 +193,21 @@ export const RUNDE = [
       };
     } },
 
-  { id: 'rennbahn', name: 'Rennbahn', secs: 75, show: (v) => `Runde ${min(4, floor(v) + 1)}`, how: 'Halte den Knopf, um Gas zu geben. Lass in der Kurve los, sonst fliegst du raus. Vier Runden!',
+  { id: 'rennbahn', name: 'Rennbahn', secs: 75, show: (v) => `Runde ${min(5, floor(v) + 1)}`, how: 'Halte den Knopf, um Gas zu geben. Leuchtet dein Tacho rot, bist du zu schnell für die Kurve: loslassen, sonst fliegst du raus! Fünf Runden.',
     make(s) {
-      const { c } = s, { F } = s, tall = F.h > F.w, A = tall ? F.h : F.w, B = tall ? F.w : F.h, r = min(B / 2 - 9, A / 2 - 20), half = A / 2 - r - 9, bend = PI * r, L = 4 * half + 2 * bend, LAPS = 4;
-      const car = s.ang.map((_, i) => ({ d: 0, v: 0, gas: false, off: 0, k: (i - (s.n - 1) / 2) * 3.7, err: 0 })), SAFE = [37, 36, 35, 34], TOP = [42, 47, 52, 58];
+      const { c } = s, { F } = s, tall = F.h > F.w, A = tall ? F.h : F.w, B = tall ? F.w : F.h, r = min(B / 2 - 9, A / 2 - 20), half = A / 2 - r - 9, bend = PI * r, L = 4 * half + 2 * bend, LAPS = 5;
+      const car = s.ang.map((_, i) => ({ d: 0, v: 0, gas: false, off: 0, k: (i - (s.n - 1) / 2) * 3.7, err: 0, slip: 0, warn: 0, beep: 0 })), SAFE = [33.5, 34, 34, 34], TOP = [39, 46, 52, 58];
       // Strecke um die Mitte: gerade, Bogen, gerade, Bogen. Ergibt Ort, Richtung und ob es eine Kurve ist
       const spot = (d, k) => { d = ((d % L) + L) % L; let x, y, a, curve = false; const q = r + k; if (d < 2 * half) { x = -half + d; y = -q; a = 0; } else if (d < 2 * half + bend) { const g = (d - 2 * half) / r - PI / 2; x = half + cos(g) * q; y = sin(g) * q; a = g + PI / 2; curve = true; } else if (d < 4 * half + bend) { x = half - (d - 2 * half - bend); y = q; a = PI; } else { const g = (d - 4 * half - bend) / r + PI / 2; x = -half + cos(g) * q; y = sin(g) * q; a = g + PI / 2; curve = true; } return tall ? { x: s.x - y, y: s.y + x, a: a + PI / 2, curve } : { x: s.x + x, y: s.y + y, a, curve }; };
+      // Wie weit es bis zur nächsten Kurve ist, und ob der Bremsweg noch reicht: 0 alles gut, 1 gleich vom Gas, 2 zu schnell
+      const ahead = (d) => { d = ((d % L) + L) % (L / 2); return d < 2 * half ? 2 * half - d : 0; }, danger = (p, l) => { const need = max(0, p.v ** 2 - SAFE[l] ** 2) / 96, way = ahead(p.d); return !need ? 0 : way < need + p.v * 0.12 ? 2 : way < need + p.v * 0.55 ? 1 : 0; }, HUE = ['#4be07a', '#ffd23e', '#ff3b30'];
+      // Die Tachos stehen innen in einer Reihe, jeder zu seinem Platz gedreht
+      const inner = r - (s.n * 3.7 + 3) / 2 - 2.5, room = 2 * (half + inner), size = min(inner * 0.8, room / s.n / 2.3), row = s.pads.map((p, i) => i).sort((a, b) => (tall ? s.pads[a].y - s.pads[b].y || s.pads[a].x - s.pads[b].x : s.pads[a].x - s.pads[b].x || s.pads[a].y - s.pads[b].y));
+      const dial = (i) => {
+        const p = car[i], l = s.lv[i], k = (row.indexOf(i) - (s.n - 1) / 2) * (room / s.n), A0 = PI * 0.8, A1 = PI * 2.2, to = (v) => A0 + (A1 - A0) * min(1, v / TOP[l]), blink = p.warn === 2 && floor(s.t / 90) % 2, bow = (a, b, f, w) => { c.strokeStyle = f; c.lineWidth = w; c.beginPath(); c.arc(0, 0, size * 0.74, a, b); c.stroke(); };
+        c.save(); c.translate(s.x + (tall ? 0 : k), s.y + (tall ? k : 0)); c.rotate((s.pads[i].side * TAU) / 4); circle(c, 0, 0, size, s.neon[i]); circle(c, 0, 0, size * 0.9, p.warn === 2 ? (blink ? '#ff3b30' : '#7a1210') : '#1b1420'); bow(A0, to(SAFE[l]), '#4be07a', size * 0.17); bow(to(SAFE[l]), A1, blink ? '#fff' : '#ff3b30', size * 0.17);
+        const g = to(p.v); c.strokeStyle = '#fff'; c.lineWidth = size * 0.1; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(cos(g) * size * 0.62, sin(g) * size * 0.62); c.stroke(); circle(c, 0, 0, size * 0.13, '#fff'); if (p.warn) { poly(c, [[0, size * 0.24], [-size * 0.3, size * 0.76], [size * 0.3, size * 0.76]], '#ffd23e'); box(c, -size * 0.04, size * 0.42, size * 0.08, size * 0.17, 0.1, '#1b1420'); circle(c, 0, size * 0.67, size * 0.045, '#1b1420'); } c.restore();
+      };
       const road = (w, f, dash) => { c.save(); c.translate(s.x, s.y); if (tall) c.rotate(PI / 2); c.strokeStyle = f; c.lineWidth = w; c.setLineDash(dash || []); c.beginPath(); c.roundRect(-half - r, -r, 2 * (half + r), 2 * r, r); c.stroke(); c.restore(); };
       return {
         down(i) { car[i].gas = true; }, up(i) { car[i].gas = false; },
@@ -204,16 +215,22 @@ export const RUNDE = [
         step(dt) {
           const q = dt / 1000; let win = false;
           car.forEach((p, i) => {
-            if (p.off) { if (s.t < p.off) return; p.off = 0; p.v = 0; } const l = s.lv[i], was = floor(p.d / L); p.v = clamp(p.v + (p.gas ? 24 : -48) * q, 0, TOP[l]); p.d += p.v * q; const now = spot(p.d, p.k); s.score[i] = floor(min(LAPS, p.d / L) * 100) / 100;
+            if (p.off) { if (s.t < p.off) return; p.off = 0; p.v = p.slip = 0; } const l = s.lv[i], was = floor(p.d / L); p.v = clamp(p.v + (p.gas ? 24 : -48) * q, 0, TOP[l]); p.d += p.v * q; const now = spot(p.d, p.k); s.score[i] = floor(min(LAPS, p.d / L) * 100) / 100;
             if (floor(p.d / L) > was) { p.err = rnd(-1, 1.5) * [2, 1.5, 1, 0.6][l]; if (p.d < LAPS * L) { s.note(i, `Runde ${floor(p.d / L) + 1}`); s.tone(600); } }
-            if (now.curve && p.v > SAFE[l]) { p.off = s.t + [700, 1000, 1200, 1400][l]; s.burst(now.x, now.y, '#fff', 26, 45); s.note(i, 'Rausgeflogen!'); s.tone(120); } if (p.d >= LAPS * L) win = true;
+            // Zu schnell in der Kurve rutscht das Auto erst. Erst wenn es ganz außen ist, fliegt es raus
+            const fast = p.v / SAFE[l] - 1; p.slip = now.curve && fast > 0 ? p.slip + (0.5 + fast * 4) * q : max(0, p.slip - 2 * q); p.warn = danger(p, l); if (p.warn && s.t > p.beep) { p.beep = s.t + (p.warn === 2 ? 110 : 240); s.tone(p.warn === 2 ? 1150 + i * 70 : 760 + i * 50); }
+            if (p.slip >= 1) { p.warn = p.v = 0; p.off = s.t + [700, 1000, 1200, 1400][l]; s.burst(now.x, now.y, '#fff', 26, 45); s.note(i, 'Rausgeflogen!'); s.tone(120); } if (p.d >= LAPS * L) win = true;
           });
           if (win) s.end();
         },
+        warn: (i) => car[i].warn,
         draw() {
           fill(s, '#58a860', '#2c6b43'); for (let k = 0; k < 26; k++) oval(c, (k * 61.3) % s.W, (k * 43.9) % s.H, 3, 1.4, 'rgba(255,255,255,.07)'); const w = s.n * 3.7 + 3; road(w + 2.6, '#fff'); road(w + 2.6, '#d8322f', [4, 4]); road(w, '#3b3745'); for (let i = 0; i < s.n; i++) { c.globalAlpha = 0.45; c.save(); c.translate(s.x, s.y); if (tall) c.rotate(PI / 2); c.strokeStyle = s.neon[i]; c.lineWidth = 0.5; const q = r + car[i].k; c.beginPath(); c.roundRect(-half - q, -q, 2 * (half + q), 2 * q, q); c.stroke(); c.restore(); c.globalAlpha = 1; }
+          // Die nächste Kurve leuchtet auf der eigenen Spur, sobald man dafür zu schnell ist
+          car.forEach((p, i) => { if (!p.warn || p.off) return; const from = floor(p.d / (L / 2)) * (L / 2) + 2 * half; c.strokeStyle = HUE[p.warn]; c.lineWidth = 2.4; c.globalAlpha = p.warn === 2 && floor(s.t / 90) % 2 ? 1 : 0.6; c.beginPath(); for (let g = 0; g <= 24; g++) { const o = spot(from + (bend * min(23.99, g)) / 24, p.k); c[g ? 'lineTo' : 'moveTo'](o.x, o.y); } c.stroke(); c.globalAlpha = 1; });
+          for (let i = 0; i < s.n; i++) dial(i);
           const z = spot(0, 0); c.save(); c.translate(z.x, z.y); c.rotate(z.a); for (let k = 0; k < w; k += 1.6) for (const q of [0, 1]) { c.fillStyle = (floor(k / 1.6) + q) % 2 ? '#fff' : '#1b1420'; c.fillRect(q * 1.6 - 1.6, k - w / 2, 1.6, min(1.6, w - k)); } c.restore();
-          car.forEach((p, i) => { const o = spot(p.d, p.k), spin = p.off ? (p.off - s.t) / 90 : 0; c.save(); c.translate(o.x, o.y); c.rotate(o.a + spin); if (p.gas && !p.off) poly(c, [[-4.4, -1], [-7 - random() * 1.5, 0], [-4.4, 1]], '#ffb03c'); box(c, -4.4, -2, 8.8, 4, 1.4, '#fff'); box(c, -4, -1.65, 8, 3.3, 1.2, COLORS[s.ps[i].color].bg); box(c, -0.6, -1.3, 2.4, 2.6, 0.6, '#1b2440'); box(c, -3.8, -1.6, 1.1, 3.2, 0.3, s.neon[i]); c.restore(); if (!p.off && o.curve && p.v > SAFE[s.lv[i]] * 0.9) circle(c, o.x, o.y - 4, 1, '#ffd23e'); });
+          car.forEach((p, i) => { const o = spot(p.d, p.k + p.slip * 5), spin = p.off ? (p.off - s.t) / 90 : p.slip ? 0.15 + p.slip * 0.5 + sin(s.t / 35) * 0.12 : 0; if (p.slip && !p.off) for (let k = 0; k < 4; k++) circle(c, o.x - cos(o.a) * (4 + k * 2) + rnd(-1, 1), o.y - sin(o.a) * (4 + k * 2) + rnd(-1, 1), 1 + k * 0.5, 'rgba(255,255,255,.4)'); if (p.warn && !p.off) ring(c, o.x, o.y, 6.2 + sin(s.t / 60) * 0.5, 1.2, HUE[p.warn]); c.save(); c.translate(o.x, o.y); c.rotate(o.a + spin); if (p.gas && !p.off) poly(c, [[-4.4, -1], [-7 - random() * 1.5, 0], [-4.4, 1]], '#ffb03c'); box(c, -4.4, -2, 8.8, 4, 1.4, '#fff'); box(c, -4, -1.65, 8, 3.3, 1.2, COLORS[s.ps[i].color].bg); box(c, -0.6, -1.3, 2.4, 2.6, 0.6, '#1b2440'); box(c, -3.8, -1.6, 1.1, 3.2, 0.3, s.neon[i]); c.restore(); });
         },
       };
     } },
@@ -239,6 +256,7 @@ export const RUNDE = [
         },
       };
     } },
+  ...RUNDE2,
 ];
 function heart(c, x, y, r, f) { circle(c, x - r * 0.5, y - r * 0.25, r * 0.58, f); circle(c, x + r * 0.5, y - r * 0.25, r * 0.58, f); poly(c, [[x - r * 1.03, y], [x + r * 1.03, y], [x, y + r * 1.1]], f); }
 
@@ -256,10 +274,10 @@ export const seatsFor = (n) => (n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 
 
 // players: 2 bis 4, seats in derselben Reihenfolge, bots: Nummern, die Emil spielt
 // Ergebnis: { places } mit dem Platz je Spieler ab 1. Gleicher Platz heißt Gleichstand.
-export function playAll(root, game, players, { seats = seatsFor(players.length), tone = () => {}, bots = [] } = {}) {
+export function playAll(root, game, players, { seats = seatsFor(players.length), tone = () => {}, bots = [], mic = null } = {}) {
   return new Promise((resolve) => {
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv); const c = cv.getContext('2d'), n = players.length;
-    const s = { c, n, ps: players, lv: players.map((p) => (p.age <= 5 ? 0 : p.age <= 8 ? 1 : p.age <= 13 ? 2 : 3)), neon: players.map((p) => NEON[p.color]), score: Array(n).fill(0), alive: Array(n).fill(true), t: 0, tone, hearts: 0 };
+    const s = { c, n, ps: players, lv: players.map((p) => (p.age <= 5 ? 0 : p.age <= 8 ? 1 : p.age <= 13 ? 2 : 3)), neon: players.map((p) => NEON[p.color]), score: Array(n).fill(0), alive: Array(n).fill(true), t: 0, tone, hearts: 0, bots, mic };
     const left = Array(n).fill(0), notes = Array(n).fill(null), down = Array(n).fill(0), botDown = Array(n).fill(false), held = new Map(), bits = []; let clock = -3000, over = null, places = null, last = 0, beat = 4, raf, g;
     const fit = () => {
       const q = min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, u = min(w, h) / 100; s.q = q; s.u = u; cv.width = w * q; cv.height = h * q; if (g) return; // Die Fläche bleibt während des Spiels, wie sie ist
@@ -289,11 +307,14 @@ export function playAll(root, game, players, { seats = seatsFor(players.length),
       c.setTransform(s.q * s.u, 0, 0, s.q * s.u, 0, 0); c.save(); g.draw(); c.restore(); for (const b of bits) { c.globalAlpha = b.q; circle(c, b.x, b.y, 0.5 + b.q, b.f); } c.globalAlpha = 1;
       if (clock < 0) { circle(c, s.x, s.y, 13, 'rgba(27,20,32,.78)'); text(String(Math.ceil(-clock / 1000)), s.x, s.y + 0.8, 17, '#fff'); } else if (over === null) { const k = 1 - clock / (game.secs * 1000), f = { x: 0, y: 0, w: s.W, h: s.H }; if (k < 0.25) { c.strokeStyle = '#ffd23e'; c.lineWidth = 1.4; c.strokeRect(f.x + 0.5, f.y + 0.5, f.w - 1, f.h - 1); } }
       s.pads.forEach((p, i) => {
-        const col = COLORS[players[i].color], on = down[i] > 0, w = p.w, e = over !== null, best = e && places[i] === 1; c.save(); c.translate(p.x, p.y); c.rotate((p.side * TAU) / 4); c.globalAlpha = s.alive[i] || e ? 1 : 0.45;
+        const col = COLORS[players[i].color], call = over === null && clock >= 0 && g.now?.() === i, on = down[i] > 0 || (call && floor(clock / 350) % 2 === 0), w = p.w, e = over !== null, best = e && places[i] === 1; c.save(); c.translate(p.x, p.y); c.rotate((p.side * TAU) / 4); c.globalAlpha = s.alive[i] || e ? 1 : 0.45;
         box(c, -w / 2, -DEEP / 2, w, DEEP + 6, 5, '#1b1420'); box(c, -w / 2 + 0.9, -DEEP / 2 + 0.9 + (on ? 0.8 : 0), w - 1.8, DEEP + 6, 4.2, best ? '#ffd23e' : col.bg); if (on) box(c, -w / 2 + 0.9, -DEEP / 2 + 1.7, w - 1.8, DEEP + 6, 4.2, 'rgba(255,255,255,.35)');
-        const ink = best ? '#1b1420' : col.ink, note = notes[i] && s.t - notes[i].at < 900 && !e ? notes[i].text : '';
+        const warn = over === null && clock >= 0 ? g.warn?.(i) : 0; if (warn) box(c, -w / 2 + 0.9, -DEEP / 2 + 0.9, w - 1.8, DEEP + 6, 4.2, warn > 1 ? '#ff3b30' : '#ffd23e');
+        const ink = warn ? (warn > 1 ? '#fff' : '#1b1420') : best ? '#1b1420' : col.ink, note = notes[i] && s.t - notes[i].at < 900 && !e ? notes[i].text : '';
         if (e) { const all = places.every((v) => v === 1); text(all ? 'Gleichstand' : best ? 'Gewonnen!' : `${places[i]}. Platz`, 0, 0.6, 7, ink, w - 4); }
-        else if (note) text(note, 0, 0.6, 6.4, '#ffd23e', w - 4);
+        else if (call) text('Du bist dran!', 0, 0.6, 6, ink, w - 4);
+        else if (warn) text(warn > 1 ? 'Loslassen!' : 'Achtung, Kurve!', 0, 0.6, 6, ink, w - 4);
+        else if (note) text(note, 0, 0.6, 6.4, players[i].color === 'orange' ? ink : '#ffd23e', w - 4);
         else { text(players[i].name, 0, -2.6, 5.2, ink, w - 6); const hearts = s.hearts?.[i] ?? s.hearts; if (hearts) for (let h = 0; h < hearts; h++) heart(c, (h - (hearts - 1) / 2) * 5.4, 4, 2, h < s.score[i] ? '#fff' : 'rgba(0,0,0,.3)'); else text(!s.alive[i] ? 'raus' : game.show?.(s.score[i]) ?? String(s.score[i]), 0, 4, 4.8, ink, w - 6); }
         c.globalAlpha = 1; c.restore();
       });
