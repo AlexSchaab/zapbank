@@ -11,7 +11,7 @@ const FULL = 4; // mm Abweichung, bis zu der beide Punkte sicher getroffen sind
 // Oft meldet der Bildschirm statt eines Punktes eine Stelle auf der Leiterbahn dazwischen.
 // Der Abstand wird dann kürzer, die Richtung bleibt. Darum entscheidet die Richtung.
 const LONG_ONLY = 23.5; // mm, länger ist nur das Muster von Grün und Lila
-const HOLD_FULL = 60, HOLD_PART = 250, LIFT_PART = 80; // ms
+const HOLD_FULL = 60, HOLD_PART = 250, LIFT_PART = 80, REST = 600; // ms
 
 export function defaultScale(scr = screen, ua = navigator.userAgent) {
   const short = Math.min(scr.width, scr.height);
@@ -75,6 +75,7 @@ export class CardReader {
   constructor({ scale, home, onCard, onHint, onPoints }) {
     Object.assign(this, { scale, home, onCard, onHint, onPoints });
     this.points = [];
+    this.done = new Set(); // Punkte der zuletzt erkannten Karte
     this.lastMulti = -1e9;
     this.handler = (e) => this.touch(e);
     this.blockClick = (e) => {
@@ -89,39 +90,44 @@ export class CardReader {
     if (e.touches.length > 1 || !e.target.closest?.('button')) e.preventDefault();
     if (e.touches.length > 1) this.lastMulti = performance.now();
     this.check(); // Zeit des bisherigen Stands noch gutschreiben
-    this.points = [...e.touches].map((t) => ({ x: t.clientX, y: t.clientY }));
+    this.points = [...e.touches].map((t) => ({ id: t.identifier, x: t.clientX, y: t.clientY }));
     this.onPoints?.(this.points);
-    if (this.points.length > 1 && !this.pressed) { this.pressed = true; this.votes = {}; this.last = 0; }
+    for (const id of this.done) if (!this.points.some((p) => p.id === id)) this.done.delete(id);
+    if (!this.pressed && this.fresh().length > 1) { this.pressed = true; this.votes = {}; this.last = performance.now(); this.now = null; }
     this.check();
-    if (!this.points.length) {
-      if (this.pressed && !this.fired) this.lift();
-      this.pressed = this.fired = false;
-      this.now = null;
-    }
+    if (this.pressed && !this.fresh().length) this.lift();
   }
+  // Nur Punkte, die nicht schon zu einer erkannten Karte gehören. So stört es die nächste Karte nicht,
+  // wenn von der vorigen noch ein Punkt gemeldet wird oder ein Finger liegen bleibt.
+  fresh() { return this.points.filter((p) => !this.done.has(p.id)); }
   // Sammelt über die ganze Auflage, wie lange welche Karte zu sehen war. Kurze Aussetzer schaden so nicht.
   check() {
-    if (this.fired || this.stopped || !this.pressed) return;
-    const t = performance.now();
+    if (this.stopped || !this.pressed) return;
+    const t = performance.now(), list = this.fresh(), size = { w: innerWidth, h: innerHeight };
     if (this.now) this.votes[this.now] += t - this.last;
     this.last = t;
-    const r = match(this.points, { w: innerWidth, h: innerHeight }, this.scale, this.home);
+    // Lag vorher schon ein Finger auf dem Bildschirm, zählen die beiden neuesten Punkte.
+    let r = match(list, size, this.scale, this.home); if (!r.card && list.length > 2) { const two = match(list.slice(-2), size, this.scale, this.home); if (two.card) r = two; }
     this.now = r.card ? r.card + (r.full ? ':full' : ':part') : null;
     if (this.now) this.votes[this.now] ??= 0;
     if (r.hint) this.onHint?.(r.hint);
     for (const [k, ms] of Object.entries(this.votes)) {
       if (ms >= (k.endsWith('full') ? HOLD_FULL : HOLD_PART)) return this.fire(k);
     }
+    // Karte weg, aber ein einzelner Punkt bleibt: Auflage beenden, damit die nächste neu gemessen wird.
+    if (list.length > 1) this.multi = t; else if (t - this.multi > REST) this.lift();
   }
   // Beim Abheben reicht auch ein kurzer, eindeutiger Kontakt.
   lift() {
     const seen = Object.keys(this.votes), full = seen.filter((k) => k.endsWith('full'));
     if (full.length === 1) return this.fire(full[0]);
     if (!full.length && seen.length === 1 && this.votes[seen[0]] >= LIFT_PART) return this.fire(seen[0]);
+    this.pressed = false; this.now = null;
     this.onHint?.('again');
   }
   fire(key) {
-    this.fired = true;
+    this.pressed = false; this.now = null;
+    this.done = new Set(this.points.map((p) => p.id));
     this.onCard(key.split(':')[0]);
   }
   stop() {

@@ -214,3 +214,4 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .values{display:grid;gap:6px}
 .sheet .value{display:flex;justify-content:space-between;gap:12px;font-weight:500;min-height:46px;padding:8px 16px}
 @media(max-height:480px){.shelf>div{padding-top:10px;gap:6px}.intro>div{gap:6px}.intro h2{font-size:24px}.intro p{font-size:15px}.intro button.main{min-height:52px}}
+.scan .wrong{background:#fff;color:#b3131b;font-weight:800;padding:10px 12px;border-radius:12px}

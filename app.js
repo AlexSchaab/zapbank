@@ -5,7 +5,7 @@ import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 13; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 14; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -401,11 +401,11 @@ function askCard({ expect, title, sub }) {
     const end = (v) => { reader.stop(); resolve(v); };
     const ui = scanScreen(expect, home, title, sub, btn('Ohne Karte bestätigen', () => end(true)), btn('Abbrechen', () => end(false)));
     reader = new CardReader({
-      scale, home: home?.side, onPoints: ui.points, onHint: (h) => { ui.hint.textContent = HINTS[h]; },
+      scale, home: home?.side, onPoints: ui.points, onHint: (h) => { ui.hint.className = ''; ui.hint.textContent = HINTS[h]; },
       onCard: (card) => {
         if (card === expect) return end(true);
         beep(200, 150);
-        ui.hint.textContent = `Das ist die Karte ${COLORS[card].name}. Gebraucht wird ${COLORS[expect].name}.`;
+        ui.hint.className = 'wrong'; ui.hint.textContent = `Das war die Karte ${COLORS[card].name}. Bitte die Karte ${COLORS[expect].name} auflegen.`;
       },
     });
   });
