@@ -272,3 +272,5 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .sheet .step{min-height:56px;font-size:30px;padding:0;background:#1b1420;color:#fff}.sheet .step:disabled{opacity:.25}
 .sheet .why{font-size:16px;min-height:2.6em;margin:0}
 .sheet .swatch{border-top:16px solid var(--c)}
+.intro .role{background:rgba(0,0,0,.22);border-radius:14px;padding:10px 14px}
+.intro .role b{display:block}
