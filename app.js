@@ -2,6 +2,7 @@ import * as B from './bank.js';
 import { CardReader, CODES, defaultScale } from './card.js';
 import { GAMES, LEVELS, levelOf, play, drawEmil } from './games.js';
 
+const VERSION = 4; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -83,7 +84,7 @@ function start() {
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
     btn('20 Minispiele üben', practice),
-    btn('Karten testen', cardTest), el('small', {}, 'Fanprojekt, nicht mit Hasbro verbunden'))));
+    btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', {}, `Fanprojekt, nicht mit Hasbro verbunden. Version ${VERSION}`))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
   const k = h / 130;
@@ -93,6 +94,7 @@ function start() {
     c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(-16 * k, -102 * k, 14 * k, 10 * k); c.restore();
   });
   drawEmil(c, w / 2 - 6 * k, h - 8, k);
+  offerUpdate();
 }
 
 // ---- Neues Spiel ----
@@ -152,6 +154,7 @@ function table() {
   const top = game.players.length === 4 ? 2 : 1;
   show(el('section', { className: `screen table n${game.players.length}` }, seats.slice(0, top), mid, seats.slice(top)));
   drawRing(cv);
+  offerUpdate();
 }
 // Rundkurs: außen die 40 Felder, innen ein Streifen in der Farbe des Besitzers, darauf die Figuren
 function drawRing(cv) {
@@ -611,8 +614,47 @@ function finish() {
   sheet(list[0].color, P(top.length > 1 ? 'Gleichstand' : 'Gewonnen hat'), el('h1', {}, top.map((p) => p.name).join(' und ')),
     P('Gezählt werden Guthaben, Besitzkarten, Häuser und Hotels.'),
     el('ul', { className: 'list' }, list.map((p, n) => el('li', {}, el('span', {}, `${n + 1}. ${p.name}`), el('b', {}, p.out ? 'pleite' : money(p.total))))),
-    btn('Neues Spiel', () => { game = null; save(); setup(); }, 'main'), B.alive(game).length > 1 && btn('Doch weiterspielen', table, 'ghost'));
+    btn('Neues Spiel', () => { game = null; save(); if (fresh) start(); else setup(); }, 'main'), B.alive(game).length > 1 && btn('Doch weiterspielen', table, 'ghost'));
+}
+
+// ---- Neue Version ----
+// Die neue Fassung lädt im Hintergrund und wartet. Am Spieltisch gibt es nur einen Hinweis,
+// auf der Startseite ein Angebot. Neu gestartet wird erst, wenn jemand darauf tippt.
+let fresh = null, told = false, asked = false;
+function popup(title, text, ...buttons) {
+  document.querySelector('.popup')?.remove();
+  const close = (then) => () => { box.remove(); then?.(); };
+  const box = el('div', { className: 'popup', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, el('div', {}, el('h2', {}, title), P(text), buttons.map(([t, then, cls]) => btn(t, close(then), cls))));
+  document.body.append(box); box.querySelector('button').focus();
+}
+function restart() {
+  toast('Neue Version wird geladen …', 8000);
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+  fresh.postMessage('jetzt');
+}
+function offerUpdate() {
+  if (!fresh) return;
+  if (document.querySelector('.start')) {
+    if (asked) return;
+    asked = true;
+    popup('Neue Version', `Es gibt eine neue Version von ZapBank. Dafür startet die App kurz neu.${game ? ' Euer Spielstand bleibt erhalten.' : ''}`, ['Jetzt neu starten', restart, 'dark'], ['Später']);
+  } else if (document.querySelector('.ring') && !told) {
+    told = true;
+    popup('Neue Version', 'Es gibt eine neue Version von ZapBank. Spielt ruhig weiter: Ihr könnt sie nach der Partie auf der Startseite laden.', ['Alles klar', null, 'dark']);
+  }
+}
+async function watchUpdates() {
+  const sw = navigator.serviceWorker, reg = await sw.register('sw.js', { updateViaCache: 'none' });
+  const ready = (w) => { if (w && sw.controller) { fresh = w; asked = told = false; if (document.querySelector('.start')) start(); else offerUpdate(); } };
+  const follow = (w) => w?.addEventListener('statechange', () => { if (w.state === 'installed') ready(w); });
+  ready(reg.waiting); follow(reg.installing);
+  reg.addEventListener('updatefound', () => follow(reg.installing));
+  let last = Date.now();
+  const check = () => { if (!document.hidden && navigator.onLine && Date.now() - last > 60_000) { last = Date.now(); reg.update().catch(() => {}); } };
+  document.addEventListener('visibilitychange', check); addEventListener('online', check); setInterval(check, 15 * 60_000);
 }
 
 start();
-if ('serviceWorker' in navigator && window.top === window) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (store.get('version', VERSION) < VERSION) toast(`ZapBank ist jetzt auf Version ${VERSION}`, 3000);
+store.set('version', VERSION);
+if ('serviceWorker' in navigator && window.top === window) watchUpdates().catch(() => {});

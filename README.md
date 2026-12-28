@@ -8,7 +8,7 @@ Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit H
 - `bank.js`: Regeln und Spielstand: Würfeln, Felder, Miete, Häuser, Hypotheken, Handel, Rückgängig
 - `games.js`: 20 Minispiele, allein oder als Duell, in vier Stufen nach Alter (`secs` und `goal` je Spiel)
 - `app.js`: Oberfläche
-- `sw.js`: Offline-Betrieb. Bei jeder Änderung `CACHE` hochzählen.
+- `sw.js`: Offline-Betrieb. Bei jeder Änderung `CACHE` und `VERSION` in `app.js` hochzählen, dann bietet die App die neue Version an.
 
 Preise und Mieten sind nicht enthalten. Die App fragt sie beim ersten Mal von der Besitzkarte ab und merkt sie sich auf dem Gerät.
 

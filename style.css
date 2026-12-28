@@ -113,6 +113,8 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .cardmark.b{bottom:-8px;left:50%;border-radius:16px 16px 0 0}
 .scan .dot{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:#ffd23e;pointer-events:none}
 
+.popup{position:fixed;inset:0;background:rgba(27,20,32,.6);display:grid;place-items:center;padding:20px;z-index:8}
+.popup>div{background:var(--paper);border-radius:24px;padding:24px;width:min(100%,420px);display:grid;gap:14px;text-align:center}
 #toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.9);background:var(--ink);color:#fff;font-weight:800;font-size:clamp(20px,4vmin,32px);padding:18px 28px;border-radius:20px;opacity:0;pointer-events:none;transition:.2s;text-align:center;max-width:86vw;z-index:9}
 #toast.on{opacity:1;transform:translate(-50%,-50%)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
