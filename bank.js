@@ -237,3 +237,26 @@ export function ranking(g, board = {}) {
     return { ...p, total };
   }).sort((a, b) => a.out - b.out || b.total - a.total);
 }
+
+// ---- Frei Parken als Glücksfeld: hilft dem Letzten, fordert den Führenden ----
+// tief: weit abgeschlagen, hinten: Letzter, vorn: Führender, mitte: alle anderen oder alle dicht beieinander
+export function standing(g, color, board) {
+  const list = ranking(g, board).filter((p) => !p.out), mean = list.reduce((s, p) => s + p.total, 0) / list.length, place = list.findIndex((p) => p.color === color), share = mean ? list[place].total / mean : 1;
+  const last = place === list.length - 1, level = last && share < 0.55 ? 'tief' : last && share < 0.88 ? 'hinten' : !place && share > 1.12 ? 'vorn' : 'mitte';
+  return { list, place: place + 1, level };
+}
+export const freeFields = (g) => FIELDS.filter((f) => f.own && !g.props[f.i]).map((f) => f.i);
+// Karten mit Gebäuden in der Farbgruppe sind geschützt
+export const loose = (g, color) => propsOf(g, color).filter((i) => !groupBuilt(g, i));
+// Eine Besitzkarte wechselt ohne Geld den Platz. to: Farbe oder BANK
+export function handOver(g, i, to, extra) {
+  if (g.props[i] ? groupBuilt(g, i) || g.props[i].owner === to : to === BANK) return false;
+  change(g, () => { if (to === BANK) delete g.props[i]; else if (g.props[i]) g.props[i].owner = to; else g.props[i] = { owner: to, houses: 0, mort: false, paid: FIELDS[i].price }; extra?.(); });
+  return true;
+}
+// Mehrere Zahlungen auf einmal. Niemand zahlt mehr, als er hat.
+export function payments(g, list, why, extra) {
+  change(g, () => { for (const { from, to, n } of list) { const a = player(g, from), m = a ? Math.min(n, a.balance) : n; if (m > 0) book(g, from, to, m, why); } extra?.(); });
+}
+export const ride = (g, pos, extra) => change(g, () => { current(g).pos = pos; g.phase = 'land'; extra?.(); });
+export const encore = (g, extra) => change(g, () => { g.phase = 'roll'; extra?.(); });

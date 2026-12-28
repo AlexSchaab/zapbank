@@ -5,7 +5,7 @@ import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 15; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 16; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -133,6 +133,7 @@ const OPTIONS = [
   ['casino', 'Casino', 'Vor dem Würfeln darf jeder einmal zocken. Wer gewinnt, steigt auf.', false],
   ['minis', 'Minispiele auf Ereignisfeldern', 'Aus: Emil bringt dort einfach Geld oder eine Rechnung.', true],
   ['stimme', 'Spiele mit der Stimme', 'Rufen und Töne machen. Das Mikrofon hört nur in diesen Spielen zu, nichts verlässt das Gerät.', true],
+  ['gluck', 'Glücksfeld Frei Parken', 'Wer hinten liegt, kann viel gewinnen. Wer führt, muss um seinen Besitz spielen.', true],
   ['rand', 'Brett am Bildschirmrand', 'Das Gerät liegt in der Brettmitte und zeigt auf die echten Felder.', true],
 ];
 const lastOptions = () => Object.fromEntries(OPTIONS.map(([k, , , d]) => [k, store.get('options', {})[k] ?? d]));
@@ -571,6 +572,7 @@ async function land() {
   const l = B.landing(game), i = l.f.i, c = current(game).color, p = current(game);
   if (l.kind === 'free') return offer(c, i);
   if (l.kind === 'event') return event(c);
+  if (l.f.t === 'F' && opt('gluck')) return parking(c);
   if (l.kind === 'arrest') { aim = B.JAIL; await tell(c, 'Ab ins Gefängnis!', P('Stell deine Figur ins Gefängnis. Geld für „Los“ gibt es dabei nicht.')); aim = null; B.goToJail(game); note = 'Du sitzt im Gefängnis'; save(); return turn(); }
   if (l.kind === 'rent') return rent(c, i, l.owner);
   if (l.kind === 'tax') {
@@ -695,6 +697,94 @@ async function event(c) {
   }
   if (!(await ask(c, [el('h2', {}, 'Die Rechnung ist fällig'), el('div', { className: 'big' }, money(e.n))], [['Bezahlen', true, 'main'], ['Zum Tisch', false, 'ghost']]))) return table();
   if (await must(c, BANK, e.n, () => B.transfer(game, c, BANK, e.n, 'Rechnung', () => { game.event = null; B.settleField(game); }))) { note = 'Die Rechnung ist bezahlt'; turn(); }
+}
+
+// ---- Glücksfeld Frei Parken ----
+// Der Letzte sucht sich ein Angebot aus, der Führende muss um etwas spielen, dazwischen gibt es eine kleine Überraschung.
+// Das Ereignis wird gespeichert, damit Neuladen nichts ändert. Karten mit Gebäuden in der Farbe sind immer geschützt.
+const CHEST = 3000, HELP = 700, NEXT_STATION = 25;
+function parkEvent(c) {
+  const { level } = B.standing(game, c, board), others = B.alive(game).filter((p) => p.color !== c), free = B.freeFields(game), e = { kind: 'park', level };
+  if (level === 'tief' || level === 'hinten') {
+    const more = [free.length && 'bank', 'truhe', others.length > 1 && 'hilfe'].filter(Boolean);
+    e.offers = [others.some((p) => B.loose(game, p.color).length) && 'wunsch', level === 'tief' ? 'geschenk' : any(more)].filter(Boolean);
+    if (e.offers.length < 2) e.offers.push(any(more.filter((k) => !e.offers.includes(k))));
+    e.gift = free.length ? any(free) : null;
+  } else if (level === 'vorn') {
+    const cards = B.loose(game, c), rich = player(game, c).balance >= 1000;
+    e.what = any([cards.length && 'zurueck', cards.length && 'zurueck', cards.length && 'abgeben', rich && 'spende', 'razzia'].filter(Boolean));
+    e.i = cards.length ? any(cards) : null; e.n = Math.min(3000, Math.max(500, Math.round(player(game, c).balance / 1000) * 100));
+  } else e.what = any(['fund', 'runde', 'bahn', 'wette', 'nochmal']);
+  return e;
+}
+// Alleine gegen die Aufgabe. Schwer heißt immer: schwer für das eigene Alter. Ohne Minispiele entscheiden die Würfel.
+async function dare(c, hard) {
+  const p = player(game, c), small = levelOf(p.age) < 2;
+  if (!opt('minis')) {
+    const need = hard ? 8 : 6, d = B.throwDice({}), won = d[0] + d[1] >= need;
+    await tell(c, 'Die Würfel entscheiden', P(`Du brauchst mindestens ${need}.`)); await tell(c, won ? 'Geschafft!' : 'Leider nicht', el('div', { className: 'dice' }, d.map(makeDie)));
+    return won;
+  }
+  const table = hard ? (small ? 3 : 4) : 2, recent = store.get('recent', []), pool = TABLES[table].filter((id) => opt('stimme') || !STIMME.some((g) => g.id === id)), left = pool.filter((id) => !recent.includes(id)), id = any(left.length ? left : pool);
+  store.set('recent', [...recent, id].slice(-20));
+  return !!(await runGame(GAMES.find((g) => g.id === id), [p], { haste: hard && !small ? 0.9 : 1 })).win;
+}
+function pickCard(c, title, list) {
+  return new Promise((ok) => sheet(c, el('h2', {}, title), el('div', { className: 'deeds' }, list.map((i) => btn([nameOf(i), el('small', {}, game.props[i] ? `von ${player(game, game.props[i].owner).name}` : money(priceNow(i)))], () => ok(i), 'deed', { style: `--c:${GROUPS[FIELDS[i].t][1]}` }))), btn('Zurück', () => ok(null), 'ghost')));
+}
+async function parking(c) {
+  if (game.event?.kind !== 'park') { game.event = parkEvent(c); save(); }
+  const e = game.event, p = player(game, c), { list, place } = B.standing(game, c, board), last = list[list.length - 1], lead = list[0];
+  const clear = () => { game.event = null; B.settleField(game); }, leave = (text) => { clear(); note = text; save(); turn(); };
+  const joy = (text) => { note = text; save(); kaching(); beep(520, 660, 780, 1040); turn(); };
+  const ranks = el('ul', { className: 'ranks' }, list.map((k, i) => el('li', { className: k.color === c ? 'me' : '' }, el('i', { style: `--w:${Math.max(4, (k.total / Math.max(1, lead.total)) * 100)}%;--c:${COLORS[k.color].bg}` }), el('b', {}, `${i + 1}. ${k.name}`), el('span', {}, money(k.total)))));
+
+  if (e.offers) {
+    const names = { wunsch: 'Wunschkarte: sehr schwer', geschenk: 'Geschenk annehmen', bank: 'Freie Karte: mittel', truhe: 'Schatztruhe: mittel', hilfe: 'Nachbarn helfen: mittel' };
+    const about = { wunsch: 'Such dir eine Karte von einem Mitspieler aus. Gewinnst du ein sehr schweres Spiel, gehört sie dir.', geschenk: e.gift !== null ? 'Die Bank schenkt dir eine Besitzkarte, ganz ohne Spiel.' : `Die Bank schenkt dir ${money(2000)}, ganz ohne Spiel.`, bank: 'Such dir eine freie Karte bei der Bank aus und spiel darum.', truhe: `Gewinnst du das Spiel, sind ${money(CHEST)} drin. Sonst bleiben dir ${money(300)}.`, hilfe: `Gewinnst du das Spiel, gibt dir jeder Mitspieler ${money(HELP)}.` };
+    const a = await ask(c, [el('h2', {}, 'Glücksfeld: Jetzt holst du auf!'), ranks, e.offers.map((k) => P(about[k]))], [...e.offers.map((k) => [names[k], k, 'main']), ['Zum Tisch', '', 'ghost']]);
+    if (!a) return table();
+    if (a === 'geschenk') {
+      const free = B.freeFields(game), i = free.includes(e.gift) ? e.gift : free.length ? any(free) : null;
+      if (i === null) { B.transfer(game, BANK, c, 2000, 'Geschenk', clear); return joy(`Geschenkt: ${money(2000)}`); }
+      B.handOver(game, i, c, clear); save(); kaching(); await tell(c, 'Geschenkt!', tile(i), P('Nimm dir die Besitzkarte von der Bank.')); return joy(`${nameOf(i)} gehört jetzt dir`);
+    }
+    if (a === 'truhe') { const won = await dare(c), n = won ? CHEST : 300; B.transfer(game, BANK, c, n, 'Schatztruhe', clear); return won ? joy(`In der Truhe waren ${money(n)}`) : (save(), note = `Trostpreis: ${money(n)}`, turn()); }
+    if (a === 'hilfe') { if (!(await dare(c))) return leave('Diesmal hilft dir leider niemand'); B.payments(game, list.filter((k) => k.color !== c).map((k) => ({ from: k.color, to: c, n: HELP })), 'Nachbarschaftshilfe', clear); return joy('Alle haben dir geholfen'); }
+    const pool = a === 'wunsch' ? list.filter((k) => k.color !== c).flatMap((k) => B.loose(game, k.color)) : B.freeFields(game);
+    if (!pool.length) { e.offers = ['truhe']; save(); toast('Es ist keine Karte mehr da'); return parking(c); }
+    const i = await pickCard(c, a === 'wunsch' ? 'Welche Karte möchtest du?' : 'Welche freie Karte möchtest du?', pool); if (i === null) return parking(c);
+    if (!(await dare(c, a === 'wunsch'))) return leave(`${nameOf(i)} bekommst du diesmal nicht`);
+    const from = game.props[i]?.owner; B.handOver(game, i, c, clear); save(); kaching();
+    await tell(c, 'Gewonnen!', tile(i), P(from ? `${player(game, from).name} gibt dir die Besitzkarte.` : 'Nimm dir die Besitzkarte von der Bank.')); return joy(`${nameOf(i)} gehört jetzt dir`);
+  }
+
+  if (e.level === 'vorn') {
+    // Wurde die Karte inzwischen verkauft oder bebaut, steht eine andere auf dem Spiel
+    if ((e.what === 'zurueck' || e.what === 'abgeben') && !e.lost) { const cards = B.loose(game, c); if (!cards.includes(e.i)) { if (cards.length) e.i = any(cards); else e.what = 'razzia'; save(); } }
+    const to = last.color === c ? BANK : last.color, who = to === BANK ? 'die Bank' : last.name, card = e.what === 'zurueck' || e.what === 'abgeben';
+    const text = { zurueck: 'Verlierst du, geht diese Karte zurück an die Bank.', abgeben: `Verlierst du, bekommt ${who} diese Karte.`, spende: `Verlierst du, gibst du ${who} ${money(e.n)}.`, razzia: 'Emil hat eine Razzia ausgelöst. Verlierst du, musst du ins Gefängnis.' }[e.what];
+    if (!e.lost) {
+      if (!(await ask(c, [el('h2', {}, 'Glücksfeld: Du führst, wehr dich!'), ranks, card && tile(e.i), P(text), P('Das Spiel ist sehr schwer. Gewinnst du, behältst du alles.')], [['Spielen', true, 'main'], ['Zum Tisch', false, 'ghost']]))) return table();
+      if (await dare(c, true)) { beep(520, 660, 780); return leave('Verteidigt! Du behältst alles'); }
+      e.lost = true; save();
+    }
+    if (card) { const i = e.i, name = nameOf(i); await tell(c, 'Verloren', tile(i), P(e.what === 'zurueck' || to === BANK ? 'Leg die Besitzkarte zurück zur Bank.' : `Gib die Besitzkarte an ${who}.`)); if (!B.handOver(game, i, e.what === 'zurueck' ? BANK : to, clear)) clear(); note = `${name} ist weg`; save(); beep(300, 220); return turn(); }
+    if (e.what === 'razzia') { aim = B.JAIL; await tell(c, 'Erwischt!', P('Stell deine Figur ins Gefängnis.')); aim = null; game.event = null; B.goToJail(game); note = 'Du sitzt im Gefängnis'; save(); return turn(); }
+    const n = Math.min(e.n, p.balance); if (!n) return leave('Du hast gerade nichts zu geben');
+    if (!(await ask(c, [el('h2', {}, `Du gibst ${who} etwas ab`), el('div', { className: 'big' }, money(n))], [['Bezahlen', true, 'main'], ['Zum Tisch', false, 'ghost']]))) return table();
+    if (await must(c, to, n, () => B.transfer(game, c, to, n, 'Glücksfeld', clear))) { note = `${who === 'die Bank' ? 'Die Bank' : who} hat ${money(n)} bekommen`; turn(); }
+    return;
+  }
+
+  const small = { fund: ['Emil hat im Gebüsch eine Geldbörse gefunden und schenkt sie dir.', `+${money(500)}`], runde: ['Straßenfest! Alle bekommen etwas von der Bank.', `Je ${money(300)}`], bahn: [`Freifahrt: Du fährst kostenlos weiter zum ${nameOf(NEXT_STATION)}.`], wette: [`Emil wettet mit dir. Gewinnst du das Spiel, zahlt er ${money(800)}.`], nochmal: ['Rückenwind! Du darfst gleich noch einmal würfeln.'] }[e.what];
+  if (!(await ask(c, [el('h2', {}, `Glücksfeld: Du bist auf Platz ${place}`), ranks, P(small[0]), small[1] && el('div', { className: 'big' }, small[1])], [[e.what === 'wette' ? 'Spielen' : 'Weiter', true, 'main'], ['Zum Tisch', false, 'ghost']]))) return table();
+  if (e.what === 'fund') { B.transfer(game, BANK, c, 500, 'Fund', clear); return joy(`Gefunden: ${money(500)}`); }
+  if (e.what === 'runde') { B.payments(game, list.map((k) => ({ from: BANK, to: k.color, n: 300 })), 'Straßenfest', clear); return joy(`Alle haben ${money(300)} bekommen`); }
+  if (e.what === 'wette') { if (!(await dare(c))) return leave('Emil gewinnt die Wette, du zahlst nichts'); B.transfer(game, BANK, c, 800, 'Wette', clear); return joy(`Wette gewonnen: ${money(800)}`); }
+  if (e.what === 'nochmal') { B.encore(game, () => { game.event = null; }); note = 'Rückenwind: Würfle noch einmal'; save(); return turn(); }
+  B.ride(game, NEXT_STATION, () => { game.event = null; }); save(); beep(400, 500, 600);
+  await tell(c, 'Freifahrt!', tile(NEXT_STATION), P(`Stell deine Figur auf ${nameOf(NEXT_STATION)}.`)); turn();
 }
 
 // ---- Minispiele starten: erst erklären, dann zählen, dann spielen ----
