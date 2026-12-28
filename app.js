@@ -8,7 +8,7 @@ import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, LEVELS, levelOf, play, 
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 20; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 21; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -20,6 +20,7 @@ const store = {
 };
 let game = store.get('game', null);
 if (game?.v !== 2) game = null; // Spielstände der ersten Fassung passen nicht mehr
+if (game) game.played ??= store.get('recent', []); // Partien von vor Version 21 kennen ihre gespielten Minispiele noch nicht
 // Was auf den Besitzkarten steht, gibt man einmal ein. Danach weiß es die App.
 const board = { fields: {}, house: {}, station: [], price: {}, ...store.get('board', {}) };
 let scale = store.get('scale', 0) || defaultScale();
@@ -195,7 +196,7 @@ function setup() {
     if (ps.some((r) => r.age && !(+r.age >= 1 && +r.age <= 120))) return toast('Bitte das Alter in Jahren eingeben');
     store.set('people', Object.fromEntries(rows.map((r) => [r.color, { on: r.on, name: r.name.trim(), age: +r.age || '', seat: r.seat }]))); store.set('fixed', fixed); store.set('money', [money0.value.trim(), go0.value.trim()]);
     if (fixed) ps.sort((a, b) => around(a.seat) - around(b.seat));
-    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat })), { start: s, go: g, fixed, angle: angleNow(), options, first: Math.floor(Math.random() * ps.length) });
+    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat })), { start: s, go: g, fixed, angle: angleNow(), options, first: Math.floor(Math.random() * ps.length) }); game.played = [];
     note = ''; save(); stayAwake();
     const go2 = () => { table(); toast(`${current(game).name} fängt an`, 2500); };
     if (fixed && options.rand && !store.get('lage', null)?.size && Math.min(innerWidth, innerHeight) >= 600) align(go2); else go2();
@@ -246,7 +247,7 @@ function table() {
     type: 'button', className: 'seat' + (p === me ? ' now' : ''), style: paint(p.color), disabled: p.out, onclick: () => (p === me || game.party ? turn() : actions(p.color)),
   }, el('div', {}, el('b', {}, p.name), el('strong', {}, money(p.balance)), el('span', {}, where(p) + (opt('casino') && !p.out ? `, Casino-Level ${B.casinoOf(p).level}` : '')), p === me && el('em', {}, 'Du bist dran'))),
   el('div', { className: 'mid', id: 'mitte' },
-    btn('Rückgängig', () => { if (B.undo(game)) { note = ''; save(); table(); toast('Letzter Schritt zurückgenommen'); } }, '', { disabled: !game.undo.length }),
+    btn('Rückgängig', () => { const { played } = game; if (B.undo(game)) { game.played = played; note = ''; save(); table(); toast('Letzter Schritt zurückgenommen'); } }, '', { disabled: !game.undo.length }),
     cv, btn('Menü', menu, 'dark')));
   if (around) { box.classList.add('rim'); show(box, around); } else { show(box); drawBoard(cv); }
   offerUpdate();
@@ -540,7 +541,7 @@ async function bet(table) {
 }
 async function gamble() {
   const p = current(game), { table, id, n } = game.bet, g = GAMES.find((x) => x.id === id);
-  const r = await runGame(g, [{ ...p, age: AGES[Math.max(0, levelOf(p.age) - DOWN[table])] }], { ease: EASE[table], haste: HASTE[table] });
+  const r = await runGame(g, [{ ...p, age: AGES[Math.max(0, levelOf(p.age) - DOWN[table])] }], { ease: EASE[table], haste: HASTE[table], pool: !game.bet.swapped && GAMES.filter((x) => TABLES[table].includes(x.id) && (opt('stimme') || !STIMME.includes(x))), swapped: (to) => { Object.assign(game.bet, { id: to, swapped: true }); save(); } });
   const up = B.settleBet(game, !!r.win); save();
   if (r.win) { kaching(); beep(520, 660, 780, 1040); } else beep(300, 220);
   await tell(p.color, r.win ? 'Gewonnen!' : 'Leider verloren', el('div', { className: 'big' }, r.win ? `+${money(n)}` : `−${money(n)}`), up && P(`Level ${B.casinoOf(p).level}! Du darfst jetzt auch ${money(B.STAKES[B.casinoOf(p).level - 1])} setzen.`));
@@ -668,6 +669,11 @@ const EVENTS = {
 const any = (l) => l[Math.floor(Math.random() * l.length)];
 // Kürzlich gespielte Spiele kommen erst später wieder dran. Sitzt ein Kind bis 8 mit am Spiel,
 // sind alle Spiele gleich wahrscheinlich, sonst kommen meistens die Arcade-Spiele.
+// Welche Minispiele in dieser Partie schon dran waren. Kommt eins wieder, darf man es einmal gegen ein anderes tauschen.
+const seen = (id) => !!game?.played?.includes(id);
+const remember = (id) => { if (game && !seen(id)) { (game.played ??= []).push(id); save(); } };
+const instead = (g, pool) => { const rest = pool.filter((x) => x.id !== g.id), left = rest.filter((x) => !seen(x.id)); return any(left.length ? left : rest); };
+const eventPool = () => GAMES.filter((g) => !g.solo && (opt('stimme') || !STIMME.includes(g)));
 const tiltTime = () => opt('neigung') && hasTilt() && !stiff && Math.random() < 0.3; // nur für Spiele, die jemand allein spielt
 function freshGame(players) {
   const recent = store.get('recent', []), small = Math.min(...players.map((p) => levelOf(p.age))) < 2;
@@ -695,10 +701,10 @@ async function event(c) {
       const other = await pickPlayer(c, 'Gegen wen spielst du?');
       if (!other) return turn();
       const [a, b] = [turnOf(c), turnOf(other)], flip = wide() ? a === 1 || b === 3 || (a === 2 && b === 0) : a === 2 || (b === 0 && a !== 0), pair = [player(game, flip ? c : other), player(game, flip ? other : c)];
-      const { winner } = await runGame(freshGame(pair), pair);
+      const { winner } = await runGame(freshGame(pair), pair, { pool: eventPool() });
       return winner < 0 ? end('Gleichstand, niemand bekommt etwas') : win(pair[winner].color, 'Duell');
     }
-    const r = await runGame(freshGame([p]), [p]);
+    const r = await runGame(freshGame([p]), [p], { pool: eventPool() });
     if (e.kind === 'bonus') return r.win ? win(c, 'Gewinn') : end('Diesmal gibt es leider nichts');
     if (r.win) { beep(520, 660, 780); return end('Geschafft, die Rechnung ist erledigt'); }
     e.lost = true; save();
@@ -709,10 +715,11 @@ async function event(c) {
 
 // ---- Sonderereignisse: alle spielen gleichzeitig ----
 // Legt vor jeden Platz eine Tafel in seiner Richtung, in die Mitte die Überschrift. Auf kleinen Bildschirmen gibt es nur eine Tafel für alle.
-function around4(players, seats, mid, text, label, everyone) {
+function around4(players, seats, mid, text, label, everyone, swap) { // swap: zusätzlicher Knopf in der Mitte, liefert dann 'tausch'
   return new Promise((ok) => {
+    if (swap) mid = [...mid.filter((x) => !x.classList.contains('shot')), el('div', { className: 'again' }, P('War in eurer Partie schon dran.'), btn(swap, () => ok('tausch')))];
     const small = Math.min(innerWidth, innerHeight) < 600, ready = new Set();
-    if (small) return show(el('section', { className: 'screen sheet party' }, el('div', {}, mid, label === 'Bereit' ? text(players[0]) : players.map((p) => el('div', { className: 'chipline', style: paint(p.color) }, el('b', {}, p.name), text(p))), btn(label, ok, 'main'))));
+    if (small) return show(el('section', { className: 'screen sheet party' }, el('div', {}, mid, label === 'Bereit' ? text(players[0]) : players.map((p) => el('div', { className: 'chipline', style: paint(p.color) }, el('b', {}, p.name), text(p))), btn(label, () => ok(), 'main'))));
     const u = Math.min(innerWidth, innerHeight) / 100, pads = padsFor(seats, innerWidth / u, innerHeight / u), from = performance.now();
     const cards = players.map((p, i) => {
       const { side, x, y, w } = pads[i], b = btn(label, () => { if (performance.now() - from < 700) return; ready.add(i); beep(520); b.disabled = true; b.textContent = 'Warte auf die anderen'; if (!everyone || ready.size === players.length) ok(); }, 'main');
@@ -729,10 +736,11 @@ async function special() {
   if (!g || !s || n < 2) { game.party = null; save(); return turn(); }
   const at = players.map(seatOf), seats = at.every(Boolean) ? at : seatsFor(n), rule = s.text(money(e.n), money(e.n * 2));
   beep(392, 523, 659, 784);
-  await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true);
+  const act = await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true, seen(g.id) && !e.swapped && 'Anderes Spiel');
+  if (act === 'tausch') { Object.assign(e, { id: instead(g, partyGames()).id, swapped: true }); save(); return special(); }
   const mic = g.voice ? await openMic().catch(() => null) : null;
   if (g.voice && !mic) { deaf = true; e.id = any(RUNDE).id; save(); toast('Kein Mikrofon, darum ein anderes Spiel'); return special(); }
-  show(); const { places } = await playAll(app, g, players, { seats, tone: sound, mic }).finally(() => mic?.stop()), rank = Object.fromEntries(players.map((p, i) => [p.color, places[i]])), low = Math.max(...places); let card = null;
+  remember(g.id); show(); const { places } = await playAll(app, g, players, { seats, tone: sound, mic }).finally(() => mic?.stop()), rank = Object.fromEntries(players.map((p, i) => [p.color, places[i]])), low = Math.max(...places); let card = null;
   if (e.what === 'raub' && low > 1) {
     const to = any(players.filter((p) => rank[p.color] === 1)), from = any(players.filter((p) => rank[p.color] === low)), list = B.loose(game, from.color);
     if (list.length) card = { from: from.color, to: to.color, i: await pickCard(to.color, `Welche Karte nimmst du von ${from.name}?`, list, true) };
@@ -770,7 +778,7 @@ async function dare(c, hard) {
   }
   const table = hard ? (small ? 3 : 4) : 2, recent = store.get('recent', []), pool = tiltTime() ? NEIGUNG.map((g) => g.id) : TABLES[table].filter((id) => opt('stimme') || !STIMME.some((g) => g.id === id)), left = pool.filter((id) => !recent.includes(id)), id = any(left.length ? left : pool);
   store.set('recent', [...recent, id].slice(-20));
-  return !!(await runGame(GAMES.find((g) => g.id === id), [p], { haste: hard && !small ? 0.9 : 1 })).win;
+  return !!(await runGame(GAMES.find((g) => g.id === id), [p], { haste: hard && !small ? 0.9 : 1, pool: GAMES.filter((g) => pool.includes(g.id)) })).win;
 }
 function pickCard(c, title, list, must) {
   return new Promise((ok) => sheet(c, el('h2', {}, title), el('div', { className: 'deeds' }, list.map((i) => btn([nameOf(i), el('small', {}, game.props[i] ? `von ${player(game, game.props[i].owner).name}` : money(priceNow(i)))], () => ok(i), 'deed', { style: `--c:${GROUPS[FIELDS[i].t][1]}` }))), !must && btn('Zurück', () => ok(null), 'ghost')));
@@ -838,20 +846,21 @@ function rotsFor(players) {
   return { rots: saved[key] || start, turn(i) { const n = [...this.rots]; n[i] = (n[i] + 1) % 4; store.set('rots', { ...saved, [key]: n }); } };
 }
 async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: mit „Zurück“, liefert dann null
-  const duel = players.length === 2, ready = new Set(); let draw, sensor;
+  const duel = players.length === 2, ready = new Set(); let draw, sensor, again = !!more.pool && seen(g.id);
+  const swap = () => { again = false; g = instead(g, more.pool); store.set('recent', [...store.get('recent', []), g.id].slice(-20)); more.swapped?.(g.id); ready.clear(); beep(440, 660); draw(); };
   const stay = more.skip || await new Promise((ok) => {
     draw = () => {
       const r = rotsFor(players), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
       const card = (p, i) => {
         const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
         const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (g.tilt) sensor = openTilt(angleNow); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
-        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, duel && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), btn('Text drehen', () => { r.turn(i); draw(); }))));
+        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, again && el('div', { className: 'again' }, P('Dieses Spiel war in eurer Partie schon dran.'), btn('Anderes Spiel', swap)), duel && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), btn('Text drehen', () => { r.turn(i); draw(); }))));
       };
       show(el('section', { className: 'screen versus' + (side ? ' side' : '') }, players.map(card)));
     };
     draw(); addEventListener('resize', draw);
   });
-  removeEventListener('resize', draw); if (!stay) return null; show();
+  removeEventListener('resize', draw); if (!stay) return null; show(); remember(g.id);
   if (g.tilt) return tiltGame(g, players[0], more, sensor || openTilt(angleNow));
   if (g.voice) return voiceGame(g, players, more);
   return play(app, g, players, { rots: rotsFor(players).rots, tone: sound, ...more });
@@ -1112,7 +1121,7 @@ function offerUpdate() {
     popup('Neue Version', `Es gibt eine neue Version von ZapBank. Dafür startet die App kurz neu.${game ? ' Euer Spielstand bleibt erhalten.' : ''}`, ['Jetzt neu starten', restart, 'dark'], ['Später']);
   } else if (document.querySelector('#mitte') && !told) {
     told = true;
-    popup('Neue Version', 'Es gibt eine neue Version von ZapBank. Spielt ruhig weiter: Ihr könnt sie nach der Partie auf der Startseite laden.', ['Alles klar', null, 'dark']);
+    popup('Neue Version', 'Es gibt eine neue Version von ZapBank. Spielt ruhig weiter. Laden könnt ihr sie nach der Partie oder zwischendurch über Menü und Startseite, euer Spielstand bleibt erhalten.', ['Alles klar', null, 'dark']);
   }
 }
 let search = null; // sucht auf Knopfdruck nach einer neuen Version

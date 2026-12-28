@@ -234,3 +234,8 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .sheet.party .shot{width:min(60vw,220px);justify-self:center;border-radius:12px}
 .level { width:8rem; height:8rem; margin:.5rem auto; border-radius:50%; background:rgba(255,255,255,.25); border:3px solid currentColor; display:grid; place-items:center; }
 .level i { width:1.8rem; height:1.8rem; border-radius:50%; background:currentColor; }
+.again { display:grid; gap:.4rem; justify-items:center; margin-top:.6rem; }
+.again p { margin:0; font-size:.95rem; }
+.intro .again button, .party .again button { min-height:44px; background:#1b1420; color:#fff; }
+.heart .again { margin-top:0; gap:.3rem; }
+.heart .again p { font-size:.85rem; }
