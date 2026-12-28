@@ -52,6 +52,25 @@ function beep(...notes) {
     });
   } catch { /* ohne Ton weiter */ }
 }
+// Quaken: ein tiefer, schnarrender Ton in zwei kurzen Stößen
+function croak(f) {
+  try {
+    audio ??= new AudioContext(); audio.resume();
+    [0, 0.17].forEach((d, i) => {
+      const at = audio.currentTime + d, end = at + (i ? 0.24 : 0.13), o = audio.createOscillator(), rattle = audio.createOscillator(), depth = audio.createGain(), am = audio.createGain(), band = audio.createBiquadFilter(), g = audio.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.85, at); o.frequency.linearRampToValueAtTime(f * (i ? 1.25 : 1.05), end);
+      rattle.type = 'square'; rattle.frequency.value = 38; depth.gain.value = 0.5; am.gain.value = 0.5; rattle.connect(depth).connect(am.gain);
+      band.type = 'bandpass'; band.frequency.value = f * 4; band.Q.value = 1.4;
+      g.gain.setValueAtTime(0.001, at); g.gain.linearRampToValueAtTime(0.7, at + 0.02); g.gain.setValueAtTime(0.7, end - 0.05); g.gain.linearRampToValueAtTime(0.001, end);
+      o.connect(am).connect(band).connect(g).connect(audio.destination); for (const n of [o, rattle]) { n.start(at); n.stop(end); }
+    });
+  } catch { /* ohne Ton weiter */ }
+}
+// Kurze Ansage für Kinder, die noch nicht lesen
+function speak(text) {
+  try { const s = new SpeechSynthesisUtterance(text); s.lang = 'de-DE'; s.rate = 0.95; speechSynthesis.cancel(); speechSynthesis.speak(s); } catch { /* ohne Stimme weiter */ }
+}
+const sound = (v, kind) => (kind === 'quak' ? croak(v) : kind === 'say' ? speak(v) : beep(v));
 const stayAwake = () => navigator.wakeLock?.request('screen').catch(() => {});
 document.addEventListener('visibilitychange', () => { if (!document.hidden && game) stayAwake(); });
 
@@ -491,7 +510,7 @@ async function runGame(g, players) {
     show(el('section', { className: 'screen versus' }, players.length === 2 ? [card(players[0], true), card(players[1], false)] : card(players[0], isTurned(players[0].color))));
   });
   show();
-  const r = await play(app, g, players, { turned: isTurned(players[0].color), tone: (f) => beep(f) });
+  const r = await play(app, g, players, { turned: isTurned(players[0].color), tone: sound });
   return r;
 }
 function practice() {

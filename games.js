@@ -222,18 +222,37 @@ export const GAMES = [
       };
     } },
 
-  { id: 'frosch', name: 'Froschkonzert', how: 'Schau und hör zu: Welche Frösche quaken? Tippe sie in derselben Reihenfolge an.', secs: [60, 55, 50, 50], goal: [3, 3, 3, 3],
+  { id: 'frosch', name: 'Froschkonzert', how: 'Erst zuhören: Welche Frösche quaken? Wenn alle auftauchen und es hell wird, bist du dran. Tippe sie in derselben Reihenfolge an.', secs: [70, 60, 52, 50], goal: [3, 3, 3, 3],
     make(a) {
-      const L = a.lv, n = [3, 4, 4, 5][L], pace = [900, 750, 600, 460][L]; let len = [1, 2, 3, 4][L], seq, at, from, sung = -1, lit = -1, off = 0;
-      const r = rounds(a, () => { seq = [...Array(len)].map(() => int(0, n - 1)); at = 0; from = a.t + 500; sung = -1; });
-      const spots = () => grid(a, n, 0.2, 0.92), listen = () => a.t > from + seq.length * pace, sing = (i, ms) => { lit = i; off = a.t + ms; a.tone([262, 330, 392, 494, 587][i]); };
+      const L = a.lv, n = [3, 4, 4, 5][L], pace = [1200, 900, 650, 480][L], SKIN = ['#8ccf3f', '#f5c12e', '#ef7d9d', '#8fb8f0', '#f0924a'], DIM = ['#4f7d3c', '#8f7a37', '#8a5668', '#587599', '#8d6142'];
+      let len = [1, 2, 3, 4][L], seq = null, again = false, at, from, sung, lit = -1, off = 0, open = 0, hush = 0; // open: ab wann der Spieler dran ist
+      const r = rounds(a, () => { if (!again) seq = [...Array(len)].map(() => int(0, n - 1)); again = false; at = 0; from = a.t + [1300, 1000, 700, 500][L]; sung = -1; open = 0; lit = -1; if (L < 2) a.tone('Hör zu!', 'say'); });
+      const spots = () => grid(a, n, 0.32, 0.94), sing = (i, ms) => { lit = i; off = a.t + ms; a.tone([150, 190, 235, 290, 350][i], 'quak'); };
       return {
-        down(p) { if (r.busy || !listen()) return; spots().some((q, i) => { if (!near(p, q, q.s * 0.46)) return false; sing(i, 250); if (i === seq[at]) { if (++at === seq.length) { a.ok(q.x, q.y); len++; r.next(800); } } else { a.bad(q.x, q.y); r.next(900); } return true; }); },
-        step() { r.step(); if (r.busy) return; const k = floor((a.t - from) / pace); if (k >= 0 && k < seq.length && k !== sung) { sung = k; sing(seq[k], pace * 0.6); } },
+        down(p) {
+          if (r.busy) return; if (!open) { hush = a.t + 700; return; } // zu früh kostet nichts
+          spots().some((q, i) => { if (!near(p, q, q.s * 0.48)) return false; sing(i, 350); if (i === seq[at]) { if (++at === seq.length) { a.ok(q.x, q.y, true); len++; r.next(1100); } } else { a.bad(q.x, q.y); again = L < 2; r.next(1100); } return true; });
+        },
+        step() {
+          r.step(); if (r.busy || open) return; const k = floor((a.t - from) / pace);
+          if (k >= 0 && k < seq.length && k !== sung) { sung = k; sing(seq[k], pace * 0.65); }
+          if (k >= seq.length) { open = a.t; a.tone(784); if (L < 2) a.tone('Jetzt du!', 'say'); }
+        },
         draw() {
-          const { c, w, h, u, t } = a; c.fillStyle = '#1f6f78'; c.fillRect(0, 0, w, h); for (let i = 0; i < 9; i++) oval(c, (i * 173) % w, (i * 97) % h, u * 14, u * 2, 'rgba(255,255,255,.12)');
-          spots().forEach((q, i) => { const s = q.s / 100, on = lit === i && t < off; c.save(); c.translate(q.x, q.y); c.scale(s, s); oval(c, 0, 26, 46, 18, '#2f9a4c'); poly(c, [[0, 26], [50, 14], [50, 34]], '#1f6f78'); oval(c, 0, 4, 32, 26, ['#8ccf3f', '#f5c12e', '#ef7d9d', '#8fb8f0', '#f0924a'][i]); if (on) circle(c, 0, 18, 20, '#fff3c4'); for (const x of [-16, 16]) { circle(c, x, -20, 12, ['#8ccf3f', '#f5c12e', '#ef7d9d', '#8fb8f0', '#f0924a'][i]); circle(c, x, -21, 8, '#fff'); circle(c, x, -20, 4, '#1b1420'); } c.strokeStyle = '#1b1420'; c.lineWidth = 3; c.beginPath(); if (on) c.ellipse(0, 2, 12, 8, 0, 0, TAU); else c.arc(0, -4, 16, 0.4, 2.7); c.stroke(); c.restore(); });
-          if (!r.busy) a.text(listen() ? 'Jetzt du!' : 'Zuhören …', w / 2, h * 0.15, u * 8);
+          const { c, w, h, u, t } = a, up = open ? min(1, (t - open) / 250) : 0; c.fillStyle = up ? '#36b0b8' : '#123f52'; c.fillRect(0, 0, w, h); for (let i = 0; i < 9; i++) oval(c, (i * 173) % w, (i * 97) % h, u * 14, u * 2, 'rgba(255,255,255,.12)');
+          spots().forEach((q, i) => {
+            const s = q.s / 100, on = lit === i && t < off, awake = on || up > 0, rise = on ? 1 : up, hop = up && !r.busy ? abs(sin(t / 260 + i)) * 5 : 0; c.save(); c.translate(q.x, q.y); c.scale(s, s);
+            oval(c, 0, 28, 46, 16, '#2f9a4c'); poly(c, [[0, 28], [50, 18], [50, 36]], up ? '#36b0b8' : '#123f52'); if (on) circle(c, 0, -2, 48, 'rgba(255,243,170,.35)');
+            c.save(); c.beginPath(); c.rect(-60, -90, 120, 122); c.clip(); c.translate(0, (1 - rise) * 26 - hop);
+            const skin = (awake ? SKIN : DIM)[i]; oval(c, 0, 4, 32, 26, skin); if (on) { circle(c, 0, 20, 19 + sin(t / 25) * 3, '#fff3c4'); }
+            for (const x of [-16, 16]) { circle(c, x, -20, 12, skin); if (awake) { circle(c, x, -21, 8, '#fff'); circle(c, x, -20, 4, '#1b1420'); } else { c.strokeStyle = '#1b1420'; c.lineWidth = 3; c.beginPath(); c.arc(x, -22, 6, 0.3, 2.8); c.stroke(); } }
+            c.strokeStyle = '#1b1420'; c.lineWidth = 3; if (on) oval(c, 0, 0, 14, 9, '#7a1f2e'); else if (awake) { c.beginPath(); c.arc(0, -4, 16, 0.4, 2.7); c.stroke(); } c.restore();
+            if (on) { box(c, -30, -66, 60, 24, 12, '#fff'); poly(c, [[-6, -44], [8, -44], [0, -34]], '#fff'); c.font = '800 17px Rubik, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#1b1420'; c.fillText('Quak!', 0, -53); }
+            c.restore();
+          });
+          if (r.busy) return;
+          const y = a.h * 0.21, k = up ? 1 + sin(t / 160) * 0.04 : t < hush ? 1.15 : 1, bw = min(w * 0.9, u * 74) * k, bh = u * 17 * k; box(c, w / 2 - bw / 2, y - bh / 2, bw, bh, bh / 2, up ? '#ffd23e' : '#0b2a38'); a.text(up ? 'Jetzt du!' : t < hush ? 'Psst, erst hören!' : 'Zuhören …', w / 2, y, u * (up ? 11 : 8) * k, up ? '#1b1420' : '#cfe6ee');
+          if (up) { c.strokeStyle = '#ffd23e'; c.lineWidth = u * 4; c.strokeRect(0, 0, w, h); }
         },
       };
     } },
