@@ -67,12 +67,18 @@ export const TEMPO = [
   { name: 'Blitz', text: 'Harte Ereignisse, doppelte Steuern. Die Mieten steigen ab Runde 3.', mins: { 2: 75, 3: 90, 4: 100 }, luck: 0.25, party: [0.4, 0.5], gap: 1, hard: 2.5, tax: 2, bill: 3, bonus: 0.6, kinds: [0.4, 0.55], duel: true, krach: [25, 45], fever: 3, land: [4, 2, 1], up: [3, 2, 5] },
   { name: 'Turbo', text: 'Gnadenlos: ständig Sonderereignisse, dreifache Steuern. Die Mieten steigen ab Runde 2 jede Runde.', mins: { 2: 55, 3: 75, 4: 90 }, luck: 0.2, party: [0.5, 0.6], gap: 0.7, hard: 4, tax: 3, bill: 5, bonus: 0.5, kinds: [0.35, 0.45], duel: true, krach: [35, 60], fever: 3, land: [4, 3, 2], up: [2, 1, 8] },
 ];
-export const tempoOf = (g) => TEMPO[g.tempo] || TEMPO[0];
+// Endspurt: Ist die geschätzte Spielzeit um, steigt g.final alle paar Minuten um eins. Es geht um immer mehr, und die Verlierer zahlen an den Sieger.
+export const STEP = 6, TOP = 6, limitOf = (g) => (TEMPO[g.tempo] || TEMPO[0]).mins[Math.max(2, g.players.length)] * 60000;
+export const stageOf = (g) => ((g.clock || 0) < limitOf(g) ? 0 : Math.min(TOP, 1 + Math.floor((g.clock - limitOf(g)) / (STEP * 60000))));
+export function tempoOf(g) {
+  const t = TEMPO[g.tempo] || TEMPO[0], s = g.final; if (!s) return t;
+  return { ...t, final: s, party: [0.7, 0.7], gap: 0.5, hard: t.hard * (1 + s * 0.5), tax: t.tax * (1 + s * 0.5), bill: t.bill * (1 + s), kinds: [0.7, 0.8], duel: true, krach: t.krach.map((k, i) => Math.min(90, k + s * (i ? 15 : 10))) };
+}
 export const scaled = (n, k) => (k === 1 ? n : Math.max(100, Math.round((n * k) / 100) * 100));
 // Mietfaktor: steigt in halben Schritten, je länger die Partie dauert
 export function rentUp(g) {
-  const { up } = tempoOf(g); if (!up) return 1; const round = Math.floor((g.count || 0) / g.players.length) + 1;
-  return Math.min(up[2], 1 + 0.5 * Math.max(0, Math.floor((round - up[0]) / up[1]) + 1));
+  const { up } = tempoOf(g), more = 1 + (g.final || 0) * 0.5; if (!up) return more; const round = Math.floor((g.count || 0) / g.players.length) + 1;
+  return more * Math.min(up[2], 1 + 0.5 * Math.max(0, Math.floor((round - up[0]) / up[1]) + 1));
 }
 export const player = (g, color) => g.players.find((p) => p.color === color);
 export const current = (g) => g.players[g.turn];
@@ -149,7 +155,7 @@ export function roll(g, dice) {
 function advance(g, p, steps) {
   g.passed = p.pos + steps >= 40;
   p.pos = (p.pos + steps) % 40;
-  if (g.passed) book(g, BANK, p.color, g.go, 'Los');
+  if (g.passed && !g.final) book(g, BANK, p.color, g.go, 'Los'); // im Endspurt gibt es für „Los“ kein Geld mehr
   g.phase = 'land';
 }
 // Nach dem Ausbruchsspiel. Frei heißt: normal würfeln. Sonst ist der Zug vorbei.
@@ -181,8 +187,9 @@ export function goToJail(g) { change(g, () => { arrest(current(g)); g.again = fa
 // Feld ist erledigt. Bei einem Pasch darf derselbe Spieler noch einmal.
 export function settleField(g) { g.phase = g.again && !current(g).jail && !current(g).out ? 'roll' : 'end'; }
 // games: Kennungen der Spiele für alle. Mit ihnen kann nach dem Zug ein Sonderereignis kommen, frühestens nach einer Runde und einem Zug.
-export function nextTurn(g, games) {
+export function nextTurn(g, games, final = 0) {
   change(g, () => {
+    if (final > (g.final || 0)) g.final = final;
     g.count = (g.count || 0) + 1; g.since = (g.since || 0) + 1; if (g.fever && --g.fever.left <= 0) g.fever = null;
     do g.turn = (g.turn + 1) % g.players.length; while (current(g).out);
     g.phase = 'roll'; g.doubles = 0; g.again = false; g.dice = null; g.visited = false; g.bet = null;
@@ -331,9 +338,9 @@ export const encore = (g, extra) => change(g, () => { g.phase = 'roll'; extra?.(
 // n: Betrag, er wächst mit der Spieldauer
 export const SPECIALS = {
   steuer: { name: 'Steuerprüfung', text: (m) => `Alle zahlen ${m} an die Bank. Nur der Sieger nicht.` },
-  topf: { name: 'Alles im Topf', text: (m) => `Jeder zahlt ${m} ein. Der Sieger bekommt die Hälfte vom Topf, den Rest behält die Bank.` },
-  zeche: { name: 'Die Zeche bitte', text: (m, m2) => `Wer Letzter wird, zahlt ${m2} an die Bank.` },
-  krach: { name: 'Börsenkrach', text: (m, m2, t) => `Alle verlieren ${t.krach[0]} Prozent ihres Geldes, der Letzte sogar ${t.krach[1]}. Nur der Sieger verliert nichts.` },
+  topf: { name: 'Alles im Topf', text: (m, m2, t) => t.final ? `Jeder zahlt ${m} ein. Der Sieger bekommt alles.` : `Jeder zahlt ${m} ein. Der Sieger bekommt die Hälfte vom Topf, den Rest behält die Bank.` },
+  zeche: { name: 'Die Zeche bitte', text: (m, m2, t) => `Wer Letzter wird, zahlt ${m2} an ${t.final ? 'den Sieger' : 'die Bank'}.` },
+  krach: { name: 'Börsenkrach', text: (m, m2, t) => t.final ? `Alle geben dem Sieger ${t.krach[0]} Prozent ihres Geldes, der Letzte sogar ${t.krach[1]}.` : `Alle verlieren ${t.krach[0]} Prozent ihres Geldes, der Letzte sogar ${t.krach[1]}. Nur der Sieger verliert nichts.` },
   fieber: { name: 'Mietfieber', text: (m, m2, t) => `${LAPS[t.fever]} lang zahlen alle doppelte Miete. Nur der Sieger zahlt normal.` },
   raub: { name: 'Kartenraub', text: () => 'Der Sieger sucht sich eine Karte vom Letzten aus.' },
   pfand: { name: 'Pfändung', text: () => 'Der Letzte gibt eine Besitzkarte an die Bank zurück.' },
@@ -353,7 +360,7 @@ export function nextGame(played = [], groups, avoid = []) {
 }
 export function plan(g, games) {
   const all = alive(g), free = freeFields(g).length, cards = all.every((p) => loose(g, p.color).length), rounds = (g.count || 0) / all.length;
-  const pool = ['steuer', 'topf', 'zeche', 'krach', 'razzia', Object.keys(g.props).length > 4 && 'fieber', cards && 'raub', cards && 'pfand', ...(free > all.length ? Array(free > 14 ? 5 : 2).fill('land') : [])].filter(Boolean).filter((k) => k !== g.lastParty);
+  const pool = ['steuer', 'topf', 'zeche', 'krach', 'razzia', Object.keys(g.props).length > 4 && 'fieber', cards && 'raub', cards && 'pfand', ...(free > all.length ? Array(free > 14 ? 5 : 2).fill('land') : [])].filter(Boolean).filter((k) => (!g.final || ['topf', 'zeche', 'krach', 'raub'].includes(k)) && k !== g.lastParty);
   const what = some(pool), used = g.played || [], id = nextGame(used, [games]);
   g.lastParty = what; // again: war schon dran, dann darf man einmal tauschen
   return { what, id, again: used.includes(id), n: scaled(Math.min(3000, Math.round(5 + rounds * 1.5) * 100), tempoOf(g).hard) };
@@ -364,12 +371,14 @@ export function settleParty(g, places, card) {
   return change(g, () => {
     const { what, n } = g.party, all = alive(g), low = Math.max(...all.map((p) => places[p.color])), said = Object.fromEntries(all.map((p) => [p.color, 'Für dich ändert sich nichts.'])); g.party = null;
     if (low === 1) { for (const p of all) said[p.color] = 'Gleichstand! Nichts passiert.'; return said; }
-    const top = all.filter((p) => places[p.color] === 1), rest = all.filter((p) => places[p.color] > 1), lost = rest.filter((p) => places[p.color] === low), last = some(lost), title = SPECIALS[what].name, T = tempoOf(g);
-    const pay = (p, m) => { const v = Math.min(m, p.balance); if (v > 0) book(g, p.color, BANK, v, title); said[p.color] = `Du zahlst ${money(v)}.`; return v; };
+    const top = all.filter((p) => places[p.color] === 1), rest = all.filter((p) => places[p.color] > 1), lost = rest.filter((p) => places[p.color] === low), last = some(lost), title = SPECIALS[what].name, T = tempoOf(g); let sum = 0;
+    const pay = (p, m) => { const v = Math.min(m, p.balance); if (v > 0) book(g, p.color, BANK, v, title); said[p.color] = `Du zahlst ${money(v)}.`; sum += v;
+      if (g.final && v < m) { const i = some(loose(g, p.color)), to = some(top); if (i !== undefined) { g.props[i].owner = to.color; said[p.color] += ` Dazu geht ${FIELDS[i].name} an ${to.name}.`; } } return v; };
     if (what === 'steuer') rest.forEach((p) => pay(p, n));
     if (what === 'zeche') lost.forEach((p) => pay(p, n * 2));
     if (what === 'krach') rest.forEach((p) => pay(p, Math.round((p.balance * (T.krach[lost.includes(p) ? 1 : 0] / 100)) / 100) * 100));
-    if (what === 'topf') { const pot = all.reduce((s, p) => s + pay(p, n), 0), win = Math.floor(pot / 2 / top.length / 10) * 10; for (const p of top) if (win > 0) { book(g, BANK, p.color, win, title); said[p.color] = `Du bekommst ${money(win)} aus dem Topf.`; } }
+    if (what === 'topf') { const pot = (g.final ? rest : all).reduce((s, p) => s + pay(p, n), 0), win = g.final ? 0 : Math.floor(pot / 2 / top.length / 10) * 10; for (const p of top) if (win > 0) { book(g, BANK, p.color, win, title); said[p.color] = `Du bekommst ${money(win)} aus dem Topf.`; } }
+    if (g.final && sum) for (const p of top) { const win = Math.floor(sum / top.length / 10) * 10; if (win > 0) { book(g, BANK, p.color, win, title); said[p.color] = `Du bekommst ${money(win)} von den anderen.`; } }
     if (what === 'fieber') { g.fever = { safe: top.map((p) => p.color), left: all.length * T.fever }; for (const p of all) said[p.color] = top.includes(p) ? 'Du zahlst weiter normale Miete.' : `Du zahlst ${['', 'eine Runde', 'zwei Runden', 'drei Runden'][T.fever]} lang doppelte Miete.`; }
     if (what === 'razzia') { if (!last.jail) Object.assign(last, { pos: JAIL, jail: true, tries: 0 }); said[last.color] = 'Stell deine Figur ins Gefängnis.'; }
     if (what === 'pfand') { const i = some(loose(g, last.color)); if (i !== undefined) { delete g.props[i]; said[last.color] = `Gib die Karte ${FIELDS[i].name} an die Bank.`; } }
@@ -377,4 +386,11 @@ export function settleParty(g, places, card) {
     if (what === 'land') { const free = freeFields(g).sort(() => Math.random() - 0.5); for (const p of [...all].sort((a, b) => places[a.color] - places[b.color])) { const got = free.splice(0, T.land[top.includes(p) ? 0 : lost.includes(p) ? 2 : 1]); for (const i of got) g.props[i] = { owner: p.color, houses: 0, mort: false, paid: FIELDS[i].price }; said[p.color] = got.length ? `Nimm dir: ${got.map((i) => FIELDS[i].name).join(', ')}.` : 'Du bekommst diesmal nichts.'; } }
     return said;
   });
+}
+
+// Im Endspurt ist raus, wer weder Geld noch Karten hat. Ab Stufe KO auch, wer Letzter wird und am wenigsten besitzt. worth: Besitz je Farbe
+export const KO = 3;
+export function outOf(g, places, worth) {
+  if (!g.final) return []; const all = alive(g), low = Math.max(...all.map((p) => places[p.color])), least = Math.min(...all.map((p) => worth[p.color]));
+  return all.filter((p) => places[p.color] > 1 && ((p.balance <= 0 && !propsOf(g, p.color).length) || (g.final >= KO && places[p.color] === low && worth[p.color] === least)));
 }
