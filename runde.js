@@ -274,10 +274,10 @@ export const seatsFor = (n) => (n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 
 
 // players: 2 bis 4, seats in derselben Reihenfolge, bots: Nummern, die Emil spielt
 // Ergebnis: { places } mit dem Platz je Spieler ab 1. Gleicher Platz heißt Gleichstand.
-export function playAll(root, game, players, { seats = seatsFor(players.length), tone = () => {}, bots = [], mic = null } = {}) {
+export function playAll(root, game, players, { seats = seatsFor(players.length), tone = () => {}, bots = [], mic = null, probe = false } = {}) {
   return new Promise((resolve) => {
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv); const c = cv.getContext('2d'), n = players.length;
-    const s = { c, n, ps: players, lv: players.map((p) => (p.age <= 5 ? 0 : p.age <= 8 ? 1 : p.age <= 13 ? 2 : 3)), neon: players.map((p) => NEON[p.color]), score: Array(n).fill(0), alive: Array(n).fill(true), t: 0, tone, hearts: 0, bots, mic };
+    const s = { c, n, ps: players, lv: players.map((p) => (p.age <= 5 ? 0 : p.age <= 8 ? 1 : p.age <= 13 ? 2 : 3)), neon: players.map((p) => NEON[p.color]), score: Array(n).fill(0), alive: Array(n).fill(true), t: 0, tone, hearts: 0, bots, mic, probe }, part = probe ? 0.5 : 1; // Proberunde: halb so lang
     const left = Array(n).fill(0), notes = Array(n).fill(null), down = Array(n).fill(0), botDown = Array(n).fill(false), held = new Map(), bits = []; let clock = -3000, over = null, places = null, last = 0, beat = 4, raf, g;
     const fit = () => {
       const q = min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, u = min(w, h) / 100; s.q = q; s.u = u; cv.width = w * q; cv.height = h * q; if (g) return; // Die Fläche bleibt während des Spiels, wie sie ist
@@ -298,20 +298,20 @@ export function playAll(root, game, players, { seats = seatsFor(players.length),
     const frame = (now) => {
       let dt = min(50, last ? now - last : 16); last = now;
       if (clock < 0) { clock += dt; const k = Math.ceil(-clock / 1000); if (k < beat) { beat = k; tone(440); } if (clock >= 0) down.forEach((v, i) => { if (v) press(i, true); }); }
-      else for (; dt > 0; dt -= 17) { const d = min(17, dt); clock += d; if (over === null) step(d); if (over === null && clock > game.secs * 1000) s.end(); for (let i = bits.length; i--;) { const b = bits[i]; b.x += (b.vx * d) / 1000; b.y += (b.vy * d) / 1000; b.q -= d / 700; if (b.q <= 0) bits.splice(i, 1); } }
+      else for (; dt > 0; dt -= 17) { const d = min(17, dt); clock += d; if (over === null) step(d); if (over === null && clock > game.secs * 1000 * part) s.end(); for (let i = bits.length; i--;) { const b = bits[i]; b.x += (b.vx * d) / 1000; b.y += (b.vy * d) / 1000; b.q -= d / 700; if (b.q <= 0) bits.splice(i, 1); } }
       draw(); if (over !== null && clock - over > 2600) { cancelAnimationFrame(raf); for (const k of ['pointerup', 'pointercancel']) removeEventListener(k, stop); removeEventListener('resize', fit); cv.remove(); return resolve({ places, score: [...s.score] }); }
       raf = requestAnimationFrame(frame);
     };
     const text = (t, x, y, size, f, room) => { c.font = `800 ${size}px Rubik, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = f; c.fillText(t, x, y, room); };
     const draw = () => {
       c.setTransform(s.q * s.u, 0, 0, s.q * s.u, 0, 0); c.save(); g.draw(); c.restore(); for (const b of bits) { c.globalAlpha = b.q; circle(c, b.x, b.y, 0.5 + b.q, b.f); } c.globalAlpha = 1;
-      if (clock < 0) { circle(c, s.x, s.y, 13, 'rgba(27,20,32,.78)'); text(String(Math.ceil(-clock / 1000)), s.x, s.y + 0.8, 17, '#fff'); } else if (over === null) { const k = 1 - clock / (game.secs * 1000), f = { x: 0, y: 0, w: s.W, h: s.H }; if (k < 0.25) { c.strokeStyle = '#ffd23e'; c.lineWidth = 1.4; c.strokeRect(f.x + 0.5, f.y + 0.5, f.w - 1, f.h - 1); } }
+      if (clock < 0) { circle(c, s.x, s.y, 13, 'rgba(27,20,32,.78)'); text(String(Math.ceil(-clock / 1000)), s.x, s.y + 0.8, 17, '#fff'); if (probe) { box(c, s.x - 21, s.y + 15, 42, 9, 4.5, '#ffd23e'); text('Proberunde', s.x, s.y + 19.8, 6, '#1b1420'); } } else if (over === null) { const k = 1 - clock / (game.secs * 1000 * part), f = { x: 0, y: 0, w: s.W, h: s.H }; if (k < 0.25) { c.strokeStyle = '#ffd23e'; c.lineWidth = 1.4; c.strokeRect(f.x + 0.5, f.y + 0.5, f.w - 1, f.h - 1); } }
       s.pads.forEach((p, i) => {
         const col = COLORS[players[i].color], call = over === null && clock >= 0 && g.now?.() === i, on = down[i] > 0 || (call && floor(clock / 350) % 2 === 0), w = p.w, e = over !== null, best = e && places[i] === 1; c.save(); c.translate(p.x, p.y); c.rotate((p.side * TAU) / 4); c.globalAlpha = s.alive[i] || e ? 1 : 0.45;
         box(c, -w / 2, -DEEP / 2, w, DEEP + 6, 5, '#1b1420'); box(c, -w / 2 + 0.9, -DEEP / 2 + 0.9 + (on ? 0.8 : 0), w - 1.8, DEEP + 6, 4.2, best ? '#ffd23e' : col.bg); if (on) box(c, -w / 2 + 0.9, -DEEP / 2 + 1.7, w - 1.8, DEEP + 6, 4.2, 'rgba(255,255,255,.35)');
         const warn = over === null && clock >= 0 ? g.warn?.(i) : 0; if (warn) box(c, -w / 2 + 0.9, -DEEP / 2 + 0.9, w - 1.8, DEEP + 6, 4.2, warn > 1 ? '#ff3b30' : '#ffd23e');
         const ink = warn ? (warn > 1 ? '#fff' : '#1b1420') : best ? '#1b1420' : col.ink, note = notes[i] && s.t - notes[i].at < 900 && !e ? notes[i].text : '';
-        if (e) { const all = places.every((v) => v === 1); text(all ? 'Gleichstand' : best ? 'Gewonnen!' : `${places[i]}. Platz`, 0, 0.6, 7, ink, w - 4); }
+        if (e) { const all = places.every((v) => v === 1); text(probe ? (all ? 'Probe vorbei!' : best ? 'Vorne!' : `${places[i]}. Platz`) : all ? 'Gleichstand' : best ? 'Gewonnen!' : `${places[i]}. Platz`, 0, 0.6, 7, ink, w - 4); }
         else if (call) text('Du bist dran!', 0, 0.6, 6, ink, w - 4);
         else if (warn) text(warn > 1 ? 'Loslassen!' : 'Achtung, Kurve!', 0, 0.6, 6, ink, w - 4);
         else if (note) text(note, 0, 0.6, 6.4, players[i].color === 'orange' ? ink : '#ffd23e', w - 4);

@@ -8,7 +8,7 @@ import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, LEVELS, levelOf, play, 
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 25; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 26; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -341,6 +341,11 @@ const colorBtn = (p, onclick) => btn(p.name, onclick, 'colored', { style: paint(
 const ask = (color, kids, options) => new Promise((ok) => sheet(color, kids, options.map(([t, v, cls]) => btn(t, () => ok(v), cls))));
 const tell = (color, title, ...kids) => ask(color, [el('h2', {}, title), ...kids], [['Weiter', true, 'main']]);
 const P = (t) => el('p', {}, t);
+// Guthaben, wo Geld ausgegeben wird. Mit Preis auch, was danach übrig bleibt.
+const funds = (color, cost = 0) => {
+  const have = player(game, color).balance, rest = have - cost;
+  return el('p', { className: 'funds' }, el('span', {}, 'Guthaben ', el('b', {}, money(have))), cost > 0 && el('span', { className: rest < 0 ? 'short' : '' }, rest < 0 ? 'Es fehlen ' : 'Danach ', el('b', {}, money(Math.abs(rest)))));
+};
 
 function pickPlayer(color, title) {
   const others = B.alive(game).filter((p) => p.color !== color);
@@ -390,7 +395,7 @@ function scanScreen(color, home, title, sub, ...buttons) {
   const hint = el('p', { role: 'status' }, 'Karte nur halb auflegen, Pfeil nach innen. Der Silberstreifen bleibt neben dem Bildschirm.');
   const box = el('section', { className: 'screen scan' + (narrow ? ' narrow' : ''), style: paint(color) },
     home ? own() : [!narrow && [ghost('l', '▶'), ghost('r', '◀')], !flat && [ghost('t', '▼'), ghost('b', '▲')]],
-    el('div', { className: `r${home?.side ?? 0}${home ? ' own' : ''}` }, el('h2', {}, title), sub && el('div', { className: 'big', style: 'font-size:clamp(28px,6vmin,56px)' }, sub), hint, buttons));
+    el('div', { className: `r${home?.side ?? 0}${home ? ' own' : ''}` }, el('h2', {}, title), sub && [el('div', { className: 'big', style: 'font-size:clamp(28px,6vmin,56px)' }, sub[0]), sub[1]], hint, buttons));
   const dots = [];
   show(box);
   return {
@@ -415,11 +420,11 @@ function cardSeat(p) {
   const cost = (v) => busy.filter((b) => Math.abs(b - v * size) < near).length * 10 + Math.abs(v - at);
   return { side: s.side, at: [at, ...Array.from({ length: 13 }, (_, k) => 0.14 + k * 0.06)].sort((a, b) => cost(a) - cost(b))[0] };
 }
-function askCard({ expect, title, sub }) {
+function askCard({ expect, title, cost }) {
   return new Promise((resolve) => {
     let reader; const home = cardSeat(player(game, expect));
     const end = (v) => { reader.stop(); resolve(v); }; // Weiter geht es erst, wenn die Karte weg ist. Sonst drückt sie auf dem nächsten Bild Knöpfe.
-    const ui = scanScreen(expect, home, title, sub, btn('Ohne Karte bestätigen', () => end(true)), btn('Abbrechen', () => end(false)));
+    const ui = scanScreen(expect, home, title, [money(cost), funds(expect, cost)], btn('Ohne Karte bestätigen', () => end(true)), btn('Abbrechen', () => end(false)));
     reader = new CardReader({
       scale, home: home?.side, expect, onPoints: ui.points, onHint: (h) => { ui.hint.className = ''; ui.hint.textContent = HINTS[h]; },
       onCard: (card) => {
@@ -469,7 +474,7 @@ function turn() {
   if (game.phase === 'land') return land();
   if (game.bet) return gamble();
   if (game.phase === 'bail') {
-    return sheet(c, el('h2', {}, 'Drei Versuche sind verbraucht'), P(`Du zahlst jetzt ${money(BAIL)} Kaution und ziehst dann ${game.dice ? `${game.dice[0] + game.dice[1]} Felder` : 'normal'}.`),
+    return sheet(c, el('h2', {}, 'Drei Versuche sind verbraucht'), P(`Du zahlst jetzt ${money(BAIL)} Kaution und ziehst dann ${game.dice ? `${game.dice[0] + game.dice[1]} Felder` : 'normal'}.`), funds(c, BAIL),
       btn('Kaution zahlen', bail, 'main'), extras(c));
   }
   if (game.phase === 'end') {
@@ -477,7 +482,7 @@ function turn() {
       btn('Zug beenden', () => { B.nextTurn(game, opt('sonder') && partyGames().map((g) => g.id)); note = ''; save(); if (game.party) return special(); table(); toast(`${current(game).name} ist dran`); }, 'main'), extras(c));
   }
   if (p.jail) {
-    return sheet(c, el('h2', {}, 'Du sitzt im Gefängnis'), P(`Versuch ${p.tries + 1} von ${MAX_TRIES}: Such dir einen Weg aus. ${p.tries + 1 < MAX_TRIES ? 'Klappt Ausbruch oder Pasch nicht, sitzt du eine Runde länger.' : 'Klappt es diesmal nicht, musst du die Kaution zahlen.'}`),
+    return sheet(c, el('h2', {}, 'Du sitzt im Gefängnis'), P(`Versuch ${p.tries + 1} von ${MAX_TRIES}: Such dir einen Weg aus. ${p.tries + 1 < MAX_TRIES ? 'Klappt Ausbruch oder Pasch nicht, sitzt du eine Runde länger.' : 'Klappt es diesmal nicht, musst du die Kaution zahlen.'}`), funds(c),
       el('div', { className: 'acts' }, btn('Ausbruch wagen', jailbreak, 'main'), btn('Auf Pasch würfeln', throwNow), btn(`Kaution: ${money(BAIL)}`, bail)), extras(c));
   }
   sheet(c, el('h2', {}, game.again ? 'Pasch! Noch einmal' : `${p.name}, du bist dran`), note && P(note), el('div', { className: 'big' }, money(p.balance)), P(`Du stehst auf: ${where(p)}`), B.rentUp(game) > 1 && P(`Alle Mieten sind gerade mal ${String(B.rentUp(game)).replace('.', ',')}.`),
@@ -540,14 +545,14 @@ function casino() {
   const p = current(game), k = B.casinoOf(p), top = k.level === B.STAKES.length;
   sheet(p.color, el('h2', {}, 'Emils Casino'), el('div', { className: 'steps', role: 'img', 'aria-label': `Level ${k.level} von ${B.STAKES.length}` }, B.STAKES.map((_, i) => el('i', { className: i < k.level ? 'on' : '' }, '★'))),
     P(`Level ${k.level}. ${top ? 'Dir stehen alle Tische offen.' : `Noch ${B.WINS - k.wins} ${B.WINS - k.wins === 1 ? 'Sieg' : 'Siege'} mit ${money(B.STAKES[k.level - 1])} bis Level ${k.level + 1}.`}`),
-    P('Wähl deinen Einsatz. Gewinnst du das Spiel, bekommst du das Doppelte zurück. Je höher der Einsatz, desto schwerer das Spiel.'),
+    P('Wähl deinen Einsatz. Gewinnst du das Spiel, bekommst du das Doppelte zurück. Je höher der Einsatz, desto schwerer das Spiel.'), funds(p.color),
     el('div', { className: 'chips' }, B.STAKES.map((n, i) => btn([money(n), el('small', {}, i < k.level ? ['ganz leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer'][i] : `ab Level ${i + 1}`)], () => bet(i), '', { style: `--c:${CHIPS[i]}`, disabled: i >= k.level || p.balance < n }))),
     btn('Lieber nicht', turn, 'ghost'));
   app.firstChild.classList.add('casino');
 }
 async function bet(table) {
   const c = current(game).color, recent = store.get('recent', []), pool = TABLES[table].filter((id) => opt('stimme') || !STIMME.some((g) => g.id === id)), left = pool.filter((id) => !recent.includes(id)), id = any(left.length ? left : pool);
-  if (!(await askCard({ expect: c, title: 'Karte auflegen für deinen Einsatz', sub: money(B.STAKES[table]) }))) return casino();
+  if (!(await askCard({ expect: c, title: 'Karte auflegen für deinen Einsatz', cost: B.STAKES[table] }))) return casino();
   if (B.placeBet(game, table, id)) { store.set('recent', [...recent, id].slice(-20)); save(); kaching(); }
   turn();
 }
@@ -576,7 +581,7 @@ async function must(color, to, n, apply) {
     if (a === 'props') holdings(color, turn); else if (a === 'trade') deal(color, turn); else if (a === 'out') broke(color, to); else table();
     return false;
   }
-  if (!(await askCard({ expect: color, title: 'Karte auflegen zum Bezahlen', sub: money(n) }))) { turn(); return false; }
+  if (!(await askCard({ expect: color, title: 'Karte auflegen zum Bezahlen', cost: n }))) { turn(); return false; }
   if (!apply()) { turn(); return false; }
   save(); kaching();
   return true;
@@ -597,7 +602,7 @@ async function land() {
   if (l.kind === 'rent') return rent(c, i, l.owner);
   if (l.kind === 'tax') {
     const t = B.tempoOf(game), n = B.scaled(priceNow(i), t.tax);
-    const a = await ask(c, [el('h2', {}, 'Steuern sind fällig'), el('div', { className: 'big' }, money(n)), t.tax > 1 && P(`Tempo ${t.name}: ${money(priceNow(i))} mal ${String(t.tax).replace('.', ',')}`)], [['Bezahlen', 1, 'main'], ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']]);
+    const a = await ask(c, [el('h2', {}, 'Steuern sind fällig'), el('div', { className: 'big' }, money(n)), t.tax > 1 && P(`Tempo ${t.name}: ${money(priceNow(i))} mal ${String(t.tax).replace('.', ',')}`), funds(c, n)], [['Bezahlen', 1, 'main'], ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']]);
     if (a === 2) { await changePrice(c, i, `Wie hoch ist die ${nameOf(i)}?`); return land(); }
     if (!a) return table();
     if (await must(c, BANK, n, () => B.transfer(game, c, BANK, n, 'Steuer', () => B.settleField(game)))) { note = `Du hast ${money(n)} Steuern gezahlt`; turn(); }
@@ -609,7 +614,7 @@ async function land() {
 
 async function offer(c, i) {
   const n = priceNow(i), name = nameOf(i);
-  const a = await ask(c, [el('h2', {}, 'Dieses Feld ist noch frei'), tile(i), P(`Es kostet ${money(n)}. Du hast ${money(player(game, c).balance)}.`)],
+  const a = await ask(c, [el('h2', {}, 'Dieses Feld ist noch frei'), tile(i), funds(c, n)],
     [[`Kaufen für ${money(n)}`, 'buy', 'main'], ['Versteigern', 'auction'], ['Nicht kaufen', 'no', 'ghost'], ['Preis ändern', 'price', 'ghost'], ['Feld benennen', 'name', 'ghost'], ['Zum Tisch', '', 'ghost']]);
   if (a === 'no') { done(`${name} bleibt frei`); return turn(); }
   if (a === 'name') { await rename(c, i); return turn(); }
@@ -617,7 +622,7 @@ async function offer(c, i) {
   if (a === 'auction') return auction(i);
   if (!a) return table();
   if (player(game, c).balance < n) { toast('Dafür reicht dein Geld nicht', 2500); return turn(); }
-  if (await askCard({ expect: c, title: 'Karte auflegen zum Kaufen', sub: money(n) }) && B.buy(game, c, i, n)) { kaching(); done(`Nimm dir die Besitzkarte ${name}`); }
+  if (await askCard({ expect: c, title: 'Karte auflegen zum Kaufen', cost: n }) && B.buy(game, c, i, n)) { kaching(); done(`Nimm dir die Besitzkarte ${name}`); }
   turn();
 }
 function rename(color, i) {
@@ -643,7 +648,7 @@ async function rent(c, i, owner) {
   }
   if (game.fever && !game.fever.safe.includes(c)) { n *= 2; why += '. Mietfieber: alles doppelt!'; }
   const up = B.rentUp(game); if (up > 1) { n = Math.round((n * up) / 10) * 10; why += `. Tempo ${B.tempoOf(game).name}: Mieten mal ${String(up).replace('.', ',')}`; }
-  const a = await ask(c, [el('h2', {}, `Miete an ${o.name}`), tile(i), el('div', { className: 'big' }, money(n)), P(why)], [['Bezahlen', 1, 'main'], list && ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']].filter(Boolean));
+  const a = await ask(c, [el('h2', {}, `Miete an ${o.name}`), tile(i), el('div', { className: 'big' }, money(n)), P(why), funds(c, n)], [['Bezahlen', 1, 'main'], list && ['Betrag ändern', 2, 'ghost'], ['Zum Tisch', 0, 'ghost']].filter(Boolean));
   if (a === 2) { const m = await amount(c, `Miete für ${nameOf(i)} ${FIELDS[i].street ? housesText(slot) : `bei ${slot + 1} ${slot ? 'Bahnhöfen' : 'Bahnhof'}`}?`, `Bisher: ${money(list[slot])}`); if (m) { list[slot] = m; saveBoard(); } return rent(c, i, owner); }
   if (!a) return table();
   if (await must(c, owner, n, () => B.transfer(game, c, owner, n, 'Miete', () => B.settleField(game)))) { note = `${o.name} hat ${money(n)} Miete bekommen`; turn(); }
@@ -669,7 +674,7 @@ function auction(i) {
     clearInterval(timer);
     if (!lead) { done('Niemand hat geboten, das Feld bleibt frei'); return turn(); }
     beep(520, 660, 780);
-    if (await askCard({ expect: lead.color, title: `${lead.name} bekommt ${nameOf(i)}`, sub: money(bid) }) && B.buy(game, lead.color, i, bid, 'Versteigerung')) done(`${lead.name} bekommt die Besitzkarte ${nameOf(i)}`);
+    if (await askCard({ expect: lead.color, title: `${lead.name} bekommt ${nameOf(i)}`, cost: bid }) && B.buy(game, lead.color, i, bid, 'Versteigerung')) done(`${lead.name} bekommt die Besitzkarte ${nameOf(i)}`);
     turn();
   }, 1000);
 }
@@ -733,9 +738,11 @@ async function event(c) {
 
 // ---- Sonderereignisse: alle spielen gleichzeitig ----
 // Legt vor jeden Platz eine Tafel in seiner Richtung, in die Mitte die Überschrift. Auf kleinen Bildschirmen gibt es nur eine Tafel für alle.
-function around4(players, seats, mid, text, label, everyone, swap) { // swap: zusätzlicher Knopf in der Mitte, liefert dann 'tausch'
+function around4(players, seats, mid, text, label, everyone, { swap, probe, tested } = {}) { // swap und probe: Knöpfe in der Mitte, liefern 'tausch' und 'probe'
   return new Promise((ok) => {
     if (swap) mid = [...mid.filter((x) => !x.classList.contains('shot')), el('div', { className: 'again' }, P('War in eurer Partie schon dran.'), btn(swap, () => ok('tausch')))];
+    const born = performance.now(); if (probe) mid = [...mid, btn('Erst testen', () => { if (performance.now() - born >= 700) ok('probe'); }, 'probe')];
+    if (tested) mid = [...mid, P('Jetzt zählt es!')];
     const small = Math.min(innerWidth, innerHeight) < 600, ready = new Set();
     if (small) return show(el('section', { className: 'screen sheet party' }, el('div', {}, mid, label === 'Bereit' ? text(players[0]) : players.map((p) => el('div', { className: 'chipline', style: paint(p.color) }, el('b', {}, p.name), text(p))), btn(label, () => ok(), 'main'))));
     const u = Math.min(innerWidth, innerHeight) / 100, pads = padsFor(seats, innerWidth / u, innerHeight / u), from = performance.now();
@@ -755,10 +762,11 @@ async function special() {
   if (g.voice && !opt('stimme')) { e.id = instead(g, RUNDE).id; e.again = false; save(); return special(); } // inzwischen im Menü ausgeschaltet
   const at = players.map(seatOf), seats = at.every(Boolean) ? at : seatsFor(n), rule = s.text(money(e.n), money(e.n * 2), B.tempoOf(game));
   beep(392, 523, 659, 784);
-  const act = await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true, e.again && !e.swapped && 'Anderes Spiel');
+  const act = await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how)], 'Bereit', true, { swap: e.again && !e.swapped && 'Anderes Spiel', probe: !tried(g), tested: tried(g) });
   if (act === 'tausch') { Object.assign(e, { id: instead(g, partyGames()).id, swapped: true }); save(); return special(); }
   const mic = g.voice ? await openMic().catch(() => null) : null;
   if (g.voice && !mic) { deaf = true; e.id = any(RUNDE).id; save(); toast('Kein Mikrofon, darum ein anderes Spiel'); return special(); }
+  if (act === 'probe') { store.set('probe', attempt(g)); show(); await playAll(app, g, players, { seats, tone: sound, mic, probe: true }).finally(() => mic?.stop()); return special(); }
   remember(g.id); show(); const { places } = await playAll(app, g, players, { seats, tone: sound, mic }).finally(() => mic?.stop()), rank = Object.fromEntries(players.map((p, i) => [p.color, places[i]])), low = Math.max(...places); let card = null;
   if (e.what === 'raub' && low > 1) {
     const to = any(players.filter((p) => rank[p.color] === 1)), from = any(players.filter((p) => rank[p.color] === low)), list = B.loose(game, from.color);
@@ -864,23 +872,33 @@ function rotsFor(players) {
   const at = game?.fixed ? players.map((p) => turnOf(p.color)) : wide() && game ? [0, 0] : [2, 0], start = at[0] === at[1] && (!wide() || at[0] % 2) ? (wide() ? [1, 3] : [2, 0]) : at, key = `${wide() ? 'quer' : 'hoch'}${start.join('')}`, saved = store.get('rots', {});
   return { rots: saved[key] || start, turn(i) { const n = [...this.rots]; n[i] = (n[i] + 1) % 4; store.set('rots', { ...saved, [key]: n }); } };
 }
+// Proberunde: vor jedem Spiel in der Partie einmal, halb so lang und ohne Wertung. Gemerkt je Zug und Spiel, damit Neuladen keine zweite schenkt.
+const attempt = (g) => [game?.count || 0, game?.turn, game?.log.length, g.id].join();
+const tried = (g) => store.get('probe', '') === attempt(g);
 async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: mit „Zurück“, liefert dann null
   const duel = players.length === 2, ready = new Set(); let draw, sensor, again = !!more.pool && seen(g.id);
-  const born = performance.now(), early = () => performance.now() - born < 900; // Ein Doppeltipp vom Bild davor darf die Anleitung nicht wegdrücken
+  const born = performance.now(), early = () => performance.now() - born < 900, tested = !more.back && tried(g); // Ein Doppeltipp vom Bild davor darf die Anleitung nicht wegdrücken
   const swap = () => { if (early()) return; again = false; g = instead(g, more.pool); store.set('recent', [...store.get('recent', []), g.id].slice(-20)); more.swapped?.(g.id); ready.clear(); beep(440, 660); draw(); };
   const stay = more.skip || await new Promise((ok) => {
     draw = () => {
       const r = rotsFor(players), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
       const card = (p, i) => {
         const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
-        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (early()) return; if (g.tilt) sensor = openTilt(angleNow); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
-        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, again && el('div', { className: 'again' }, P('Dieses Spiel war in eurer Partie schon dran.'), btn('Anderes Spiel', swap)), duel && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), btn('Text drehen', () => { r.turn(i); draw(); }))));
+        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(angleNow); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
+        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), tested && P('Die Probe ist vorbei. Jetzt zählt es!'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, !more.back && !tried(g) && btn('Erst testen', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(angleNow); beep(520); ok('probe'); }, 'probe'), again && el('div', { className: 'again' }, P('Dieses Spiel war in eurer Partie schon dran.'), btn('Anderes Spiel', swap)), duel && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), btn('Text drehen', () => { r.turn(i); draw(); }))));
       };
       show(el('section', { className: 'screen versus' + (side ? ' side' : '') }, players.map(card)));
     };
     draw(); addEventListener('resize', draw);
   });
-  removeEventListener('resize', draw); if (!stay) return null; show(); remember(g.id);
+  removeEventListener('resize', draw); if (!stay) return null; show();
+  if (stay === 'probe') {
+    store.set('probe', attempt(g)); await perform(g, players, { ...more, probe: true }, sensor);
+    return runGame(g, players, { ...more, pool: again ? more.pool : null }); // neue Anleitung, neue Zufallswerte
+  }
+  remember(g.id); return perform(g, players, more, sensor);
+}
+function perform(g, players, more, sensor) {
   if (g.tilt) return tiltGame(g, players[0], more, sensor || openTilt(angleNow));
   if (g.voice) return voiceGame(g, players, more);
   return play(app, g, players, { rots: rotsFor(players).rots, tone: sound, ...more });
@@ -893,7 +911,7 @@ async function tiltGame(g, p, more, opening) {
   try {
     if (s) { s.turn = store.get('neigung', 0); await holdIt(s, p, rot); } else await tell(p.color, 'Mit dem Finger', P('Der Neigungssensor ist nicht erlaubt oder nicht da.'), P(g.touch));
     show(); const r = await play(app, g, [p], { rots: [rot], tone: sound, ...more, tilt: s });
-    if (s && lageNow() && game) await tell(p.color, r.win ? 'Geschafft!' : 'Diesmal nicht geschafft', P('Leg das Gerät wieder in die Brettmitte, so wie vorher. Der Pfeil muss auf deine Figur zeigen.'));
+    if (s && lageNow() && game && !more.probe) await tell(p.color, r.win ? 'Geschafft!' : 'Diesmal nicht geschafft', P('Leg das Gerät wieder in die Brettmitte, so wie vorher. Der Pfeil muss auf deine Figur zeigen.'));
     return r;
   } finally { s?.stop(); }
 }
@@ -1040,7 +1058,7 @@ function place(color) {
 }
 function holdings(color, back) {
   const list = B.propsOf(game, color);
-  sheet(color, el('h2', {}, 'Besitz'), !list.length && P('Noch keine Besitzkarten.'),
+  sheet(color, el('h2', {}, 'Besitz'), funds(color), !list.length && P('Noch keine Besitzkarten.'),
     el('div', { className: 'deeds' }, list.map((i) => { const o = game.props[i]; return btn([nameOf(i), el('small', {}, o.mort ? 'Hypothek' : o.houses ? housesText(o.houses).slice(4) : B.ownsGroup(game, color, i) && FIELDS[i].street ? 'Farbe komplett' : '')], () => deed(color, i, back), 'deed', { style: `--c:${GROUPS[FIELDS[i].t][1]}` }); })),
     btn('Zurück', back, 'ghost'));
 }
@@ -1065,16 +1083,17 @@ function values(color, i, back) {
 async function deed(color, i, back) {
   const o = game.props[i], f = FIELDS[i], cost = board.house[f.t], full = B.ownsGroup(game, color, i), p = player(game, color);
   const again = () => deed(color, i, back);
-  const a = await ask(color, [tile(i), P(o.mort ? 'Auf diesem Feld liegt eine Hypothek.' : f.street ? `Das Feld steht ${housesText(o.houses)} da.${full ? '' : ' Bauen geht erst, wenn dir die ganze Farbe gehört.'}` : 'Hier kann man nicht bauen.')],
+  const price = o.mort ? info(i).unmort : B.canBuild(game, i) ? cost : 0;
+  const a = await ask(color, [tile(i), funds(color, price), P(o.mort ? 'Auf diesem Feld liegt eine Hypothek.' : f.street ? `Das Feld steht ${housesText(o.houses)} da.${full ? '' : ' Bauen geht erst, wenn dir die ganze Farbe gehört.'}` : 'Hier kann man nicht bauen.')],
     [B.canBuild(game, i) && [`${o.houses === 4 ? 'Hotel' : 'Haus'} bauen${cost ? ` für ${money(cost)}` : ''}`, 'build', 'main'], B.canSell(game, i) && [`${o.houses === 5 ? 'Hotel' : 'Haus'} verkaufen${cost ? ` für ${money(Math.floor(cost / 2))}` : ''}`, 'sell'],
-      !o.mort && !B.groupBuilt(game, i) && ['Hypothek aufnehmen', 'mort'], o.mort && ['Hypothek auslösen', 'redeem'], ['Feld benennen', 'name', 'ghost'], ['Preis und Mieten ändern', 'values', 'ghost'], ['Zurück', '', 'ghost']].filter(Boolean));
+      !o.mort && !B.groupBuilt(game, i) && ['Hypothek aufnehmen', 'mort'], o.mort && [`Hypothek auslösen${price ? ` für ${money(price)}` : ''}`, 'redeem'], ['Feld benennen', 'name', 'ghost'], ['Preis und Mieten ändern', 'values', 'ghost'], ['Zurück', '', 'ghost']].filter(Boolean));
   if (!a) return holdings(color, back);
   if (a === 'name') await rename(color, i);
   if (a === 'values') return values(color, i, again);
   const paid = async (n, run, text) => {
     if (!n) return;
     if (p.balance < n) return toast('Dafür reicht dein Geld nicht', 2500);
-    if (await askCard({ expect: color, title: 'Karte auflegen zum Bezahlen', sub: money(n) }) && run()) { save(); kaching(); if (text) await tell(color, text); }
+    if (await askCard({ expect: color, title: 'Karte auflegen zum Bezahlen', cost: n }) && run()) { save(); kaching(); if (text) await tell(color, text); }
   };
   if (a === 'build') { const n = await houseCost(color, i); await paid(n, () => B.build(game, i, n), o.houses === 4 ? `Stell ein Hotel auf ${nameOf(i)} und nimm die vier Häuser weg` : `Stell ein Haus auf ${nameOf(i)}`); }
   if (a === 'sell') { const n = await houseCost(color, i); if (n && B.sell(game, i, n)) { save(); beep(520); await tell(color, o.houses === 5 ? 'Nimm das Hotel weg und stell vier Häuser hin' : 'Nimm ein Haus vom Brett'); } }
@@ -1094,13 +1113,13 @@ async function deal(a, back) {
   };
   const text = () => (cash ? `${(cash > 0 ? A : Z).name} zahlt ${money(Math.abs(cash))} dazu` : 'Ohne Geld');
   for (;;) {
-    const r = await ask(a, [el('h2', {}, `Handel mit ${Z.name}`), side(A), side(Z), P(text())], [[`${A.name} zahlt etwas dazu`, 'a'], [`${Z.name} zahlt etwas dazu`, 'b'], ['Vorschlag zeigen', 'ok', 'main'], ['Abbrechen', '', 'ghost']]);
+    const r = await ask(a, [el('h2', {}, `Handel mit ${Z.name}`), side(A), funds(a, Math.max(0, cash)), side(Z), funds(b, Math.max(0, -cash)), P(text())], [[`${A.name} zahlt etwas dazu`, 'a'], [`${Z.name} zahlt etwas dazu`, 'b'], ['Vorschlag zeigen', 'ok', 'main'], ['Abbrechen', '', 'ghost']]);
     if (!r) return back();
     if (r !== 'ok') { cash = ((await amount(a, 'Wie viel kommt dazu?')) || 0) * (r === 'a' ? 1 : -1); continue; }
     const [x, y] = [[...give[a]], [...give[b]]], names = (l) => l.map(nameOf).join(', ') || 'nichts';
     if (!x.length && !y.length && !cash) { toast('Wählt erst etwas aus'); continue; }
     if ((cash > 0 ? A : Z).balance < Math.abs(cash)) { toast('Dafür reicht das Geld nicht'); continue; }
-    if (await ask(b, [el('h2', {}, `${Z.name}, bist du einverstanden?`), P(`Du bekommst: ${names(x)}`), P(`Du gibst: ${names(y)}`), P(text())], [['Einverstanden', true, 'main'], ['Nein', false, 'ghost']])) {
+    if (await ask(b, [el('h2', {}, `${Z.name}, bist du einverstanden?`), P(`Du bekommst: ${names(x)}`), P(`Du gibst: ${names(y)}`), P(text()), funds(b, Math.max(0, -cash))], [['Einverstanden', true, 'main'], ['Nein', false, 'ghost']])) {
       if (B.trade(game, a, b, x, y, cash)) { save(); kaching(); await tell(a, 'Abgemacht!', P('Tauscht jetzt die Besitzkarten.')); }
       return back();
     }

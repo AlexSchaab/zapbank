@@ -21,11 +21,12 @@ const label = (c, s, x, y, size, f, fit) => { c.font = `800 ${size}px Rubik, sys
 
 // players: ein Spieler oder zwei (der erste sitzt oben oder links). rots: Drehung je Spieler in Vierteldrehungen.
 // Ergebnis: allein { win, score }, im Duell { winner: 0, 1 oder -1 }
-export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {}, ease = 1, haste = 1, mic = null, tilt = null, open = false } = {}) {
+export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {}, ease = 1, haste = 1, mic = null, tilt = null, open = false, probe = false } = {}) {
   return new Promise((resolve) => {
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv);
     const c = cv.getContext('2d'), duel = players.length === 2, lvs = players.map((p) => levelOf(p.age)), TIME = max(...lvs.map((l) => secsOf(game, l))) * 1000 * haste;
-    const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, ease, mic, tilt, open, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
+    const LIMIT = TIME * (probe ? 0.5 : 1); // Proberunde: gleiches Spiel, halb so lang
+    const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, LIMIT, probe, ease, mic, tilt, open, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
     const view = game.shared ? sharedView(me) : splitView(me);
     let last = 0, raf, beat = 4;
     const fit = () => { const q = min(devicePixelRatio || 1, 2); me.W = cv.clientWidth; me.H = cv.clientHeight; me.q = q; cv.width = me.W * q; cv.height = me.H * q; view.fit(); };
@@ -43,7 +44,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
       if (me.t < 0) { me.t += dt; const n = Math.ceil(-me.t / 1000); if (n < beat) { beat = n; tone(440); } } else {
         // schnelle Bälle brauchen kleine Schritte
         for (; dt > 0; dt -= 17) { const d = min(17, dt); me.t += d; if (live()) view.step(d); }
-        if (me.t >= TIME && !me.end) view.timeUp();
+        if (me.t >= LIMIT && !me.end) { if (probe) me.finish({ probe, winner: -1, s: 'Probe vorbei!' }); else view.timeUp(); }
       }
       c.setTransform(me.q, 0, 0, me.q, 0, 0); view.draw();
       if (me.end && me.t - me.end.at > 1900) {
@@ -57,7 +58,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
 }
 
 function splitView(me) {
-  const { c, game, duel, lvs, tone, TIME } = me;
+  const { c, game, duel, lvs, tone, TIME, LIMIT } = me;
   const arenas = me.players.map((p, i) => {
     const a = { c, mic: me.mic, tilt: me.tilt, lv: lvs[i], p, t: 0, score: 0, fx: [], tone, rot: me.rots[i] || 0, neon: NEON[p.color], goal: duel ? Math.ceil((game.goal[lvs[i]] * TIME) / (secsOf(game, lvs[i]) * 1000)) : Math.ceil(game.goal[lvs[i]] * me.ease) };
     if (me.open) a.goal = 1e9; // Stimmduell nacheinander: so viele Punkte wie möglich
@@ -98,10 +99,10 @@ function splitView(me) {
         c.save(); c.beginPath(); c.rect(a.cx - a.rw / 2, a.cy - a.rh / 2, a.rw, a.rh); c.clip();
         c.translate(a.cx, a.cy); c.rotate((a.rot * TAU) / 4); c.translate(-a.pw / 2, -a.ph / 2); c.scale(a.k, a.k); c.save(); a.g.draw(); c.restore();
         for (const f of a.fx) { const q = (me.t - f.at) / 800, x = min(a.w * 0.85, max(a.w * 0.15, f.x)), y = max(a.h * 0.16, f.y - q * a.u * 14); c.globalAlpha = max(0, 1 - q); c.lineJoin = 'round'; c.font = `800 ${a.u * 8}px Rubik, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.strokeStyle = '#1b1420'; c.lineWidth = a.u * 2; c.strokeText(f.s, x, y); a.text(f.s, x, y, a.u * 8, f.f); c.globalAlpha = 1; }
-        const col = COLORS[a.p.color], h = a.size * 1.9, left = max(0, 1 - max(0, me.t) / TIME); box(c, 0, 0, a.w, h, 0, col.bg);
+        const col = COLORS[a.p.color], h = a.size * 1.9, left = max(0, 1 - max(0, me.t) / LIMIT); box(c, 0, 0, a.w, h, 0, col.bg);
         a.text(`${a.p.name}: ${a.score}${(duel && game.most) || me.open ? '' : ` von ${a.goal}`}`, a.w / 2, a.size, a.size, col.ink);
         c.fillStyle = '#1b1420'; c.fillRect(0, h, a.w, a.u * 1.4); c.fillStyle = '#ffd23e'; c.fillRect((a.w * (1 - left)) / 2, h, a.w * left, a.u * 1.4);
-        if (me.t < 0 || me.end) { c.fillStyle = 'rgba(27,20,32,.6)'; c.fillRect(0, a.top, a.w, a.h); const e = me.end; a.text(e ? (duel ? (e.winner < 0 ? 'Gleichstand!' : arenas[e.winner] === a ? 'Gewonnen!' : 'Knapp daneben') : e.s) : String(Math.ceil(-me.t / 1000)), a.w / 2, a.h * 0.55, a.u * (e ? 13 : 28)); }
+        if (me.t < 0 || me.end) { c.fillStyle = 'rgba(27,20,32,.6)'; c.fillRect(0, a.top, a.w, a.h); const e = me.end; a.text(e ? (duel && !e.probe ? (e.winner < 0 ? 'Gleichstand!' : arenas[e.winner] === a ? 'Gewonnen!' : 'Knapp daneben') : e.s) : String(Math.ceil(-me.t / 1000)), a.w / 2, a.h * 0.55, a.u * (e ? 13 : 28)); if (me.probe && !e) a.text('Proberunde', a.w / 2, a.h * 0.55 + a.u * 21, a.u * 8, '#ffd23e'); }
         c.restore();
       }
       if (duel) { c.fillStyle = '#1b1420'; if (me.W > me.H) c.fillRect(me.W / 2 - 2, 0, 4, me.H); else c.fillRect(0, me.H / 2 - 2, me.W, 4); }
@@ -111,7 +112,7 @@ function splitView(me) {
 
 // Gemeinsames Feld: x läuft immer entlang der langen Seite von Spieler 0 zu Spieler 1, die Breite ist 100.
 function sharedView(me) {
-  const { c, game, duel, tone, TIME } = me, ps = duel ? me.players : [{ name: 'Emil', color: me.players[0].color === 'orange' ? 'blau' : 'orange' }, me.players[0]];
+  const { c, game, duel, tone, LIMIT } = me, ps = duel ? me.players : [{ name: 'Emil', color: me.players[0].color === 'orange' ? 'blau' : 'orange' }, me.players[0]];
   const rots = duel ? me.rots : [me.rots[0], me.rots[0]], lv = duel ? me.lvs : [me.lvs[0], me.lvs[0]];
   const s = { c, B: 100, L: 150, t: 0, ps, lv, ai: !duel, score: [0, 0], neon: ps.map((p) => NEON[p.color]), tone, to: game.to };
   let base = 0, flip = false; // allein sitzt der Spieler möglichst an seinem Ende
@@ -130,11 +131,12 @@ function sharedView(me) {
     draw() {
       c.save(); if (flip) { c.translate(me.W, me.H); c.rotate(Math.PI); } if (me.W > me.H) c.scale(s.k, s.k); else c.transform(0, s.k, -s.k, 0, me.W, 0);
       c.save(); s.g.draw(); c.restore();
-      const left = max(0, 1 - max(0, me.t) / TIME), w = s.L * left; c.fillStyle = '#ffd23e'; for (const y of [0, 99]) c.fillRect((s.L - w) / 2, y, w, 1);
+      const left = max(0, 1 - max(0, me.t) / LIMIT), w = s.L * left; c.fillStyle = '#ffd23e'; for (const y of [0, 99]) c.fillRect((s.L - w) / 2, y, w, 1);
       for (const i of [0, 1]) { c.globalAlpha = 0.55; s.text(String(s.score[i]), s.L / 2 + (i ? 9 : -9), 50, 13, s.neon[i], i); c.globalAlpha = 1; }
       if (me.t < 0 || me.end) {
         c.fillStyle = 'rgba(15,10,25,.55)'; c.fillRect(0, 0, s.L, 100); const e = me.end;
-        for (const i of duel ? [0, 1] : [1]) s.text(e ? (duel ? (e.winner < 0 ? 'Gleichstand!' : e.winner === i ? 'Gewonnen!' : 'Knapp daneben') : e.s) : String(Math.ceil(-me.t / 1000)), s.L * (duel ? 0.24 + i * 0.52 : 0.5), 50, e ? 9 : 24, '#fff', i);
+        for (const i of duel ? [0, 1] : [1]) s.text(e ? (duel && !e.probe ? (e.winner < 0 ? 'Gleichstand!' : e.winner === i ? 'Gewonnen!' : 'Knapp daneben') : e.s) : String(Math.ceil(-me.t / 1000)), s.L * (duel ? 0.24 + i * 0.52 : 0.5), 50, e ? 9 : 24, '#fff', i);
+        if (me.probe && !e) for (const i of duel ? [0, 1] : [1]) { const [x, y] = [[0, 17], [-17, 0], [0, -17], [17, 0]][(rots[i] + (me.W > me.H ? 0 : 3) + (flip ? 2 : 0)) % 4]; s.text('Proberunde', s.L * (duel ? 0.24 + i * 0.52 : 0.5) + x, 50 + y, 7, '#ffd23e', i); }
       }
       c.restore();
     },

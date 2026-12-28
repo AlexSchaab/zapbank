@@ -227,9 +227,9 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .party .heart{position:absolute;inset:0;margin:auto;width:min(40vw,34vmin);height:max-content;display:grid;gap:8px;text-align:center;justify-items:center}
 .party .heart h2{font-size:clamp(24px,5vmin,46px);color:#ffd23e}
 .party .heart .shot{width:min(100%,25vmin);border-radius:14px}
-.party .place{position:absolute;background:var(--bg);color:var(--fg);border-radius:18px;padding:7px 14px 9px;display:grid;gap:2px;align-content:space-between;text-align:center;font-size:clamp(13px,1.95vmin,20px);line-height:1.25;overflow:hidden}
+.party .place{position:absolute;background:var(--bg);color:var(--fg);border-radius:18px;padding:5px 14px 6px;display:grid;gap:1px;align-content:space-between;text-align:center;font-size:clamp(13px,1.95vmin,20px);line-height:1.25;overflow:hidden}
 .party .place p{margin:0;font-size:inherit}
-.party .place .main{background:#ffd23e;color:#1b1420;min-height:46px;padding:4px 10px;font-size:1.2em}
+.party .place .main{background:#ffd23e;color:#1b1420;min-height:38px;padding:3px 10px;font-size:1.2em}
 .party .chipline{background:var(--bg);color:var(--fg);border-radius:12px;padding:8px 12px}
 .sheet.party .shot{width:min(60vw,220px);justify-self:center;border-radius:12px}
 .level { width:8rem; height:8rem; margin:.5rem auto; border-radius:50%; background:rgba(255,255,255,.25); border:3px solid currentColor; display:grid; place-items:center; }
@@ -253,3 +253,10 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .los[hidden] { display:block; visibility:hidden; animation:none; }
 @keyframes los { from { transform:scale(.3); } }
 @media (prefers-reduced-motion:reduce) { .los { animation:none; } }
+/* Proberunde */
+.intro button.probe,.party .heart button.probe,.party button.probe{min-height:48px;background:rgba(0,0,0,.28);color:#fff}
+.party .heart button.probe{background:#fff;color:#1b1420}
+/* Guthaben beim Bezahlen */
+.funds{display:flex;flex-wrap:wrap;gap:4px 18px;justify-content:center;justify-self:center;padding:8px 16px;border-radius:14px;background:rgba(0,0,0,.22);color:#fff}
+.funds .short{color:#ffd23e}
+.scan .funds{padding:5px 10px;gap:0 14px;font-size:15px}

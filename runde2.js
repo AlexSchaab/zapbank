@@ -230,6 +230,7 @@ export const RUNDE2 = [
 // ---- Mit der Stimme, reihum: Ein Mikrofon hört alle, darum ist immer nur einer dran ----
 // Der eigene Knopf startet die Runde. s.mic: { level 0 bis 1, pitch() }, Emil hat eine ausgedachte Stimme.
 function takeTurns(s, rounds, limit, { begin, hear, done }) {
+  if (s.probe) { rounds = 1; limit /= 2; }
   const queue = Array.from({ length: rounds * s.n }, (_, k) => k % s.n), o = { i: queue.shift(), mode: 'warten', at: 0 };
   const next = () => { if (!queue.length) return s.end(); o.i = queue.shift(); o.mode = 'warten'; o.at = s.t; };
   Object.assign(o, {
