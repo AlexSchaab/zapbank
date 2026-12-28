@@ -86,7 +86,7 @@ export function trial(G, lv, strokes) { const it = attempt(G, lv, strokes); for 
 export function* invent(G, L, n, H) {
   for (let i = 0; ; i++) {
     const lv = G.level(L, n, H); yield; if (!lv) continue; lv.H = H; if (!G.dot && !G.straight) lv.sol = lv.sol.map(dense); if (lv.sol.some((s) => s.some((q) => q[0] < 1.5 || q[0] > 98.5 || q[1] < 1.5 || q[1] > H - 1.5 || (G.where && !G.where(lv, q)))) || (!G.dot && !G.straight && lv.sol.reduce((v, s) => v + length(s), 0) > (lv.ink || 90) - 3)) continue; // nur was man auch malen darf
-    if (!(yield* attempt(G, lv, lv.sol))) continue; yield; if (!G.live && !G.calm && (yield* attempt(G, lv, []))) continue; yield;
+    if (!(yield* attempt(G, lv, lv.sol))) continue; yield; if (!G.calm && (yield* attempt(G, lv, []))) continue; yield;
     const need = G.strict ? 4 : i < 500 ? 3 : 2; let ok = 0; for (let k = 0; k < 4; k++) { ok += yield* attempt(G, lv, wobble(lv.sol, G.wob?.[L] ?? [1.6, 1.3, 1, 0.8][L])); if (ok + 3 - k < need) break; } if (ok < need) continue;
     lv.tries = i + 1; return lv;
   }
