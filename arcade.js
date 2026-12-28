@@ -24,6 +24,7 @@ function swiper() {
   return { down(p) { o = p; }, move(p) { if (!o) return null; const dx = p.x - o.x, dy = p.y - o.y; if (max(abs(dx), abs(dy)) < 4) return null; o = p; return abs(dx) > abs(dy) ? [sign(dx), 0] : [0, sign(dy)]; } };
 }
 
+let rally = { at: -1e9 }; // gemeinsame Strecke der Flitzerbahn
 export const ARCADE = [
   // ---------- Gemeinsames Feld ----------
   { id: 'pong', name: 'Neon-Pong', shared: true, secs: 90, to: 5, how: 'Schieb deinen Balken mit dem Finger und lass den Ball nicht vorbei. Wer zuerst 5 Punkte hat, gewinnt.',
@@ -46,37 +47,6 @@ export const ARCADE = [
           night(s); for (let k = 3; k < 100; k += 8) box(c, s.L / 2 - 0.6, k, 1.2, 4, 0.6, 'rgba(255,255,255,.3)'); ring(c, s.L / 2, 50, 16, 0.5, 'rgba(255,255,255,.18)');
           trail.forEach(([x, k], i) => { c.globalAlpha = i / 40; circle(c, x, k, 2.4 * (i / 14), '#fff'); }); c.globalAlpha = 1; fx.draw();
           for (const i of [0, 1]) glow(c, X(i), y[i] - half[i] + 1.5, X(i), y[i] + half[i] - 1.5, 3, s.neon[i]); orb(c, b.x, b.y, 2.5, '#ffffff');
-        },
-      };
-    } },
-
-  { id: 'flitzer', name: 'Flitzerbahn', shared: true, secs: 90, to: 5, how: 'Halte gedrückt, um Gas zu geben. Lass vor der Kurve los, sonst fliegst du raus! Wer zuerst 5 Runden schafft, gewinnt.',
-    make(s) {
-      const { c } = s, P = pick([[[0.12, 0.2], [0.5, 0.13], [0.88, 0.2], [0.9, 0.55], [0.72, 0.5], [0.64, 0.82], [0.4, 0.86], [0.33, 0.55], [0.12, 0.7]], [[0.1, 0.25], [0.3, 0.13], [0.45, 0.42], [0.62, 0.16], [0.88, 0.18], [0.91, 0.75], [0.6, 0.86], [0.38, 0.72], [0.12, 0.85]], [[0.09, 0.5], [0.22, 0.14], [0.8, 0.14], [0.91, 0.4], [0.62, 0.48], [0.9, 0.68], [0.78, 0.88], [0.2, 0.86]]]).map(([x, y]) => [x * s.L, y * 100]);
-      const N = P.length, M = N * 40, T = [], at = (i) => { const k = floor(i / 40) % N, f = (i % 40) / 40, [a, b, d, e] = [-1, 0, 1, 2].map((o) => P[(k + o + N) % N]); return [0, 1].map((j) => 0.5 * (2 * b[j] + (d[j] - a[j]) * f + (2 * a[j] - 5 * b[j] + 4 * d[j] - e[j]) * f * f + (3 * b[j] - a[j] - 3 * d[j] + e[j]) * f ** 3)); };
-      for (let i = 0; i < M; i++) T.push(at(i)); const len = [0]; for (let i = 1; i <= M; i++) len.push(len[i - 1] + hypot(T[i % M][0] - T[i - 1][0], T[i % M][1] - T[i - 1][1])); const total = len[M];
-      const dir = T.map((p, i) => atan2(T[(i + 1) % M][1] - p[1], T[(i + 1) % M][0] - p[0])), turn = T.map((_, i) => { let d = dir[(i + 5) % M] - dir[(i - 5 + M) % M]; d = atan2(sin(d), cos(d)); return abs(d) / (len[min(M, i + 5)] - len[max(0, i - 5)] || 1); });
-      const cars = [0, 1].map((i) => ({ d: 0, v: 0, gas: 0, off: 0, lap: 0, heat: 0, lane: i ? 2.6 : -2.6 })), fx = sparks(c), grip = s.lv.map((l) => [420, 250, 180, 145][l]), top = s.lv.map((l) => [70, 82, 92, 100][l]);
-      const idx = (d) => { let a = 0, b = M; const x = d % total; while (b - a > 1) { const m = (a + b) >> 1; if (len[m] <= x) a = m; else b = m; } return a; };
-      const safe = (i, d) => { let v = top[i]; for (let o = 0; o < 26; o += 4) v = min(v, Math.sqrt((grip[i] + o * 95) / (turn[idx(d + o)] + 1e-4))); return v; };
-      const pos = (k) => { const n = idx(k.d), g = dir[n]; return [T[n][0] - sin(g) * k.lane, T[n][1] + cos(g) * k.lane, g]; };
-      const road = (w, f) => { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = 'round'; c.beginPath(); T.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.stroke(); };
-      return {
-        down(p, i) { cars[i].gas++; }, up(p, i) { cars[i].gas = max(0, cars[i].gas - 1); },
-        step(dt) {
-          const q = dt / 1000; fx.step(dt);
-          cars.forEach((k, i) => {
-            if (k.off > s.t) return; const gas = s.ai && !i ? k.v < safe(0, k.d) * [0.6, 0.74, 0.84, 0.93][s.lv[0]] : k.gas > 0;
-            k.v = clamp(k.v + (gas ? 62 : -85) * q, 0, top[i]); k.d += k.v * q; k.heat = (k.v * k.v * turn[idx(k.d)]) / grip[i];
-            if (k.heat > 1) { const [x, y] = pos(k); fx.burst(x, y, s.neon[i], 24, 55); k.off = s.t + [800, 1100, 1400, 1600][s.lv[i]]; k.v = 0; k.heat = 0; s.tone(140); }
-            if (k.d >= (k.lap + 1) * total) { k.lap++; s.point(i); }
-          });
-        },
-        draw() {
-          c.fillStyle = '#1f5a3c'; c.fillRect(0, 0, s.L, 100); for (let i = 0; i < 40; i++) circle(c, (i * 41.3) % s.L, (i * 27.1) % 100, 1.6 + (i % 3), i % 2 ? '#256b47' : '#1a4e34');
-          road(15, '#e9e2ee'); c.setLineDash([4, 4]); road(15, '#d8322f'); c.setLineDash([]); road(12.4, '#3a3546'); c.setLineDash([3, 4]); road(0.5, 'rgba(255,255,255,.5)'); c.setLineDash([]);
-          c.save(); c.translate(...T[0]); c.rotate(dir[0]); for (let a = 0; a < 2; a++) for (let b = 0; b < 6; b++) { c.fillStyle = (a + b) % 2 ? '#fff' : '#1b1420'; c.fillRect(a * 1.6, -6.2 + b * 2.07, 1.6, 2.07); } c.restore(); fx.draw();
-          cars.forEach((k, i) => { const [x, y, g] = pos(k), out = k.off > s.t; c.save(); c.translate(x, y); c.rotate(g + (out ? s.t / 90 : 0)); if (k.heat > 0.75) { c.globalAlpha = 0.5; circle(c, 0, 0, 6, '#ff5a3c'); c.globalAlpha = 1; } box(c, -4, -2.3, 8, 4.6, 1.6, '#fff'); box(c, -3.5, -1.9, 7, 3.8, 1.3, s.neon[i]); box(c, -1, -1.5, 2.6, 3, 0.7, '#1b1420'); c.restore(); });
         },
       };
     } },
@@ -179,6 +149,47 @@ export const ARCADE = [
     } },
 
   // ---------- Jeder auf seiner Hälfte ----------
+  { id: 'flitzer', name: 'Flitzerbahn', unit: true, secs: [36, 36, 48, 52], goal: [8, 11, 14, 15], how: 'Dein Auto fährt von selbst geradeaus. Linker Finger lenkt nach links, rechter Finger nach rechts. Bleib auf der Straße, weich den anderen aus und fahr durch alle Tore!',
+    make(a) {
+      // Im Duell fahren beide dieselbe Strecke und sehen den anderen als blasses Auto
+      const now = performance.now(); if (now - rally.at > 80) rally = { at: now, seed: rnd(0, 1000), cars: [] };
+      const { c } = a, L = a.lv, race = rally, V = [30, 38, 46, 54][L], HALF = [25, 20, 17, 15][L], AMP = [11, 21, 23, 22][L], GATE = [80, 90, 100, 105][L], fx = sparks(c), held = new Map(), Y = () => a.h - 27;
+      const me = { d: 0, x: 0, v: V * 0.5, tilt: 0, color: a.neon }, bend = (d) => (d < 40 ? d / 40 : 1) * AMP * (0.75 * sin(d / 37 + race.seed) + 0.25 * sin(d / 16 + race.seed * 2)), dice = (n) => { const v = sin(n * 127.1 + race.seed * 311.7) * 43758.5; return v - floor(v); };
+      me.x = bend(0); race.cars.push(me); const things = []; let next = 0, spin = 0, turbo = 0, gate = 1;
+      const add = () => { // zwischen zwei Toren: Autos, Turbo-Pfeile und auf den oberen Stufen Ölflecken
+        const d = 95 + next * [62, 50, 42, 36][L], k = dice(next), lane = (dice(next + 0.5) * 2 - 1) * (HALF - 6), kind = k < [0.45, 0.55, 0.55, 0.55][L] ? 'car' : k < 0.78 || L < 2 ? 'turbo' : 'oil';
+        things.push({ d, lane, kind, v: kind === 'car' ? V * 0.35 : 0, col: ['#e2473a', '#f5d327', '#8fd0ee', '#c98aff'][floor(dice(next + 0.7) * 4)] }); next++;
+      };
+      const side = (p) => (p.x < a.w / 2 ? -1 : 1), car = (x, y, col, tilt, ghost) => {
+        c.save(); c.globalAlpha = ghost ? 0.4 : 1; c.translate(x, y); c.rotate(tilt); oval(c, 0.7, 1.2, 4.6, 7.4, 'rgba(0,0,0,.3)'); for (const [u, v] of [[-4, -4.2], [4, -4.2], [-4, 4], [4, 4]]) box(c, u - 1.1, v - 1.8, 2.2, 3.6, 0.7, '#15101f');
+        box(c, -3.8, -7, 7.6, 14, 2.6, col); box(c, -2.8, -2.8, 5.6, 3, 1, '#1b2440'); box(c, -2.6, 3, 5.2, 1.9, 0.8, '#1b2440'); box(c, -0.7, -7, 1.4, 4, 0.4, 'rgba(255,255,255,.75)'); box(c, -4, 5.8, 8, 1.5, 0.5, '#15101f'); circle(c, -2.4, -6.2, 0.8, '#fff6c8'); circle(c, 2.4, -6.2, 0.8, '#fff6c8'); c.restore();
+      };
+      return {
+        down(p) { held.set(p.id, side(p)); }, move(p) { if (held.has(p.id)) held.set(p.id, side(p)); }, up(p) { held.delete(p.id); }, state: () => ({ me, bend, things, HALF, steer: (v) => { held.clear(); if (v) held.set(1, v); } }),
+        step(dt) {
+          const q = dt / 1000, h = [...held.values()], want = sign(h.reduce((s, v) => s + v, 0)) * 0.78; fx.step(dt); while (things.length < 8 || things.at(-1).d < me.d + a.h * 1.5) add();
+          me.tilt += clamp(want - me.tilt, -3.6 * q, 3.6 * q); const off = me.x - bend(me.d), grass = abs(off) > HALF - 2, top = a.t < spin ? V * 0.25 : grass ? V * [0.5, 0.25, 0.28, 0.25][L] : a.t < turbo ? V * 1.55 : V;
+          me.v += clamp(top - me.v, -V * 3 * q, V * 0.9 * q); me.d += me.v * q; me.x += Math.tan(me.tilt) * me.v * q; if (L < 2) me.x += (bend(me.d + 4) - me.x) * [0.6, 0.08][L] * q; // für Kleine zieht das Auto sanft zur Mitte
+          me.x = clamp(me.x, bend(me.d) - HALF - 9, bend(me.d) + HALF + 9); if (grass && random() < 0.25) fx.burst(a.w / 2 + me.x, Y() + 6, '#8a5a30', 2, 18);
+          for (const o of things) { o.d += o.v * q; if (o.hit || abs(o.d - me.d) > (o.kind === 'car' ? 12 : 8) || abs(bend(o.d) + o.lane - me.x) > (o.kind === 'car' ? 7 : 6.5)) continue; o.hit = true; if (o.kind === 'turbo') { turbo = a.t + 1300; a.tone(990); } else { spin = a.t + (o.kind === 'oil' ? 700 : 900); turbo = 0; me.v *= 0.4; fx.burst(a.w / 2 + me.x, Y() - 6, '#ffb03c', 16, 40); a.tone(140); if (o.kind === 'car') { o.v = V * 1.3; } } }
+          while (things.length && things[0].d < me.d - 60) things.shift();
+          if (me.d >= gate * GATE) { gate++; a.ok(a.w / 2 + me.x, Y() - 14); }
+        },
+        draw() {
+          const w = a.w, y0 = Y(), at = (d) => y0 - (d - me.d), mid = w / 2; box(c, 0, 0, w, a.h, 0, '#3c8f4a'); const first = floor((me.d - (a.h - y0) - 12) / 12) * 12, last = me.d + y0 + 12;
+          for (let d = first; d < last; d += 12) { if ((d / 12) % 2) box(c, 0, at(d + 12), w, 12.1, 0, '#378544'); for (const s of [-1, 1]) { const k = dice(d + s), tx = mid + bend(d) + s * (HALF + 13 + k * 26); if (k > 0.45) { oval(c, tx + 1, at(d) + 1.5, 5, 4.5, 'rgba(0,0,0,.2)'); circle(c, tx, at(d), 4.6, '#1f6b35'); circle(c, tx - 1, at(d) - 1.3, 3, '#2f8a49'); } } }
+          const edge = (o, wd, f) => { c.strokeStyle = f; c.lineWidth = wd; c.lineCap = 'butt'; c.beginPath(); for (let d = first; d <= last + 6; d += 4) c.lineTo(mid + bend(d) + o, at(d)); c.stroke(); };
+          edge(0, HALF * 2 + 3, '#fff'); for (const s of [-1, 1]) { c.setLineDash([6, 6]); c.lineDashOffset = -(at(first) % 12) ; edge(s * (HALF + 0.75), 1.6, '#d8322f'); } c.setLineDash([]); edge(0, HALF * 2, '#4a4656');
+          for (let d = first; d < last; d += 12) line(c, mid + bend(d), at(d), mid + bend(d + 5), at(d + 5), 0.8, 'rgba(255,255,255,.55)');
+          for (let g = max(1, gate - 1); g * GATE < last; g++) { const d = g * GATE, x = mid + bend(d), y = at(d), done = g < gate; for (let i = 0; i < 12; i++) for (const r of [0, 1]) box(c, x - HALF + (i * HALF) / 6, y - 2 + r * 2, HALF / 6, 2, 0, (i + r) % 2 ? '#fff' : '#1b1420'); for (const s of [-1, 1]) { box(c, x + s * HALF - 1.2, y - 7, 2.4, 9, 1, done ? '#4be07a' : '#ffd23e'); circle(c, x + s * HALF, y - 7, 2, done ? '#4be07a' : '#ffd23e'); } }
+          for (const o of things) { const x = mid + bend(o.d) + o.lane, y = at(o.d); if (y < -12 || y > a.h + 12) continue; if (o.kind === 'car') car(x, y, o.col, o.hit ? sin(a.t / 60) * 0.3 : -Math.atan((bend(o.d + 2) - bend(o.d - 2)) / -4)); else if (o.kind === 'oil') { oval(c, x, y, 6, 4, '#17131f'); oval(c, x - 1.5, y - 1, 2, 1, '#5b4f86'); } else for (let i = 0; i < 3; i++) { const g = y + 5 - i * 4 - ((a.t / 90) % 4) * 0.4; poly(c, [[x - 5, g], [x, g - 4], [x + 5, g], [x + 5, g + 2], [x, g - 2], [x - 5, g + 2]], i === floor(a.t / 130) % 3 ? '#fff' : '#4be0ff'); } }
+          for (const r of race.cars) if (r !== me && abs(r.d - me.d) < a.h) car(mid + r.x, at(r.d), r.color, r.tilt, true);
+          const px = mid + me.x; if (a.t < turbo) for (const s of [-2, 2]) poly(c, [[px + s - 1.4, y0 + 7], [px + s + 1.4, y0 + 7], [px + s, y0 + 13 + sin(a.t / 30) * 2]], '#ffb03c'); fx.draw(); car(px, y0, me.color, a.t < spin ? (a.t - spin) / 110 : me.tilt);
+          for (const s of [-1, 1]) { const on = [...held.values()].includes(s), x = s < 0 ? 11 : w - 11, y = a.h - 11; c.globalAlpha = on ? 0.95 : 0.45; circle(c, x, y, 8, on ? '#ffd23e' : '#1b1420'); poly(c, [[x + s * 4.5, y], [x - s * 2.5, y - 4.5], [x - s * 2.5, y + 4.5]], on ? '#1b1420' : '#fff'); c.globalAlpha = 1; }
+        },
+      };
+    } },
+
   { id: 'asteroiden', name: 'Asteroidensturm', unit: true, most: true, secs: 45, goal: [14, 22, 32, 42], how: 'Steuere dein Raumschiff mit dem Finger, es schießt von selbst. Große Brocken zerfallen in kleine. Grüne Kapseln geben Dreifachfeuer.',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), rocks = [], shots = []; let x = a.w / 2, tx = x, next = 300, fire = 0, triple = 0, hurt = 0, gift = null, giftAt = rnd(7000, 11000); const Y = () => a.h - 12, R = [0, 3.6, 6, 9];
