@@ -12,11 +12,12 @@ import { AUSBRUCH } from './ausbruch.js';
 import { ARCADE } from './arcade.js';
 import { MODERN } from './modern.js';
 import { KOOP, koopView } from './koop.js';
+import { OLYMPIA } from './olympia.js';
 
 export const LEVELS = ['sehr leicht', 'leicht', 'mittel', 'knifflig'];
 export const levelOf = (age) => (age <= 5 ? 0 : age <= 8 ? 1 : age <= 13 ? 2 : 3);
 export const GAMES = [...CALM, ...ARCADE, ...MODERN, AUSBRUCH, ...STIMME, ...NEIGUNG];
-export { CALM, ARCADE, MODERN, AUSBRUCH, STIMME, NEIGUNG, KOOP };
+export { CALM, ARCADE, MODERN, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA };
 export const wide = () => innerWidth > innerHeight;
 const secsOf = (g, l) => (Array.isArray(g.secs) ? g.secs[l] : g.secs);
 
@@ -24,7 +25,7 @@ const label = (c, s, x, y, size, f, fit) => { c.font = `800 ${size}px Rubik, sys
 
 // players: ein Spieler oder zwei (der erste sitzt oben oder links). rots: Drehung je Spieler in Vierteldrehungen.
 // Ergebnis: allein und im Koop { win, score }, im Duell { winner: 0, 1 oder -1 }
-export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {}, ease = 1, haste = 1, rush = 1, mic = null, tilt = null, open = false, probe = false, roles = [0, 1], bots = [], face } = {}) {
+export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {}, ease = 1, haste = 1, rush = 1, mic = null, tilt = null, open = false, probe = false, roles = [0, 1], bots = [], face, stop = {} } = {}) { // stop: { paused, gone } hält das Spiel an oder bricht es ab
   return new Promise((resolve) => {
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv);
     const c = cv.getContext('2d'), duel = players.length === 2, lvs = players.map((p) => levelOf(p.age)), TIME = max(...lvs.map((l) => secsOf(game, l))) * 1000 * haste;
@@ -32,6 +33,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
     const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, LIMIT, probe, ease, mic, tilt, open, roles, bots, face, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
     const view = game.koop ? koopView(me) : game.shared ? sharedView(me) : splitView(me);
     let last = 0, raf, beat = 4;
+    const leave = () => { cancelAnimationFrame(raf); for (const n of ['pointerup', 'pointercancel']) removeEventListener(n, up); removeEventListener('resize', fit); cv.remove(); };
     const fit = () => { me.W = cv.clientWidth; me.H = cv.clientHeight; const q = sharpness(me.W, me.H); me.q = q; cv.width = me.W * q; cv.height = me.H * q; view.fit(); };
     fit(); view.begin();
     const held = new Map(), live = () => me.t >= 0 && !me.end;
@@ -44,7 +46,8 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
     addEventListener('resize', fit);
     const frame = (now) => {
       if (tooSoon(now, last)) { raf = requestAnimationFrame(frame); return; }
-      let dt = min(50, last ? now - last : 16); last = now;
+      if (stop.gone) { leave(); return resolve(null); }
+      let dt = stop.paused ? 0 : min(50, last ? now - last : 16); last = now;
       if (me.t < 0) { me.t += dt; const n = Math.ceil(-me.t / 1000); if (n < beat) { beat = n; tone(440); } } else {
         if (!me.end) dt *= rush; // Ultra Impossible: Das ganze Spiel läuft schneller, schnelle Bälle brauchen trotzdem kleine Schritte
         for (; dt > 0; dt -= 17) { const d = min(17, dt); me.t += d; if (live()) view.step(d); }
@@ -52,8 +55,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
       }
       c.setTransform(me.q, 0, 0, me.q, 0, 0); view.draw();
       if (me.end && me.t - me.end.at > 1900) {
-        cancelAnimationFrame(raf); for (const n of ['pointerup', 'pointercancel']) removeEventListener(n, up); removeEventListener('resize', fit); cv.remove();
-        return resolve(duel && !game.koop ? { winner: me.end.winner } : { win: me.end.win, score: view.score() });
+        leave(); return resolve(duel && !game.koop ? { winner: me.end.winner } : { win: me.end.win, place: me.end.place, score: view.score() });
       }
       raf = requestAnimationFrame(frame);
     };
@@ -78,6 +80,7 @@ function splitView(me) {
     a.bad = (x, y, s) => { if (a.lv > 0 && a.score > 0) { a.score--; pop(x, y, s || '−1', '#ffd23e'); } else pop(x, y, s || 'Hoppla', '#ffd23e'); tone(180); };
     a.say = (s) => pop(a.w / 2, a.h * 0.3, s, '#fff');
     a.win = (s = 'Geschafft!') => me.finish({ win: true, s }); a.lose = (s = 'Schade!') => me.finish({ win: false, s });
+    a.place = (n) => me.finish({ win: n === 1, place: n, s: n === 1 ? 'Gold!' : `${n}. Platz` }); // Olympia
     return a;
   });
   const share = (i) => arenas[i].score / (game.most ? 1 : arenas[i].goal);
@@ -95,7 +98,7 @@ function splitView(me) {
     who: (x, y) => (duel ? (me.W > me.H ? +(x >= me.W / 2) : +(y >= me.H / 2)) : 0),
     send(kind, i, x, y, id) { const a = arenas[i]; a.g[kind]?.({ ...local(a, x, y), id }); },
     step(d) { for (const a of arenas) { a.t = me.t; a.g.step?.(d); } },
-    timeUp() { me.finish(duel ? { winner: abs(share(0) - share(1)) < 0.02 ? -1 : share(0) > share(1) ? 0 : 1 } : me.open ? { win: true, s: `${arenas[0].score} Punkte!` } : { win: false, s: 'Zeit ist um!' }); },
+    timeUp() { if (game.olympia) return arenas[0].place(arenas[0].score || 4); me.finish(duel ? { winner: abs(share(0) - share(1)) < 0.02 ? -1 : share(0) > share(1) ? 0 : 1 } : me.open ? { win: true, s: `${arenas[0].score} Punkte!` } : { win: false, s: 'Zeit ist um!' }); },
     score: () => arenas[0].score,
     draw() {
       for (const a of arenas) {
@@ -104,7 +107,7 @@ function splitView(me) {
         c.translate(a.cx, a.cy); c.rotate((a.rot * TAU) / 4); c.translate(-a.pw / 2, -a.ph / 2); c.scale(a.k, a.k); c.save(); a.g.draw(); c.restore();
         for (const f of a.fx) { const q = (me.t - f.at) / 800, x = min(a.w * 0.85, max(a.w * 0.15, f.x)), y = max(a.h * 0.16, f.y - q * a.u * 14); c.globalAlpha = max(0, 1 - q); c.lineJoin = 'round'; c.font = `800 ${a.u * 8}px Rubik, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.strokeStyle = '#1b1420'; c.lineWidth = a.u * 2; c.strokeText(f.s, x, y); a.text(f.s, x, y, a.u * 8, f.f); c.globalAlpha = 1; }
         const col = COLORS[a.p.color], h = a.size * 1.9, left = max(0, 1 - max(0, me.t) / LIMIT); box(c, 0, 0, a.w, h, 0, col.bg);
-        a.text(`${a.p.name}: ${a.score}${(duel && game.most) || me.open ? '' : ` von ${a.goal}`}`, a.w / 2, a.size, a.size, col.ink);
+        a.text(`${a.p.name}: ${game.count ? game.count(a) : a.score}${game.count || (duel && game.most) || me.open ? '' : ` von ${a.goal}`}`, a.w / 2, a.size, a.size, col.ink);
         c.fillStyle = '#1b1420'; c.fillRect(0, h, a.w, a.u * 1.4); c.fillStyle = '#ffd23e'; c.fillRect((a.w * (1 - left)) / 2, h, a.w * left, a.u * 1.4);
         if (me.t < 0 || me.end) { c.fillStyle = 'rgba(27,20,32,.6)'; c.fillRect(0, a.top, a.w, a.h); const e = me.end; a.text(e ? (duel && !e.probe ? (e.winner < 0 ? 'Gleichstand!' : arenas[e.winner] === a ? 'Gewonnen!' : 'Knapp daneben') : e.s) : String(Math.ceil(-me.t / 1000)), a.w / 2, a.h * 0.55, a.u * (e ? 13 : 28)); if (me.probe && !e) a.text('Proberunde', a.w / 2, a.h * 0.55 + a.u * 21, a.u * 8, '#ffd23e'); }
         c.restore();

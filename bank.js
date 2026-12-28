@@ -155,7 +155,8 @@ export function roll(g, dice) {
 function advance(g, p, steps) {
   g.passed = p.pos + steps >= 40;
   p.pos = (p.pos + steps) % 40;
-  if (g.passed && !g.final) book(g, BANK, p.color, g.go, 'Los'); // im Endspurt gibt es für „Los“ kein Geld mehr
+  if (g.passed && g.options?.los) g.los = true; // Casino bei Los: erst wählen, dann gibt es Geld oder ein Spiel
+  else if (g.passed && !g.final) book(g, BANK, p.color, g.go, 'Los'); // im Endspurt gibt es für „Los“ kein Geld mehr
   g.phase = 'land';
 }
 // Nach dem Ausbruchsspiel. Frei heißt: normal würfeln. Sonst ist der Zug vorbei.
@@ -192,7 +193,7 @@ export function nextTurn(g, games, final = 0) {
     if (final > (g.final || 0)) g.final = final;
     g.count = (g.count || 0) + 1; g.since = (g.since || 0) + 1; if (g.fever && --g.fever.left <= 0) g.fever = null;
     do g.turn = (g.turn + 1) % g.players.length; while (current(g).out);
-    g.phase = 'roll'; g.doubles = 0; g.again = false; g.dice = null; g.visited = false; g.bet = null;
+    g.phase = 'roll'; g.doubles = 0; g.again = false; g.dice = null; g.visited = false; g.bet = null; g.los = null;
     const n = alive(g).length, { party, gap } = tempoOf(g); if (games?.length && n > 1 && g.since > n * gap && Math.random() < party[g.count > n * 8 ? 1 : 0]) { g.since = 0; g.party = plan(g, games); }
   });
 }
@@ -288,11 +289,18 @@ export function placeBet(g, table, id) {
   if (g.phase !== 'roll' || g.visited || g.bet || p.jail || table >= casinoOf(p).level) return false;
   return transfer(g, p.color, BANK, n, 'Casino-Einsatz', () => { g.visited = true; g.bet = { table, id, n }; });
 }
+// Casino bei Los: freier Einsatz, das Geld für „Los“ verfällt dafür. Der Einsatz bestimmt den Tisch und damit die Schwierigkeit.
+export const tableFor = (n) => STAKES.findIndex((s, i) => n <= s || (i === 4 && n < STAKES[5]) || i === 5);
+export const takeLos = (g) => { if (g.los) change(g, () => { g.los = null; if (!g.final) book(g, BANK, current(g).color, g.go, 'Los'); }); };
+export function betLos(g, n, id) {
+  if (!g.los || g.bet || !(n >= STAKES[0]) || n > STAKES[5]) return false;
+  return transfer(g, current(g).color, BANK, n, 'Casino-Einsatz', () => { g.los = null; g.bet = { table: tableFor(n), id, n, los: true }; });
+}
 // Ergebnis: true, wenn ein neuer Tisch aufgeht
 export function settleBet(g, won) {
   return change(g, () => {
-    const p = current(g), k = casinoOf(p), { table, n } = g.bet; let up = false; g.bet = null;
-    if (won) { book(g, BANK, p.color, n * 2, 'Casino-Gewinn'); if (table === k.level - 1 && k.level < STAKES.length && ++k.wins >= WINS) { k.level++; k.wins = 0; up = true; } }
+    const p = current(g), k = casinoOf(p), { table, n, los } = g.bet; let up = false; g.bet = null;
+    if (won) { book(g, BANK, p.color, n * 2, 'Casino-Gewinn'); if (!los && table === k.level - 1 && k.level < STAKES.length && ++k.wins >= WINS) { k.level++; k.wins = 0; up = true; } }
     return up;
   });
 }
@@ -330,6 +338,9 @@ export function handOver(g, i, to, extra) {
 export function payments(g, list, why, extra) {
   change(g, () => { for (const { from, to, n } of list) { const a = player(g, from), m = a ? Math.min(n, a.balance) : n; if (m > 0) book(g, from, to, m, why); } extra?.(); });
 }
+// Olympia: Wer gewinnt, zahlt nichts. Danach wird es immer teurer, der Letzte zahlt richtig viel. n ist der Betrag für den Letzten.
+export const FINES = [0, 0.1, 0.35, 1], fineOf = (n, place) => Math.round((n * FINES[place - 1]) / 100) * 100;
+export const olympiaPot = (g) => scaled(3000, Math.min(3, 1 + (tempoOf(g).bill - 1) * 0.35));
 // Reisekarte: Ein Ereignis schickt einen zu einer Straße. Am Anfang meist zu freien Feldern, mit der Spielzeit immer öfter zu fremden Häusern und Hotels.
 export const lateness = (g) => (g.final ? 1 : Math.max(0, Math.min(1, (g.clock || 0) / limitOf(g))));
 export const travelChance = (g) => 0.2 + 0.2 * lateness(g) + (g.final ? 0.15 : 0);

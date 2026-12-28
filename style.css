@@ -179,6 +179,7 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .cardmark.b{bottom:-8px;left:50%;border-radius:16px 16px 0 0}
 .scan .dot{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:#ffd23e;pointer-events:none}
 
+.quit{position:fixed;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));z-index:9;min-height:44px;min-width:44px;padding:0 14px;border-radius:99px;border:2px solid rgba(255,255,255,.7);background:rgba(27,20,32,.78);color:#fff;font-size:16px}.quit.right{left:auto;right:max(8px,env(safe-area-inset-right))}@media (max-width:760px){.quit{padding:0}.quit span{display:none}}
 .popup{position:fixed;inset:0;background:rgba(27,20,32,.6);display:grid;place-items:center;padding:20px;z-index:10}
 .popup>div{background:var(--paper);border-radius:24px;padding:24px;width:min(100%,420px);display:grid;gap:14px;text-align:center}
 #toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.9);background:var(--ink);color:#fff;font-weight:800;font-size:clamp(20px,4vmin,32px);padding:18px 28px;border-radius:20px;opacity:0;pointer-events:none;transition:.2s;text-align:center;max-width:86vw;z-index:9}
@@ -216,6 +217,8 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 @keyframes glanz{from{background-position:130% 0,0 0}to{background-position:-130% 0,0 0}}
 @keyframes funkel{50%{transform:scale(.2) rotate(90deg);opacity:0}}
 .ultra{justify-self:center;padding:6px 18px;border-radius:99px;font-weight:800;color:#3a1d00;background:linear-gradient(100deg,#ffc93c,#fff6c2 45%,#fff 50%,#ffc93c 60%)}
+button.ultra{border:0;border-radius:14px;min-height:46px;font-size:16px}button.ultra.pick{justify-self:stretch;text-align:center;justify-content:center;opacity:.6}button.ultra.pick.on{opacity:1;color:#3a1d00;background:linear-gradient(100deg,#ffc93c,#fff6c2 45%,#fff 50%,#ffc93c 60%);box-shadow:0 0 0 3px #1b1420,0 0 24px rgba(255,201,60,.9)}
+.casino input[type=range]{accent-color:#ffc93c}.stake{justify-self:center;padding:6px 18px;border-radius:99px;font-weight:800;color:#fff;background:var(--c)}.stake.ultra{color:#3a1d00;background:linear-gradient(100deg,#ffc93c,#fff6c2 45%,#fff 50%,#ffc93c 60%)}
 .sparkle{position:fixed;inset:0;z-index:50;pointer-events:none}
 .about{font-size:15px}.about b{white-space:nowrap}
 .small{min-height:44px;font-size:15px;padding:6px 14px}

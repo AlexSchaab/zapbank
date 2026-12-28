@@ -3,13 +3,13 @@ import { CardReader, CODES, defaultScale } from './card.js';
 import { drawEmil } from './games.js';
 import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
-import { RUFE, RUNDE, padsFor, playAll, seatsFor } from './runde.js';
-import { GAMES, CALM, ARCADE, MODERN, AUSBRUCH, STIMME, NEIGUNG, KOOP, LEVELS, levelOf, play, wide } from './play.js';
+import { RUFE, RUNDE, padsFor, playAll as startAll, seatsFor } from './runde.js';
+import { GAMES, CALM, ARCADE, MODERN, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA, LEVELS, levelOf, play as startPlay, wide } from './play.js';
 import { ladderOf } from './stimmspiele.js';
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 32; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 33; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -115,7 +115,7 @@ function start() {
     el('p', {}, 'Inoffizielle Begleit-App für die Monopoly Zapped Edition'),
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
-    btn('88 Minispiele üben', practice),
+    btn('94 Minispiele üben', practice),
     btn('Karten testen', cardTest), fresh && fits() && btn(`Version ${fresh.version} laden`, () => update(false)), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
@@ -149,10 +149,12 @@ const around = ({ side, at }) => [2 + 1 - at, 3 + 1 - at, at, 1 + at][side];
 
 // ---- Zusatzfunktionen: beim Start und im Menü an- und ausschaltbar, die letzte Wahl wird gemerkt ----
 const OPTIONS = [
-  ['casino', 'Casino', 'Vor dem Würfeln darf jeder einmal zocken. Wer gewinnt, steigt auf.', false],
+  ['casino', 'Casino mit Leveln', 'Vor dem Würfeln darf jeder einmal zocken. Wer gewinnt, steigt auf.', false],
+  ['los', 'Casino bei „Los“', 'Statt des Casinos mit Leveln: Wer über „Los“ kommt, nimmt sein Geld oder zockt mit einem freien Einsatz bis 5 Millionen.', false],
   ['sonder', 'Sonderereignisse', 'Ab und zu spielen nach einem Zug alle gleichzeitig, und es geht um etwas. Das macht die Partie schneller.', true],
   ['minis', 'Minispiele auf Ereignisfeldern', 'Aus: Emil bringt dort einfach Geld oder eine Rechnung.', true],
   ['koop', 'Koop-Spiele', 'Ab und zu löst du auf einem Ereignisfeld eine Aufgabe zusammen mit jemandem. Schafft ihr es, bekommen beide Geld. Allein hilft dir Emil.', true],
+  ['olympia', 'Olympia', 'Auf Ereignisfeldern und Frei Parken trittst du manchmal gegen drei Computer an. Der Sieger zahlt nichts, der Letzte richtig viel.', true],
   ['stimme', 'Spiele mit der Stimme', 'Rufen und Töne machen. Klappt nur, wenn die anderen dabei leise sind. Das Mikrofon hört nur in diesen Spielen zu, nichts verlässt das Gerät.', false],
   ['neigung', 'Spiele mit Neigung', 'Nur wenn jemand allein spielt: Du nimmst das Gerät in die Hand und kippst es. Danach legst du es zurück aufs Brett.', true],
   ['endspurt', 'Endspurt', 'Ist die gewählte Spielzeit um, geht es um immer mehr Geld, bis jemand gewinnt.', true],
@@ -162,7 +164,7 @@ const OPTIONS = [
 if (!store.get('leise', false)) { const o = store.get('options', null); if (o) store.set('options', { ...o, stimme: false }); store.set('leise', true); } // Seit Version 24 sind Stimmspiele von Haus aus aus, einmalig auch bei gemerkter Auswahl
 const lastOptions = () => Object.fromEntries(OPTIONS.map(([k, , , d]) => [k, store.get('options', {})[k] ?? d]));
 const opt = (k) => game.options?.[k] ?? OPTIONS.find((o) => o[0] === k)[3];
-const switches = (values, change) => el('div', { className: 'opts' }, OPTIONS.map(([k, name, text]) => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: values[k], onchange: (e) => { values[k] = e.target.checked; store.set('options', { ...values }); change?.(k); } }), el('span', {}, el('b', {}, name), el('small', {}, text)))));
+const switches = (values, change) => el('div', { className: 'opts' }, OPTIONS.map(([k, name, text]) => el('label', { className: 'check' }, el('input', { type: 'checkbox', checked: values[k], 'data-opt': k, onchange: (e) => { values[k] = e.target.checked; const other = { casino: 'los', los: 'casino' }[k]; if (other && values[k]) { values[other] = false; e.target.closest('.opts').querySelector(`[data-opt=${other}]`).checked = false; } store.set('options', { ...values }); change?.(k); } }), el('span', {}, el('b', {}, name), el('small', {}, text)))));
 
 // ---- Lage auf dem echten Brett ----
 let aim = null; // Feld, auf das der Pfeil zeigt, wenn es nicht das eigene ist
@@ -510,8 +512,9 @@ function turn() {
   const p = current(game), c = p.color;
   if (game.clock === undefined && game.phase === 'roll') return askSprint();
   if (game.party) return special();
-  if (game.phase === 'land') return land();
   if (game.bet) return gamble();
+  if (game.los) return losCasino();
+  if (game.phase === 'land') return land();
   if (game.phase === 'bail') {
     return sheet(c, el('h2', {}, 'Drei Versuche sind verbraucht'), P(`Du zahlst jetzt ${money(BAIL)} Kaution und ziehst dann ${game.dice ? `${game.dice[0] + game.dice[1]} Felder` : 'normal'}.`), funds(c, BAIL),
       btn('Kaution zahlen', bail, 'main'), extras(c));
@@ -551,7 +554,7 @@ async function throwNow() {
 function moved(c, n, dice) {
   return new Promise((ok) => {
     const l = lageNow(), cv = l ? edge() : el('canvas', { className: 'way' }), walk = { from: game.from, n, at: 0 }, pos = current(game).pos, color = COLORS[c].bg;
-    let ahead = l ? 2 : 0, beat = 0; const past = game.passed ? 40 - game.from : 0, bonus = past && el('div', { className: 'los', hidden: true }, `„Los“: +${money(game.final ? 0 : game.go)}`); // erst zeigt der Pfeil kurz auf das alte Feld
+    let ahead = l ? 2 : 0, beat = 0; const past = game.passed ? 40 - game.from : 0, bonus = past && el('div', { className: 'los', hidden: true }, game.los ? 'Über „Los“: Casino!' : `„Los“: +${money(game.final ? 0 : game.go)}`); // erst zeigt der Pfeil kurz auf das alte Feld
     const draw = () => (l ? paintEdge(cv, l, { walk, tokens: B.alive(game).filter((k) => k.color !== c).map((k) => ({ i: k.pos, color: COLORS[k.color].bg })), arrow: { i: (walk.from + walk.at) % 40, color, back: walk.at === n ? (Math.floor(beat / 3) % 2) * 14 : 0 } }) : drawBoard(cv, walk));
     const timer = setInterval(() => {
       if (!cv.isConnected) return clearInterval(timer);
@@ -583,7 +586,7 @@ function casino() {
   app.firstChild.classList.add('casino');
 }
 // Am Tisch kann jedes Spiel kommen, das allein geht, auch die Spiele für alle, dann gegen Emil. Der Einsatz regelt nur die Schwierigkeit.
-const PARTY = [...RUNDE, ...RUFE], SOLO = [...GAMES, ...NEIGUNG, ...PARTY, ...KOOP];
+const PARTY = [...RUNDE, ...RUFE], SOLO = [...GAMES, ...NEIGUNG, ...PARTY, ...KOOP, ...OLYMPIA];
 const soloPool = () => [...GAMES.filter((g) => opt('stimme') || !STIMME.includes(g)), ...(opt('neigung') && hasTilt() && !stiff ? NEIGUNG : []), ...partyGames(), ...(opt('koop') ? KOOP : [])];
 const tableGame = () => draw1(soloPool());
 async function bet(table) {
@@ -591,6 +594,20 @@ async function bet(table) {
   if (!(await askCard({ expect: c, title: 'Karte auflegen für deinen Einsatz', cost: B.STAKES[table] }))) return casino();
   if (B.placeBet(game, table, id)) { recall(id); save(); kaching(); }
   turn();
+}
+// Casino bei „Los“: Geld nehmen oder frei setzen. Je höher der Einsatz, desto schwerer. Im Endspurt gibt es kein Geld für „Los“, zocken darf man trotzdem.
+const HOW = ['ganz leicht', 'leicht', 'mittel', 'schwer', 'sehr schwer', 'Ultra Impossible'];
+async function losCasino() {
+  const p = current(game), c = p.color, most = Math.min(B.STAKES[ULTRA], Math.floor(p.balance / 100) * 100), pay = game.final ? 0 : game.go, take = () => { B.takeLos(game); save(); if (pay) kaching(); turn(); };
+  if (most < B.STAKES[0]) { await tell(c, 'Du bist über „Los“', el('div', { className: 'big' }, pay ? `+${money(pay)}` : 'Im Endspurt gibt es nichts mehr')); return take(); }
+  let n = Math.min(1000, most); const big = el('div', { className: 'big' }), how = el('p', { className: 'stake' }), set = (v) => { n = Math.max(100, Math.min(most, v)); const t = B.tableFor(n); big.textContent = money(n); how.textContent = HOW[t]; how.style.setProperty('--c', CHIPS[t]); how.classList.toggle('ultra', t === ULTRA); range.value = n; go.textContent = `${money(n)} setzen`; };
+  const range = el('input', { type: 'range', min: 100, max: most, step: 100, 'aria-label': 'Einsatz', oninput: () => set(+range.value) }), go = btn('Setzen', async () => {
+    const id = tableGame(); if (!(await askCard({ expect: c, title: 'Karte auflegen für deinen Einsatz', cost: n }))) return losCasino();
+    if (B.betLos(game, n, id)) { recall(id); save(); kaching(); } turn();
+  }, 'main');
+  sheet(c, el('h2', {}, 'Du bist über „Los“!'), btn(pay ? `${money(pay)} nehmen` : 'Weiter, im Endspurt gibt es kein Geld', take, pay ? 'main' : ''), P(pay ? 'Oder du verzichtest darauf und zockst in Emils Casino. Gewinnst du, bekommst du deinen Einsatz doppelt zurück.' : 'Oder du zockst in Emils Casino. Gewinnst du, bekommst du deinen Einsatz doppelt zurück.'),
+    funds(c), big, range, how, el('div', { className: 'row' }, [-500, -100, 100, 500].map((d) => btn(d < 0 ? `−${-d}` : `+${d}`, () => set(n + d), '', { ariaLabel: `${d > 0 ? 'plus' : 'minus'} ${Math.abs(d)} Tausend` })), btn(most === B.STAKES[ULTRA] ? '5 Mio' : 'Alles', () => set(most))), go);
+  app.firstChild.classList.add('casino'); set(n);
 }
 // Diamantenregen nach einem Sieg am höchsten Tisch
 function sparkle() {
@@ -762,15 +779,31 @@ function pairOf(c, other) {
   const [a, b] = [turnOf(c), turnOf(other)], flip = wide() ? a === 1 || b === 3 || (a === 2 && b === 0) : a === 2 || (b === 0 && a !== 0);
   return [player(game, flip ? c : other), player(game, flip ? other : c)];
 }
+// ---- Olympia: allein gegen drei Computer. Zu gewinnen gibt es nichts, der Letzte zahlt richtig viel. ----
+const GAMES3 = 0.15; // so oft ist ein Ereignisfeld Olympia
+const olympiaEvent = () => { const id = draw1(OLYMPIA); recall(id); game.event = { kind: 'olympia', id, n: B.olympiaPot(game) }; save(); return game.event; };
+const fines = (n) => el('ul', { className: 'ranks' }, B.FINES.map((_, i) => el('li', {}, el('b', {}, ['🥇 1. Platz', '🥈 2. Platz', '🥉 3. Platz', '😱 4. Platz'][i]), el('span', {}, i ? `−${money(B.fineOf(n, i + 1))}` : 'zahlt nichts'))));
+async function olympics(c, e) {
+  const p = player(game, c), g = OLYMPIA.find((x) => x.id === e.id) || OLYMPIA[0], clear = () => { game.event = null; B.settleField(game); };
+  if (!e.place) {
+    if (!(await ask(c, [el('h2', {}, 'Emils Olympiade!'), P(`${g.name}: Du trittst gegen drei Computer an. Zu gewinnen gibt es nichts, aber zu verlieren …`), fines(e.n)], [['Antreten', true, 'main'], ['Zum Tisch', false, 'ghost']]))) return table();
+    e.place = (await runGame(g, [p], { pool: OLYMPIA, swapped: (id) => { e.id = id; save(); } })).place || 4; save();
+  }
+  const n = B.fineOf(e.n, e.place); if (!n) { clear(); note = 'Olympiasieg! Du zahlst nichts'; save(); beep(520, 660, 780, 1040); return turn(); }
+  if (!(await ask(c, [el('h2', {}, `${e.place}. Platz${e.place === 4 ? ', leider Letzter' : ''}`), el('div', { className: 'big' }, `−${money(n)}`), funds(c, n)], [['Bezahlen', true, 'main'], ['Zum Tisch', false, 'ghost']]))) return table();
+  if (await must(c, BANK, n, () => B.transfer(game, c, BANK, n, 'Olympia', clear))) { note = `Du hast ${money(n)} für Olympia gezahlt`; turn(); }
+}
 async function event(c) {
   if (!game.event) {
-    const t = B.tempoOf(game), x = Math.random(), tour = Math.random() < B.travelChance(game), team = opt('minis') && opt('koop') && Math.random() < TEAM, kind = tour ? 'reise' : team ? 'koop' : opt('minis') ? (x < t.kinds[0] ? 'duel' : x < t.kinds[1] ? 'bonus' : 'bill') : x < t.luck ? 'bonus' : 'bill';
+    const t = B.tempoOf(game), x = Math.random(), tour = Math.random() < B.travelChance(game); if (!tour && opt('olympia') && opt('minis') && Math.random() < GAMES3) return olympics(c, olympiaEvent());
+    const team = opt('minis') && opt('koop') && Math.random() < TEAM, kind = tour ? 'reise' : team ? 'koop' : opt('minis') ? (x < t.kinds[0] ? 'duel' : x < t.kinds[1] ? 'bonus' : 'bill') : x < t.luck ? 'bonus' : 'bill';
     game.event = { kind, text: any(EVENTS[kind]), n: kind === 'duel' ? PRIZE * (1 + (game.final || 0)) : kind === 'koop' ? B.scaled(any([500, 600, 800]), t.bonus) : kind === 'bonus' ? B.scaled(any([500, 800, 1000, 1500]), t.bonus) : B.scaled(any([300, 500, 800]), t.bill), loser: kind === 'duel' && !!t.duel }; if (tour) game.event.to = B.destination(game); save();
   }
   const e = game.event, p = player(game, c);
+  if (e.kind === 'olympia') return olympics(c, e);
   if (e.kind === 'reise') {
     const i = e.to, o = game.props[i], past = i < p.pos && !game.final; aim = i;
-    const yes = await ask(c, [el('h2', {}, 'Planänderung!'), P(e.text), tile(i), P(`Zieh vor bis ${nameOf(i)}.${o && o.owner !== c ? ` Die Straße gehört ${player(game, o.owner).name}${o.houses ? `, ${housesText(o.houses)}` : ''}.` : o ? ' Da bist du zu Hause.' : ' Das Feld ist noch frei.'}`), past && P(`Du kommst über „Los“ und bekommst ${money(game.go)}.`)], [['Los geht’s', true, 'main'], ['Zum Tisch', false, 'ghost']]); aim = null;
+    const yes = await ask(c, [el('h2', {}, 'Planänderung!'), P(e.text), tile(i), P(`Zieh vor bis ${nameOf(i)}.${o && o.owner !== c ? ` Die Straße gehört ${player(game, o.owner).name}${o.houses ? `, ${housesText(o.houses)}` : ''}.` : o ? ' Da bist du zu Hause.' : ' Das Feld ist noch frei.'}`), past && P(opt('los') ? 'Du kommst über „Los“ und darfst danach ins Casino.' : `Du kommst über „Los“ und bekommst ${money(game.go)}.`)], [['Los geht’s', true, 'main'], ['Zum Tisch', false, 'ghost']]); aim = null;
     if (!yes) return table();
     B.travel(game, i, () => { game.event = null; }); save(); beep(400, 500, 600); return turn();
   }
@@ -888,7 +921,8 @@ function pickCard(c, title, list, must) {
   return new Promise((ok) => sheet(c, el('h2', {}, title), el('div', { className: 'deeds' }, list.map((i) => btn([nameOf(i), el('small', {}, game.props[i] ? `von ${player(game, game.props[i].owner).name}` : money(priceNow(i)))], () => ok(i), 'deed', { style: `--c:${GROUPS[FIELDS[i].t][1]}` }))), !must && btn('Zurück', () => ok(null), 'ghost')));
 }
 async function parking(c) {
-  if (game.event?.kind !== 'park') { game.event = parkEvent(c); save(); }
+  if (game.event?.kind === 'olympia') return olympics(c, game.event);
+  if (game.event?.kind !== 'park') { game.event = parkEvent(c); if (!game.event.offers && opt('olympia') && opt('minis') && Math.random() < 0.3) return olympics(c, olympiaEvent()); save(); } // wer hinten liegt, bekommt immer sein Angebot
   const e = game.event, p = player(game, c), { list, place } = B.standing(game, c, board), last = list[list.length - 1], lead = list[0];
   const clear = () => { game.event = null; B.settleField(game); }, leave = (text) => { clear(); note = text; save(); turn(); };
   const joy = (text) => { note = text; save(); kaching(); beep(520, 660, 780, 1040); turn(); };
@@ -952,6 +986,20 @@ function rotsFor(players, team) { // team: Koop, beide sitzen vor demselben Bild
 // Proberunde: vor jedem Spiel in der Partie einmal, halb so lang und ohne Wertung. Gemerkt je Zug und Spiel, damit Neuladen keine zweite schenkt.
 const attempt = (g) => [game?.count || 0, game?.turn, game?.log.length, g.id].join();
 const tried = (g) => store.get('probe', '') === attempt(g);
+// Nur beim Üben: ein Knopf zum Abbrechen mit Rückfrage. Solange sie offen ist, steht das Spiel still.
+let training = false; const QUIT = Symbol('abgebrochen');
+const practise = async (run) => { const keep = game; game = null; training = true; try { return await run(); } catch (e) { if (e !== QUIT) throw e; return QUIT; } finally { game = keep; training = false; } };
+async function escapable(start, options, corner) {
+  if (!training) return start(options);
+  const stop = { paused: false, gone: false }; let box;
+  const x = btn('', () => {
+    if (box) return; stop.paused = true; const close = (gone) => () => { box.remove(); box = null; stop.paused = false; stop.gone = gone; };
+    box = el('div', { className: 'popup', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Spiel abbrechen' }, el('div', {}, el('h2', {}, 'Bist du sicher?'), P('Das Spiel wird abgebrochen und du kommst zurück zur Spieleauswahl.'), btn('Weiterspielen', close(false), 'main'), btn('Ja, abbrechen', close(true)))); document.body.append(box);
+  }, `quit ${corner}`, { ariaLabel: 'Abbrechen' }); x.append('✕', el('span', {}, ' Abbrechen')); document.body.append(x);
+  try { const r = await start({ ...options, stop }); if (!r) throw QUIT; return r; } finally { x.remove(); box?.remove(); }
+}
+const play = (root, g, players, options) => escapable((o) => startPlay(root, g, players, o), options, g.koop && players.length > 1 ? 'right' : '');
+const playAll = (root, g, players, options) => escapable((o) => startAll(root, g, players, o), options, '');
 async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: mit „Zurück“, liefert dann null
   const duel = players.length === 2, ready = new Set(), roles = more.roles || (Math.random() < 0.5 ? [0, 1] : [1, 0]); let draw, sensor, again = !!more.pool && seen(g.id);
   const born = performance.now(), early = () => performance.now() - born < 900, tested = !more.back && tried(g); // Ein Doppeltipp vom Bild davor darf die Anleitung nicht wegdrücken
@@ -960,7 +1008,7 @@ async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: 
     draw = () => {
       const r = rotsFor(players, g.koop), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
       const card = (p, i) => {
-        const l = levelOf(p.age), rule = g.koop ? (duel ? 'Ihr gewinnt oder verliert zusammen.' : `Emil hilft dir: ${g.roles[1 - roles[0]].name}.`) : PARTY.includes(g) ? 'Du spielst gegen Emil. Dein Knopf liegt vor dir.' : g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
+        const l = levelOf(p.age), rule = g.koop ? (duel ? 'Ihr gewinnt oder verliert zusammen.' : `Emil hilft dir: ${g.roles[1 - roles[0]].name}.`) : PARTY.includes(g) ? 'Du spielst gegen Emil. Dein Knopf liegt vor dir.' : g.olympia ? 'Du spielst gegen drei Computer.' : g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
         const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(upright); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
         return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), more.rush > 1 && el('p', { className: 'ultra' }, 'Ultra Impossible'), P(g.how), g.koop && el('p', { className: 'role' }, el('b', {}, `Deine Aufgabe: ${g.roles[roles[i]].name}`), g.roles[roles[i]].how), g.voice && duel && P('Ihr spielt nacheinander.'), tested && P('Die Probe ist vorbei. Jetzt zählt es!'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, !more.back && !tried(g) && btn('Erst testen', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(upright); beep(520); ok('probe'); }, 'probe'), again && el('div', { className: 'again' }, P('Dieses Spiel war in eurer Partie schon dran.'), btn('Anderes Spiel', swap)), (duel || g.koop) && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), g.koop && btn('Aufgabe tauschen', () => { if (early()) return; roles.reverse(); ready.clear(); beep(440, 660); draw(); }), duel && btn('Text drehen', () => { r.turn(i); draw(); }))));
       };
@@ -1106,7 +1154,7 @@ function learnWords(mic, p) {
     timer = setInterval(() => { if (!bar.isConnected) return clearInterval(timer); bar.style.width = `${mic.level * 100}%`; }, 60); draw();
   });
 }
-const KINDS = [['Alle zusammen', RUNDE], ['Koop: zu zweit ein Ziel', KOOP], ['Modern', MODERN], ['Arcade', ARCADE], ['Mit der Stimme', [...RUFE, ...STIMME]], ['Mit Neigung', NEIGUNG], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
+const KINDS = [['Alle zusammen', RUNDE], ['Koop: zu zweit ein Ziel', KOOP], ['Modern', MODERN], ['Olympia: allein gegen drei', OLYMPIA], ['Arcade', ARCADE], ['Mit der Stimme', [...RUFE, ...STIMME]], ['Mit Neigung', NEIGUNG], ['Gefängnis', [AUSBRUCH]], ['Ruhige Spiele', CALM]], SHELF = KINDS.flatMap(([group, l]) => l.map((g) => ({ g, group })));
 const shelf = () => store.get('practice', { a: 3, b: 3, duel: false });
 // Jedes Vorschaubild ist ein Streifen aus vier Bildern. Mit „live“ laufen sie nacheinander ab.
 const preview = (g, live) => { film(); return el('span', { className: 'shot' + (live ? ' live' : ''), style: `background-image:url(vorschau/${g.id}.webp)`, ariaHidden: 'true' }); };
@@ -1155,19 +1203,21 @@ function carousel(s, open) {
   box.addEventListener('keydown', (e) => { const n = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (n) { e.preventDefault(); step(n); } });
   return box;
 }
+// Ultra Impossible beim Üben: gilt zusätzlich zur Stufe, zu zweit für beide
+const ultraSwitch = (s, again) => btn(s.ultra ? 'Ultra Impossible ist an' : 'Ultra Impossible', () => { s.ultra = !s.ultra; store.set('practice', s); if (s.ultra) beep(1040, 1320, 1560); again(); }, `ultra pick${s.ultra ? ' on' : ''}`, { ariaPressed: String(!!s.ultra) });
 // Große Vorschau mit Erklärung. Erst „Starten“ beginnt das Spiel, danach landet man wieder hier.
 function detail(g) {
   if (RUNDE.includes(g) || RUFE.includes(g)) return partyDetail(g);
   const s = shelf(), ages = [4, 7, 11, ADULT], duel = s.duel && !g.solo, set = (k, v) => { s[k] = v; store.set('practice', s); detail(g); };
   const levels = (k, label) => el('div', {}, P(label), el('div', { className: 'row levels' }, LEVELS.map((n, i) => btn(n, () => set(k, i), s[k] === i ? 'dark' : '', { ariaPressed: String(s[k] === i) }))));
+  const ultra = ultraSwitch(s, () => detail(g)), hard = s.ultra ? { ease: g.most ? 1.1 : 1, haste: 0.9, rush: RUSH[Math.min(3, duel ? Math.min(s.a, s.b) : s.a)] } : {};
   const run = async () => {
-    const ps = [{ name: 'Lila', color: 'lila', age: ages[s.b] }, { name: 'Orange', color: 'orange', age: ages[s.a] }], keep = game; let r; game = null;
-    try { r = await runGame(g, duel ? ps : [ps[1]], { skip: !duel && !g.koop, back: true }); } finally { game = keep; }
-    if (r) detail(g); else practice();
+    const ps = [{ name: 'Lila', color: 'lila', age: ages[s.b] }, { name: 'Orange', color: 'orange', age: ages[s.a] }], r = await practise(() => runGame(g, duel ? ps : [ps[1]], { skip: !duel && !g.koop, back: true, ...hard }));
+    if (r && r !== QUIT) detail(g); else practice();
   };
   show(el('section', { className: 'screen page' }, el('div', { className: 'detail' }, preview(g, true), el('div', {},
     el('h2', {}, g.name), P(g.how), g.koop && [...g.roles.map((k) => P([el('b', {}, `${k.name}: `), k.how])), P(duel ? 'Ihr gewinnt oder verliert zusammen.' : 'Allein übernimmt Emil die andere Aufgabe.')], g.voice && P('Dieses Spiel hört dir über das Mikrofon zu. Ohne Mikrofon geht es mit dem Finger.'), g.tilt && P('Du lenkst, indem du das Gerät kippst. Ohne Neigungssensor geht es mit dem Finger.'), s.duel && g.solo && P('Dieses Spiel spielst du allein.'),
-    levels('a', duel ? 'Stufe unten' : 'Stufe'), duel && levels('b', 'Stufe oben'),
+    levels('a', duel ? 'Stufe unten' : 'Stufe'), duel && levels('b', 'Stufe oben'), ultra,
     el('div', { className: 'row' }, btn('Zurück', practice, 'ghost'), btn('Starten', run, 'main'))))));
 }
 
@@ -1176,14 +1226,14 @@ function partyDetail(g) {
   const s = shelf(), ages = [4, 7, 11, ADULT], many = s.many ?? 1, lv = s.lv ??= [3, 3, 3, 3], put = () => { store.set('practice', s); partyDetail(g); }, C = ['orange', 'lila', 'gruen', 'blau'];
   const run = async () => {
     const mic = g.voice ? await openMic().catch(() => null) : null; if (g.voice && !mic) return toast('Dieses Spiel braucht das Mikrofon');
-    const ps = Array.from({ length: Math.max(2, many) }, (_, i) => ({ name: many === 1 && i ? 'Emil' : COLORS[C[i]].name, color: C[i], age: ages[lv[many === 1 ? 0 : i]] })), keep = game; game = null; show();
-    try { await playAll(app, g, ps, { tone: sound, bots: many === 1 ? [1] : [], mic }); } finally { game = keep; mic?.stop(); }
-    detail(g);
+    const ps = Array.from({ length: Math.max(2, many) }, (_, i) => ({ name: many === 1 && i ? 'Emil' : COLORS[C[i]].name, color: C[i], age: many === 1 && i && s.ultra ? ADULT : ages[lv[many === 1 ? 0 : i]] })); show();
+    const r = await practise(() => playAll(app, g, ps, { tone: sound, bots: many === 1 ? [1] : [], mic, rush: s.ultra && !g.voice ? RUSH[Math.min(...lv.slice(0, many))] : 1 }).finally(() => mic?.stop()));
+    if (r === QUIT) practice(); else detail(g);
   };
   show(el('section', { className: 'screen page' }, el('div', { className: 'detail' }, preview(g, true), el('div', {},
     el('h2', {}, g.name), P(g.how), P(g.voice ? 'Ein Mikrofon hört alle, darum ist immer nur einer dran. Die anderen sind leise.' : 'Jeder drückt nur den Knopf in seiner Farbe am Rand.'),
     el('div', { className: 'row levels' }, ['Gegen Emil', 'Zu zweit', 'Zu dritt', 'Zu viert'].map((t, i) => btn(t, () => { s.many = i + 1; put(); }, many === i + 1 ? 'dark' : '', { ariaPressed: String(many === i + 1) }))),
-    Array.from({ length: many }, (_, i) => el('div', { className: 'row levels who', style: `--c:${COLORS[C[i]].bg}` }, LEVELS.map((n, k) => btn(n, () => { lv[i] = k; put(); }, lv[i] === k ? 'dark' : '', { ariaPressed: String(lv[i] === k), ariaLabel: `${COLORS[C[i]].name}: ${n}` })))),
+    Array.from({ length: many }, (_, i) => el('div', { className: 'row levels who', style: `--c:${COLORS[C[i]].bg}` }, LEVELS.map((n, k) => btn(n, () => { lv[i] = k; put(); }, lv[i] === k ? 'dark' : '', { ariaPressed: String(lv[i] === k), ariaLabel: `${COLORS[C[i]].name}: ${n}` })))), ultraSwitch(s, () => partyDetail(g)),
     el('div', { className: 'row' }, btn('Zurück', practice, 'ghost'), btn('Starten', run, 'main'))))));
 }
 
@@ -1333,7 +1383,7 @@ function popup(title, text, ...buttons) {
 }
 const reload = () => (frame ? window.parent : window).location.reload();
 // Zwischen zwei Zügen steht alles im Spielstand. Mitten in einem Ereignis, einer Wette oder beim Bezahlen wird nicht gewechselt.
-const calm = () => !game || (!game.party && !game.bet && ['roll', 'end'].includes(game.phase));
+const calm = () => !game || (!game.party && !game.bet && !game.los && ['roll', 'end'].includes(game.phase));
 const fits = () => !game || fresh.ab <= VERSION;
 let older = 0; // vorige Version, die noch auf dem Gerät liegt
 // Wechselt die Version: Sicherung anlegen, umschalten, neu laden. Ob alles stimmt, prüft arrive() danach, und wache.js holt sonst alles zurück.
