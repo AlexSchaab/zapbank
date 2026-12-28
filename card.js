@@ -111,7 +111,7 @@ export class CardReader {
     this.points = [...e.touches].map((t) => ({ id: t.identifier, x: t.clientX, y: t.clientY }));
     this.onPoints?.(this.points);
     for (const id of this.done) if (!this.points.some((p) => p.id === id)) this.done.delete(id);
-    if (!this.pressed && this.fresh().length > 1) { this.pressed = true; this.votes = {}; this.last = performance.now(); this.now = null; }
+    if (!this.found && !this.pressed && this.fresh().length > 1) { this.pressed = true; this.votes = {}; this.last = performance.now(); this.now = null; }
     this.check();
     if (this.pressed && !this.fresh().length) this.lift();
   }
@@ -120,7 +120,7 @@ export class CardReader {
   fresh() { return this.points.filter((p) => !this.done.has(p.id)); }
   // Sammelt über die ganze Auflage, wie lange welche Karte zu sehen war. Kurze Aussetzer schaden so nicht.
   check() {
-    if (this.stopped || !this.pressed) return;
+    if (this.stopped || this.found || !this.pressed) return;
     const t = performance.now(), list = this.fresh(), size = { w: innerWidth, h: innerHeight };
     if (this.now) this.votes[this.now] += t - this.last;
     this.last = t;
@@ -148,8 +148,13 @@ export class CardReader {
     this.done = new Set(this.points.map((p) => p.id));
     this.onCard(key.split(':')[0]);
   }
+  // Wartet nach dem Erkennen, bis nichts mehr aufliegt. Ein hängender Punkt hält höchstens fünf Sekunden auf.
+  gone() {
+    this.found = true; let calm = performance.now(); const from = calm;
+    return new Promise((ok) => { const t = setInterval(() => { const now = performance.now(); if (this.points.length) calm = now; if (this.stopped) clearInterval(t); else if (now - calm > 350 || now - from > 5000) { clearInterval(t); ok(); } }, 40); });
+  }
   stop() {
-    this.stopped = true;
+    this.stopped = true; if (this.found) this.lastMulti = performance.now(); // Wackelt die Karte noch nach, löst auch das nichts aus
     clearInterval(this.timer);
     for (const t of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) removeEventListener(t, this.handler, { capture: true });
     // Der letzte Klick nach dem Abheben soll noch abgefangen werden.

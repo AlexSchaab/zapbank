@@ -8,7 +8,7 @@ import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, LEVELS, levelOf, play, 
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 21; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 22; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -406,12 +406,12 @@ function cardSeat(p) {
 function askCard({ expect, title, sub }) {
   return new Promise((resolve) => {
     let reader; const home = cardSeat(player(game, expect));
-    const end = (v) => { reader.stop(); resolve(v); };
+    const end = (v) => { reader.stop(); resolve(v); }; // Weiter geht es erst, wenn die Karte weg ist. Sonst drückt sie auf dem nächsten Bild Knöpfe.
     const ui = scanScreen(expect, home, title, sub, btn('Ohne Karte bestätigen', () => end(true)), btn('Abbrechen', () => end(false)));
     reader = new CardReader({
       scale, home: home?.side, expect, onPoints: ui.points, onHint: (h) => { ui.hint.className = ''; ui.hint.textContent = HINTS[h]; },
       onCard: (card) => {
-        if (card === expect) return end(true);
+        if (card === expect) { beep(520, 780); ui.hint.className = ''; ui.hint.textContent = 'Erkannt! Nimm die Karte wieder weg.'; return reader.gone().then(() => end(true)); }
         beep(200, 150);
         ui.hint.className = 'wrong'; ui.hint.textContent = `Das war die Karte ${COLORS[card].name}. Bitte die Karte ${COLORS[expect].name} auflegen.`;
       },
@@ -847,13 +847,14 @@ function rotsFor(players) {
 }
 async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: mit „Zurück“, liefert dann null
   const duel = players.length === 2, ready = new Set(); let draw, sensor, again = !!more.pool && seen(g.id);
-  const swap = () => { again = false; g = instead(g, more.pool); store.set('recent', [...store.get('recent', []), g.id].slice(-20)); more.swapped?.(g.id); ready.clear(); beep(440, 660); draw(); };
+  const born = performance.now(), early = () => performance.now() - born < 900; // Ein Doppeltipp vom Bild davor darf die Anleitung nicht wegdrücken
+  const swap = () => { if (early()) return; again = false; g = instead(g, more.pool); store.set('recent', [...store.get('recent', []), g.id].slice(-20)); more.swapped?.(g.id); ready.clear(); beep(440, 660); draw(); };
   const stay = more.skip || await new Promise((ok) => {
     draw = () => {
       const r = rotsFor(players), side = duel && wide(), hw = side ? innerWidth / 2 : innerWidth, hh = side ? innerHeight : innerHeight / players.length;
       const card = (p, i) => {
         const l = levelOf(p.age), rule = g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
-        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (g.tilt) sensor = openTilt(angleNow); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
+        const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (early()) return; if (g.tilt) sensor = openTilt(angleNow); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
         return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), P(g.how), g.voice && duel && P('Ihr spielt nacheinander.'), el('small', {}, `${p.name}, ${LEVELS[l]}. ${rule}`), go, again && el('div', { className: 'again' }, P('Dieses Spiel war in eurer Partie schon dran.'), btn('Anderes Spiel', swap)), duel && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), btn('Text drehen', () => { r.turn(i); draw(); }))));
       };
       show(el('section', { className: 'screen versus' + (side ? ' side' : '') }, players.map(card)));
