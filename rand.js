@@ -46,6 +46,7 @@ export function along(g, lage, screenSide) {
   return Array.from({ length: 11 }, (_, n) => ({ i: (side * 10 + n) % 40, at: g.onSide(side, g.middle(n))[screenSide % 2] }));
 }
 
+const BAND = 13; // Band für den Weg der Figur, innen neben den Feldern
 const DEEP = 42; // so breit ist der Streifen mit den Feldern
 
 // Zeichnet das Brett rund um den Bildschirmrand, auf eine Fläche über dem ganzen Bildschirm.
@@ -57,20 +58,24 @@ export function drawEdge(cv, g, { props = {}, owner, walk, arrow, tokens = [] })
   // Punkt in der Tiefe k, schräg nach innen, damit jede Grenze zu ihrem echten Feld zeigt
   const inner = (p, k) => { const flat = p.side % 2 === 0, slope = Math.max(-0.4, Math.min(0.4, flat ? p.dx / Math.abs(p.dy) : p.dy / Math.abs(p.dx))) * k; return [[p.x - slope, g.H - k], [k, p.y - slope], [p.x - slope, k], [g.W - k, p.y - slope]][p.side]; };
   const shape = (pts) => { c.beginPath(); pts.forEach((p, k) => (k ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); };
+  // Goldener Rahmen im Feld, auf das der Pfeil zeigt
+  const frame = () => { c.save(); c.clip(); for (const [w, col] of [[17, INK], [13, GOLD], [2, INK]]) { c.lineWidth = w; c.strokeStyle = col; c.stroke(); } c.restore(); c.strokeStyle = INK; c.lineWidth = 2; };
   const spots = []; // Mitte jedes Felds am inneren Rand, für Pfeil und Figuren
   for (let i = 0; i < 40; i++) {
     const side = Math.floor(i / 10), n = i % 10, s = (side + g.rot) % 4, step = walk ? (i - walk.from + 40) % 40 : 0, on = step > 0 && step <= walk?.n, here = arrow?.i === i;
-    const paper = here ? GOLD : on ? (step <= walk.at ? GOLD : '#fff0b8') : colorOf(i);
+    const paper = colorOf(i), trail = on && (step <= walk.at ? GOLD : '#fff'); // Die Feldfarbe bleibt sichtbar, der Weg läuft als Band daneben
     c.strokeStyle = INK; c.lineWidth = 2;
     if (!n) { // Eckfeld
       const a = g.anchor(side, 1.5), b = g.anchor((side + 3) % 4, 10.5), X = a.side % 2 ? b : a, Y = a.side % 2 ? a : b, x = X.x < g.W / 2 ? 0 : g.W, y = Y.y < g.H / 2 ? 0 : g.H, kx = x ? g.W - DEEP : DEEP, ky = y ? g.H - DEEP : DEEP;
-      shape([[X.x, X.y], [x, y], [Y.x, Y.y], inner(Y, DEEP), [kx, ky], inner(X, DEEP)]); c.fillStyle = paper; c.fill(); c.stroke();
+      shape([[X.x, X.y], [x, y], [Y.x, Y.y], inner(Y, DEEP), [kx, ky], inner(X, DEEP)]); c.fillStyle = paper; c.fill(); c.stroke(); if (here) frame();
+      if (trail) { const f = DEEP + BAND, fx = x ? g.W - f : f, fy = y ? g.H - f : f; shape([inner(Y, DEEP), [kx, ky], inner(X, DEEP), inner(X, f), [fx, fy], inner(Y, f)]); c.fillStyle = trail; c.fill(); c.stroke(); }
       spots[i] = { x: kx, y: ky, a: Math.atan2(y - ky, x - kx) }; continue;
     }
     const a = g.anchor(side, n + 0.5), b = g.anchor(side, n + 1.5), m = g.field(i), o = props[i];
     shape([[a.x, a.y], [b.x, b.y], inner(b, DEEP), inner(a, DEEP)]); c.fillStyle = paper; c.fill();
     if (o) { shape([inner(a, DEEP), inner(b, DEEP), inner(b, DEEP - 9), inner(a, DEEP - 9)]); c.fillStyle = owner(o.owner); c.fill(); }
-    shape([[a.x, a.y], [b.x, b.y], inner(b, DEEP), inner(a, DEEP)]); c.stroke();
+    shape([[a.x, a.y], [b.x, b.y], inner(b, DEEP), inner(a, DEEP)]); c.stroke(); if (here) frame();
+    if (trail) { shape([inner(a, DEEP), inner(b, DEEP), inner(b, DEEP + BAND), inner(a, DEEP + BAND)]); c.fillStyle = trail; c.fill(); c.stroke(); }
     if (o?.houses) { const hotel = o.houses === 5, k = hotel ? 1 : o.houses; for (let h = 0; h < k; h++) { const [x, y] = inner(m, 14), d = (h - (k - 1) / 2) * 13, r = hotel ? 8 : 5; c.fillStyle = hotel ? '#ff5a4a' : '#5ee08a'; c.beginPath(); c.rect(x + (s % 2 ? 0 : d) - r, y + (s % 2 ? d : 0) - r, r * 2, r * 2); c.fill(); c.stroke(); } }
     const [x, y] = inner(m, DEEP), [ox, oy] = inner(m, 0); spots[i] = { x, y, a: Math.atan2(oy - y, ox - x) };
   }

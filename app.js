@@ -5,7 +5,7 @@ import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, LEVELS, levelOf, play, wide } from './play.js';
 
-const VERSION = 14; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 15; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -282,11 +282,12 @@ function drawBoard(cv, walk) {
     if (f.t === 'J') { c.strokeStyle = '#1b1420'; c.lineWidth = 0.09; c.strokeRect(x + 0.45, y + 0.25, 0.8, 0.8); for (const k of [0.65, 0.85, 1.05]) { c.beginPath(); c.moveTo(x + k, y + 0.25); c.lineTo(x + k, y + 1.05); c.stroke(); } }
     if (sign[f.t]) { c.fillStyle = '#1b1420'; c.font = `800 ${f.t === 'L' ? 0.55 : 0.75}px Rubik,sans-serif`; c.fillText(sign[f.t], x + w / 2, y + h / 2 + 0.04); }
     const step = walk ? (f.i - walk.from + 40) % 40 : 0;
-    if (step > 0 && step <= walk.n) { c.fillStyle = step <= walk.at ? 'rgba(255,210,62,.75)' : 'rgba(255,210,62,.35)'; c.fillRect(x, y, w, h); }
     c.strokeStyle = '#1b1420'; c.lineWidth = 0.05; c.strokeRect(x, y, w, h);
     if (step === walk?.n && step) { c.strokeStyle = '#d8322f'; c.lineWidth = 0.16; c.strokeRect(x + 0.08, y + 0.08, w - 0.16, h - 0.16); }
   });
-  if (walk) { c.fillStyle = COLORS[current(game).color].bg; c.globalAlpha = 0.92; c.fillRect(1.5, 1.5, 9, 9); c.globalAlpha = 1; c.strokeStyle = '#1b1420'; }
+  if (walk) { c.fillStyle = COLORS[current(game).color].bg; c.globalAlpha = 0.92; c.fillRect(1.5, 1.5, 9, 9); c.globalAlpha = 1; c.strokeStyle = '#1b1420'; c.lineWidth = 0.05;
+    // Der Weg läuft als Band innen an den Feldern entlang, damit ihre Farben sichtbar bleiben
+    for (let k = 1; k <= walk.n; k++) { const i = (walk.from + k) % 40, [x, y, w, h] = fieldRect(i), r = i % 10 ? [[x, 10.1, w, 0.4], [1.5, y, 0.4, h], [x, 1.5, w, 0.4], [10.1, y, 0.4, h]][Math.floor(i / 10)] : [x ? 10.1 : 1.5, y ? 10.1 : 1.5, 0.4, 0.4]; c.fillStyle = k <= walk.at ? '#ffd23e' : '#fff'; c.fillRect(...r); c.strokeRect(...r); } }
   c.lineWidth = 0.14; c.beginPath(); c.roundRect(0.07, 0.07, 11.86, 11.86, 0.82); c.strokeStyle = '#1b1420'; c.stroke();
   const me = current(game), list = B.alive(game).map((p) => (walk && p === me ? { ...p, pos: (walk.from + walk.at) % 40, me: true } : { ...p, me: p === me }));
   for (const p of [...list.filter((x) => !x.me), ...list.filter((x) => x.me)]) { // wer dran ist, liegt obenauf
@@ -486,14 +487,14 @@ async function throwNow() {
 function moved(c, n, dice) {
   return new Promise((ok) => {
     const l = lageNow(), cv = l ? edge() : el('canvas', { className: 'way' }), walk = { from: game.from, n, at: 0 }, pos = current(game).pos, color = COLORS[c].bg;
-    let ahead = l ? 3 : 0, beat = 0; // erst zeigt der Pfeil kurz auf das alte Feld
-    const draw = () => (l ? paintEdge(cv, l, { walk, tokens: B.alive(game).filter((k) => k.color !== c).map((k) => ({ i: k.pos, color: COLORS[k.color].bg })), arrow: { i: (walk.from + walk.at) % 40, color, back: walk.at === n ? (beat % 2) * 14 : 0 } }) : drawBoard(cv, walk));
+    let ahead = l ? 2 : 0, beat = 0; // erst zeigt der Pfeil kurz auf das alte Feld
+    const draw = () => (l ? paintEdge(cv, l, { walk, tokens: B.alive(game).filter((k) => k.color !== c).map((k) => ({ i: k.pos, color: COLORS[k.color].bg })), arrow: { i: (walk.from + walk.at) % 40, color, back: walk.at === n ? (Math.floor(beat / 3) % 2) * 14 : 0 } }) : drawBoard(cv, walk));
     const timer = setInterval(() => {
       if (!cv.isConnected) return clearInterval(timer);
       if (ahead) { ahead--; return; }
       if (walk.at < n) { walk.at++; beep(300 + walk.at * 30); } else { beat++; if (!l) return clearInterval(timer); }
       draw();
-    }, l ? 330 : 230);
+    }, l ? 180 : 130);
     const text = [el('h2', {}, `Zieh ${n} Felder weiter`), dice, P(`Von ${nameOf(walk.from)} nach`), tile(pos), game.passed && el('small', {}, `Über „Los“: +${money(game.go)}`), btn('Weiter', () => { clearInterval(timer); ok(); }, 'main')];
     if (l) show(el('section', { className: `screen sheet rim ${face(c)}`, style: paint(c) }, el('div', {}, text)), cv);
     else show(el('section', { className: `screen sheet walk ${face(c)}`, style: paint(c) }, el('div', {}, cv, el('div', { className: 'mitte' }, text))));
