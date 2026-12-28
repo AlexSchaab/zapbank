@@ -280,8 +280,8 @@ export function bankrupt(g, color, to) {
   });
 }
 // ---- Casino ----
-// Fünf Tische. Zwei Siege am höchsten freien Tisch öffnen den nächsten. Ein Sieg verdoppelt den Einsatz.
-export const STAKES = [100, 200, 500, 1000, 2000], WINS = 2;
+// Sechs Tische. Zwei Siege am höchsten freien Tisch öffnen den nächsten. Ein Sieg verdoppelt den Einsatz.
+export const STAKES = [100, 200, 500, 1000, 2000, 5000], WINS = 2;
 export const casinoOf = (p) => (p.casino ??= { level: 1, wins: 0 });
 export function placeBet(g, table, id) {
   const p = current(g), n = STAKES[table];
@@ -330,6 +330,18 @@ export function handOver(g, i, to, extra) {
 export function payments(g, list, why, extra) {
   change(g, () => { for (const { from, to, n } of list) { const a = player(g, from), m = a ? Math.min(n, a.balance) : n; if (m > 0) book(g, from, to, m, why); } extra?.(); });
 }
+// Reisekarte: Ein Ereignis schickt einen zu einer Straße. Am Anfang meist zu freien Feldern, mit der Spielzeit immer öfter zu fremden Häusern und Hotels.
+export const lateness = (g) => (g.final ? 1 : Math.max(0, Math.min(1, (g.clock || 0) / limitOf(g))));
+export const travelChance = (g) => 0.2 + 0.2 * lateness(g) + (g.final ? 0.15 : 0);
+export function destination(g) {
+  const p = current(g), late = lateness(g), streets = FIELDS.filter((f) => f.street && f.i !== p.pos), theirs = streets.filter((f) => { const o = g.props[f.i]; return o && o.owner !== p.color && !o.mort; });
+  const built = theirs.filter((f) => g.props[f.i].houses > 0), free = streets.filter((f) => !g.props[f.i]);
+  if (built.length && Math.random() < 0.15 + 0.75 * late) return some(built.flatMap((f) => Array(g.props[f.i].houses).fill(f.i))); // je mehr Häuser, desto wahrscheinlicher
+  if (theirs.length && Math.random() < 0.6 * late) return some(theirs).i;
+  return some(free.length && Math.random() < 0.7 ? free : streets).i;
+}
+// Vorwärts bis zum Ziel. Wer dabei über „Los“ kommt, bekommt sein Geld wie immer.
+export const travel = (g, pos, extra) => change(g, () => { const p = current(g); g.from = p.pos; extra?.(); advance(g, p, (pos - p.pos + 40) % 40); });
 export const ride = (g, pos, extra) => change(g, () => { current(g).pos = pos; g.phase = 'land'; extra?.(); });
 export const encore = (g, extra) => change(g, () => { g.phase = 'roll'; extra?.(); });
 

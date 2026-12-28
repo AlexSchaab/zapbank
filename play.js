@@ -10,12 +10,13 @@ import { STIMME } from './stimmspiele.js';
 import { NEIGUNG } from './neigungsspiele.js';
 import { AUSBRUCH } from './ausbruch.js';
 import { ARCADE } from './arcade.js';
+import { MODERN } from './modern.js';
 import { KOOP, koopView } from './koop.js';
 
 export const LEVELS = ['sehr leicht', 'leicht', 'mittel', 'knifflig'];
 export const levelOf = (age) => (age <= 5 ? 0 : age <= 8 ? 1 : age <= 13 ? 2 : 3);
-export const GAMES = [...CALM, ...ARCADE, AUSBRUCH, ...STIMME, ...NEIGUNG];
-export { CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, KOOP };
+export const GAMES = [...CALM, ...ARCADE, ...MODERN, AUSBRUCH, ...STIMME, ...NEIGUNG];
+export { CALM, ARCADE, MODERN, AUSBRUCH, STIMME, NEIGUNG, KOOP };
 export const wide = () => innerWidth > innerHeight;
 const secsOf = (g, l) => (Array.isArray(g.secs) ? g.secs[l] : g.secs);
 
@@ -23,7 +24,7 @@ const label = (c, s, x, y, size, f, fit) => { c.font = `800 ${size}px Rubik, sys
 
 // players: ein Spieler oder zwei (der erste sitzt oben oder links). rots: Drehung je Spieler in Vierteldrehungen.
 // Ergebnis: allein und im Koop { win, score }, im Duell { winner: 0, 1 oder -1 }
-export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {}, ease = 1, haste = 1, mic = null, tilt = null, open = false, probe = false, roles = [0, 1], bots = [] } = {}) {
+export function play(root, game, players, { rots = players.length === 2 ? [2, 0] : [0], tone = () => {}, ease = 1, haste = 1, rush = 1, mic = null, tilt = null, open = false, probe = false, roles = [0, 1], bots = [] } = {}) {
   return new Promise((resolve) => {
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv);
     const c = cv.getContext('2d'), duel = players.length === 2, lvs = players.map((p) => levelOf(p.age)), TIME = max(...lvs.map((l) => secsOf(game, l))) * 1000 * haste;
@@ -45,7 +46,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
       if (tooSoon(now, last)) { raf = requestAnimationFrame(frame); return; }
       let dt = min(50, last ? now - last : 16); last = now;
       if (me.t < 0) { me.t += dt; const n = Math.ceil(-me.t / 1000); if (n < beat) { beat = n; tone(440); } } else {
-        // schnelle Bälle brauchen kleine Schritte
+        if (!me.end) dt *= rush; // Ultra Impossible: Das ganze Spiel läuft schneller, schnelle Bälle brauchen trotzdem kleine Schritte
         for (; dt > 0; dt -= 17) { const d = min(17, dt); me.t += d; if (live()) view.step(d); }
         if (me.t >= LIMIT && !me.end) { if (probe) me.finish({ probe, winner: -1, s: 'Probe vorbei!' }); else view.timeUp(); }
       }

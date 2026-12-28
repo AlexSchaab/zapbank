@@ -208,6 +208,15 @@ input[type=checkbox]{width:28px;height:28px;flex:none;accent-color:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .sheet .chips button{width:104px;height:104px;border-radius:50%;padding:6px;border:9px dashed #fff;background:var(--c);color:#fff;font-size:17px;line-height:1.15}
 .sheet .chips button small{display:block;font-weight:500;font-size:13px}
+.sheet .chips .diamant{position:relative;border:9px solid transparent;color:#3a1d00;font-weight:800;background:linear-gradient(120deg,#fff6c2,#ffc93c 35%,#fff 50%,#ffb01f 65%,#ffe58a) padding-box,conic-gradient(#d8fbff,#fff,#ffd23e,#8ff0ff,#fff,#ffae1a,#d8fbff) border-box;background-size:260% 100%,auto;animation:glanz 2.6s linear infinite;box-shadow:0 0 22px rgba(255,210,62,.75)}
+.sheet .chips .diamant::before,.sheet .chips .diamant::after{content:'✦';position:absolute;color:#fff;font-size:24px;line-height:1;text-shadow:0 0 8px #8ff0ff;animation:funkel 1.7s ease-in-out infinite}
+.sheet .chips .diamant::before{left:-8px;top:-6px}.sheet .chips .diamant::after{right:-6px;bottom:-4px;animation-delay:.8s}
+.sheet .chips .diamant small{font-weight:800;font-size:12px}
+.sheet .chips .diamant:disabled{animation:none;box-shadow:none}.sheet .chips .diamant:disabled::before,.sheet .chips .diamant:disabled::after{animation:none;opacity:.6}
+@keyframes glanz{from{background-position:130% 0,0 0}to{background-position:-130% 0,0 0}}
+@keyframes funkel{50%{transform:scale(.2) rotate(90deg);opacity:0}}
+.ultra{justify-self:center;padding:6px 18px;border-radius:99px;font-weight:800;color:#3a1d00;background:linear-gradient(100deg,#ffc93c,#fff6c2 45%,#fff 50%,#ffc93c 60%)}
+.sparkle{position:fixed;inset:0;z-index:50;pointer-events:none}
 .about{font-size:15px}.about b{white-space:nowrap}
 .small{min-height:44px;font-size:15px;padding:6px 14px}
 .loud{height:18px;border-radius:9px;background:rgba(0,0,0,.28);overflow:hidden}.loud i{display:block;height:100%;width:0;background:#ffd23e}

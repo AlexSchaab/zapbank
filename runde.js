@@ -274,7 +274,7 @@ export const seatsFor = (n) => (n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 
 
 // players: 2 bis 4, seats in derselben Reihenfolge, bots: Nummern, die Emil spielt
 // Ergebnis: { places } mit dem Platz je Spieler ab 1. Gleicher Platz heißt Gleichstand.
-export function playAll(root, game, players, { seats = seatsFor(players.length), tone = () => {}, bots = [], mic = null, probe = false } = {}) {
+export function playAll(root, game, players, { seats = seatsFor(players.length), tone = () => {}, bots = [], mic = null, probe = false, rush = 1 } = {}) {
   return new Promise((resolve) => {
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv); const c = cv.getContext('2d'), n = players.length;
     const s = { c, n, ps: players, lv: players.map((p) => (p.age <= 5 ? 0 : p.age <= 8 ? 1 : p.age <= 13 ? 2 : 3)), neon: players.map((p) => NEON[p.color]), score: Array(n).fill(0), alive: Array(n).fill(true), t: 0, tone, hearts: 0, bots, mic, probe }, part = probe ? 0.5 : 1; // Proberunde: halb so lang
@@ -299,7 +299,7 @@ export function playAll(root, game, players, { seats = seatsFor(players.length),
       if (tooSoon(now, last)) { raf = requestAnimationFrame(frame); return; }
       let dt = min(50, last ? now - last : 16); last = now;
       if (clock < 0) { clock += dt; const k = Math.ceil(-clock / 1000); if (k < beat) { beat = k; tone(440); } if (clock >= 0) down.forEach((v, i) => { if (v) press(i, true); }); }
-      else for (; dt > 0; dt -= 17) { const d = min(17, dt); clock += d; if (over === null) step(d); if (over === null && clock > game.secs * 1000 * part) s.end(); for (let i = bits.length; i--;) { const b = bits[i]; b.x += (b.vx * d) / 1000; b.y += (b.vy * d) / 1000; b.q -= d / 700; if (b.q <= 0) bits.splice(i, 1); } }
+      else for (dt *= over === null ? rush : 1; dt > 0; dt -= 17) { const d = min(17, dt); clock += d; if (over === null) step(d); if (over === null && clock > game.secs * 1000 * part) s.end(); for (let i = bits.length; i--;) { const b = bits[i]; b.x += (b.vx * d) / 1000; b.y += (b.vy * d) / 1000; b.q -= d / 700; if (b.q <= 0) bits.splice(i, 1); } }
       draw(); if (over !== null && clock - over > 2600) { cancelAnimationFrame(raf); for (const k of ['pointerup', 'pointercancel']) removeEventListener(k, stop); removeEventListener('resize', fit); cv.remove(); return resolve({ places, score: [...s.score] }); }
       raf = requestAnimationFrame(frame);
     };
