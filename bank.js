@@ -78,6 +78,22 @@ export const player = (g, color) => g.players.find((p) => p.color === color);
 export const current = (g) => g.players[g.turn];
 export const propsOf = (g, color) => Object.keys(g.props).map(Number).filter((i) => g.props[i].owner === color).sort((a, b) => a - b);
 
+// ---- Prüfung nach einem Versionswechsel ----
+// Gibt zurück, was am Spielstand nicht stimmt, sonst ''.
+export function check(g) {
+  const int = Number.isInteger, bad = (p) => !COLORS[p.color] || typeof p.name !== 'string' || !int(p.balance) || p.balance < 0 || !FIELDS[p.pos];
+  if (g?.v !== 2 || !Array.isArray(g.players) || g.players.length < 2 || g.players.length > 4) return 'Mitspieler';
+  if (new Set(g.players.map((p) => p.color)).size !== g.players.length || g.players.some(bad)) return 'Konten';
+  if (!g.players[g.turn] || !['roll', 'land', 'bail', 'end'].includes(g.phase) || !Array.isArray(g.log) || !Array.isArray(g.undo)) return 'Spielzug';
+  if (Object.entries(g.props).some(([i, p]) => !FIELDS[i]?.own || !player(g, p.owner) || !int(p.houses ?? 0))) return 'Besitz';
+  return '';
+}
+// Vergleicht, was auf keinen Fall verloren gehen darf.
+export function differs(a, b) {
+  const core = (g) => JSON.stringify([g.turn, g.phase, g.dice, g.doubles, g.again, g.go, g.tempo ?? 0, g.fever ?? null, g.players.map((p) => [p.color, p.name, p.age, p.seat, p.balance, p.pos, p.jail, p.tries, p.out, p.casino ?? null]), g.props, g.log.length, g.undo.length]);
+  return core(a) === core(b) ? '' : 'Vergleich mit der Sicherung';
+}
+
 function change(g, fn, dice) {
   const { undo: stack, forced, ...rest } = g;
   stack.push({ s: JSON.stringify(rest), dice });

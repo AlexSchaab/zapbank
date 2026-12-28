@@ -8,7 +8,7 @@ import { GAMES, CALM, ARCADE, AUSBRUCH, STIMME, NEIGUNG, LEVELS, levelOf, play, 
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 24; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 25; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -103,7 +103,7 @@ function start() {
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
     btn('73 Minispiele üben', practice),
-    btn('Karten testen', cardTest), fresh && btn('Neue Version laden', restart), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
+    btn('Karten testen', cardTest), fresh && fits() && btn(`Version ${fresh.version} laden`, () => update(false)), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
   const k = h / 130;
@@ -324,6 +324,7 @@ function menu() {
     game.fixed && opt('rand') && [el('h2', {}, 'Gerät auf dem Brett'), P('Liegt das Gerät in der Mitte des Bretts, zeigen Pfeile am Rand auf die echten Felder.'), btn(lageNow() ? 'Neu ausrichten' : 'Ausrichten', () => align(table))],
     frame && [el('h2', {}, 'Querformat'), P('Das Bild bleibt im Querformat, auch wenn du das Gerät drehst.'), btn('Sperre ausschalten', () => { store.set('quer', false); reload(); })],
     store.get('quer', true) === false && [el('h2', {}, 'Querformat'), btn('Bild im Querformat festhalten', () => { store.set('quer', true); reload(); })],
+    versionPart(),
     btn('Preise und Mieten ändern', () => allValues(current(game).color, menu)),
     el('h2', {}, 'Letzte Buchungen'),
     game.log.length ? el('ul', { className: 'list' }, game.log.slice(-30).reverse().map((l) => el('li', {}, el('span', {}, `${l.why}: ${who(l.from)} an ${who(l.to)}`), el('b', {}, money(l.amount))))) : el('p', {}, 'Noch keine Buchungen.'))));
@@ -1124,29 +1125,85 @@ function popup(title, text, ...buttons) {
   document.querySelector('.popup')?.remove();
   const close = (then) => () => { box.remove(); then?.(); };
   const box = el('div', { className: 'popup', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, el('div', {}, el('h2', {}, title), P(text), buttons.map(([t, then, cls]) => btn(t, close(then), cls))));
-  document.body.append(box); box.querySelector('button').focus();
+  document.body.append(box); box.querySelector('button')?.focus();
 }
 const reload = () => (frame ? window.parent : window).location.reload();
-function restart() {
-  toast('Neue Version wird geladen …', 8000);
-  navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
-  fresh.postMessage('jetzt');
+// Zwischen zwei Zügen steht alles im Spielstand. Mitten in einem Ereignis, einer Wette oder beim Bezahlen wird nicht gewechselt.
+const calm = () => !game || (!game.party && !game.bet && ['roll', 'end'].includes(game.phase));
+const fits = () => !game || fresh.ab <= VERSION;
+let older = 0; // vorige Version, die noch auf dem Gerät liegt
+// Wechselt die Version: Sicherung anlegen, umschalten, neu laden. Ob alles stimmt, prüft arrive() danach, und wache.js holt sonst alles zurück.
+async function change(to, go, seat) {
+  if (!calm()) return toast('Bitte erst den Zug zu Ende spielen', 2500);
+  if (game) save();
+  popup('Einen Moment', 'Euer Spielstand wird gesichert, dann startet die App neu.');
+  try {
+    const data = JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith('zapbank.') && k !== 'zapbank.wechsel').map((k) => [k, localStorage.getItem(k)])));
+    const box = await caches.open('zap-sicherung'); await box.put('stand', new Response(data));
+    if (await (await box.match('stand')).text() !== data) throw new Error('Sicherung');
+    store.set('wechsel', { back: `zapbank-${VERSION}`, from: VERSION, to, game: !!game, seat: !!(game && seat) });
+    if (!store.get('wechsel', null)) throw new Error('Speicher');
+    await go(box);
+  } catch (e) {
+    console.error(e); localStorage.removeItem('zapbank.wechsel');
+    popup('Das hat nicht geklappt', `Es wurde nichts verändert. Ihr spielt mit Version ${VERSION} weiter.`, ['Weiter', null, 'dark']);
+  }
 }
+const viaWorker = (w) => () => new Promise((_, no) => {
+  const sw = navigator.serviceWorker, late = setTimeout(() => { sw.removeEventListener('controllerchange', reload); no(new Error('Zeit')); }, 10_000);
+  sw.addEventListener('controllerchange', () => clearTimeout(late), { once: true }); sw.addEventListener('controllerchange', reload, { once: true });
+  w.postMessage('jetzt');
+});
+const update = (seat) => change(fresh.version, fresh.go, seat);
+const goBack = (seat) => { const to = older; store.set('gesperrt', { to: VERSION }); return change(to, async (box) => { await box.put('wahl', new Response(`zapbank-${to}`)); reload(); }, seat); };
 function offerUpdate() {
   if (!fresh) return;
+  const born = performance.now(), go = (seat) => () => update(seat), what = fresh.neu ? ` Neu: ${fresh.neu}` : '';
+  const guard = () => document.querySelector('.popup').addEventListener('click', (e) => { if (performance.now() - born < 900) e.stopPropagation(); }, true); // Wer gerade spielt, tippt das nicht aus Versehen weg
   if (document.querySelector('.start')) {
     if (asked) return;
     asked = true;
-    popup('Neue Version', `Es gibt eine neue Version von ZapBank. Dafür startet die App kurz neu.${game ? ' Euer Spielstand bleibt erhalten.' : ''}`, ['Jetzt neu starten', restart, 'dark'], ['Später']);
-  } else if (document.querySelector('#mitte') && !told) {
+    if (!fits()) return popup('Neue Version', `Version ${fresh.version} passt nicht zu eurer laufenden Partie. Spielt sie erst zu Ende, danach könnt ihr sie laden.`, ['Alles klar', null, 'dark']);
+    popup('Neue Version', `Version ${fresh.version} ist da.${what} Dafür startet die App kurz neu.${game ? ' Euer Spielstand bleibt erhalten.' : ''}`, ['Jetzt neu starten', go(false), 'dark'], ['Später']);
+  } else if (document.querySelector('#mitte') && !told && calm()) {
     told = true;
-    popup('Neue Version', 'Es gibt eine neue Version von ZapBank. Spielt ruhig weiter. Laden könnt ihr sie nach der Partie oder zwischendurch über Menü und Startseite, euer Spielstand bleibt erhalten.', ['Alles klar', null, 'dark']);
+    if (!fits()) popup('Neue Version', `Version ${fresh.version} ist da, passt aber nicht zu eurer laufenden Partie. Spielt ruhig zu Ende, danach könnt ihr sie laden.`, ['Alles klar', null, 'dark']);
+    else popup('Neue Version', `Version ${fresh.version} ist da.${what} Ihr könnt sie jetzt laden und spielt nach ein paar Sekunden genau hier weiter.`, ['Jetzt laden', go(true), 'dark'], ['Später, über das Menü']);
+    guard();
   }
+}
+// Abschnitt im Menü der laufenden Partie
+const versionPart = () => (fresh || older) && [el('h2', {}, `Version ${VERSION}`),
+  fresh && (fits() ? btn(`Version ${fresh.version} laden und weiterspielen`, () => update(true), 'dark', { disabled: !calm() }) : P(`Version ${fresh.version} könnt ihr nach dieser Partie laden.`)),
+  older && btn(`Zurück zu Version ${older}`, () => goBack(true), '', { disabled: !calm() }),
+  !calm() && P('Das geht zwischen zwei Zügen. Spielt den Zug erst zu Ende.')];
+// Nach dem Wechsel: Stimmt der Spielstand mit der Sicherung überein, und lassen sich Zug, Menü und Tisch zeichnen? Sonst geht es zurück.
+async function arrive(w) {
+  try {
+    if (w.to !== VERSION) throw new Error(`Geladen ist Version ${VERSION} statt ${w.to}`);
+    if (w.game) {
+      const data = await (await (await caches.open('zap-sicherung')).match('stand')).json(), wrong = B.check(game) || B.differs(JSON.parse(data['zapbank.game']), game);
+      if (wrong) throw new Error(`Spielstand: ${wrong}`);
+      turn(); menu(); table();
+      if (document.querySelectorAll('.seat').length !== game.players.length) throw new Error('Tisch');
+    }
+    if (!w.seat) start();
+    localStorage.removeItem('zapbank.wechsel');
+    toast(w.seat ? `Version ${VERSION} läuft. Weiter geht’s!` : `ZapBank ist jetzt auf Version ${VERSION}`, 3500);
+  } catch (e) { console.error(e); await window.wache.back(e.message); }
 }
 let search = null; // sucht auf Knopfdruck nach einer neuen Version
 async function watchUpdates() {
   const sw = navigator.serviceWorker, reg = await sw.register('sw.js', { updateViaCache: 'none' });
-  const ready = (w) => { if (w && sw.controller) { fresh = w; asked = told = false; if (document.querySelector('.start')) start(); else offerUpdate(); } };
+  const info = (w) => new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = (e) => ok(e.data); setTimeout(ok, 3000, null); w.postMessage('info', [c.port2]); });
+  const offer = (i, go) => {
+    fresh = { ...i, go }; asked = told = store.get('gesperrt', {}).to === i.version; // Was schon einmal nicht ging oder zurückgenommen wurde, drängt sich nicht auf
+    if (document.querySelector('.start')) { start(); offerUpdate(); } else offerUpdate();
+  };
+  const ready = async (w) => { if (!w || !sw.controller) return; const i = await info(w); if (i) offer(i, viaWorker(w)); };
+  // Die neueste Fassung kann schon bereitliegen, während noch die vorige läuft.
+  if (sw.controller) { const i = await info(sw.controller); if (i?.version > VERSION) offer(i, async (box) => { await box.delete('wahl'); reload(); }); }
+  older = Math.max(0, ...(await caches.keys()).map((k) => +(/^zapbank-(\d+)$/.exec(k)?.[1] || 0)).filter((n) => n >= 25 && n < VERSION));
   const follow = (w) => w?.addEventListener('statechange', () => { if (w.state === 'installed') ready(w); });
   search = async () => {
     toast('Ich schaue nach …', 8000);
@@ -1154,7 +1211,7 @@ async function watchUpdates() {
     if (!reg.installing && !reg.waiting) toast(`Version ${VERSION} ist die neueste`, 2500);
   };
   if (document.querySelector('.start')) start();
-  ready(reg.waiting); follow(reg.installing);
+  await ready(reg.waiting); follow(reg.installing);
   reg.addEventListener('updatefound', () => follow(reg.installing));
   let last = Date.now();
   const check = () => { if (!document.hidden && navigator.onLine && Date.now() - last > 60_000) { last = Date.now(); reg.update().catch(() => {}); } };
@@ -1168,7 +1225,12 @@ localStorage.removeItem('zapbank.photo'); // Rest der früheren Fotofunktion
 const overture = () => opening(app, () => (audio ??= new AudioContext())).then(start);
 const again = (() => { try { const v = sessionStorage.getItem('zapbank.auftakt'); sessionStorage.setItem('zapbank.auftakt', '1'); return !!v; } catch { return false; } })();
 addEventListener('visibilitychange', () => { if (document.hidden) store.set('zuletzt', app.querySelector('.start,canvas[role=button]') ? 0 : Date.now()); });
-if (again || (game && Date.now() - store.get('zuletzt', 0) < 20 * 60_000)) start(); else await overture();
-if (store.get('version', VERSION) < VERSION) toast(`ZapBank ist jetzt auf Version ${VERSION}`, 3000);
+const swapped = store.get('wechsel', null), stay = store.get('weiter', false); localStorage.removeItem('zapbank.weiter');
+if (swapped) await arrive(swapped);
+else if (stay) {
+  if (game) table(); else start();
+  popup('Das Update hat nicht geklappt', `Ihr spielt mit Version ${VERSION} weiter.${game ? ' Euer Spielstand ist unverändert.' : ''}`, ['Weiter', null, 'dark']);
+} else if (again || (game && Date.now() - store.get('zuletzt', 0) < 20 * 60_000)) start(); else await overture();
+if (!swapped && store.get('version', VERSION) < VERSION) toast(`ZapBank ist jetzt auf Version ${VERSION}`, 3000);
 store.set('version', VERSION);
 if ('serviceWorker' in navigator && (frame || window.top === window)) watchUpdates().catch(() => {});

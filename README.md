@@ -19,7 +19,9 @@ Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit H
 - `rand.js`: das Brett am Bildschirmrand: Lage der echten Felder neben dem Gerät, Streifen, Pfeil und Figuren
 - `rahmen.js`: hält das Bild auf Tablets im Querformat fest, weil Safari keine Sperre kennt
 - `app.js`: Oberfläche
-- `sw.js`: Offline-Betrieb. Bei jeder Änderung `CACHE` und `VERSION` in `app.js` hochzählen, dann bietet die App die neue Version an.
+- `sw.js`: Offline-Betrieb. Bei jeder Änderung `CACHE` und `VERSION` in `app.js` hochzählen, `NEU` anpassen, bei `AB` prüfen, ob laufende Partien passen, dann `node stempel.mjs` ausführen. Danach bietet die App die neue Version an.
+- `stempel.mjs`: schreibt die Prüfsummen aller Dateien in `sw.js`. Ohne passende Prüfsummen lädt kein Gerät die Version.
+- `wache.js`: holt nach einem misslungenen Wechsel die Sicherung und die vorige Version zurück.
 
 Kaufpreise und Steuern stehen in `bank.js` und lassen sich in der App ändern. Mieten, Hauspreise und Hypotheken fragt die App beim ersten Mal von der Besitzkarte ab und merkt sie sich auf dem Gerät.
 
