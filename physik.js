@@ -117,7 +117,7 @@ export function sketch(a, G) {
     },
     step(dt) {
       fx.step(dt); if (!lv) { if (next.length) open(); return; } if (cur && G.dot) cur.size = min(G.dot, cur.size + dt * 0.007);
-      if (mode === 'won' || mode === 'lost') { late -= dt / 1000; if (mode === 'won') w.party?.(dt / 1000); if (late <= 0) { if (mode === 'lost') { reset(); return; } if (next.length) open(); } return; }
+      if (mode === 'won' || mode === 'lost') { late -= dt / 1000; if (mode === 'won') w.party?.(dt / 1000); if (late <= 0) { if (mode === 'lost') { const cap = (G.tries || [0, 0, 0, 0, 3])[L]; if (cap && tries >= cap && next.length) { a.say('Neue Strecke!'); open(); } else reset(); return; } if (next.length) open(); } return; }
       if (mode !== 'run') { w.idle?.(dt / 1000); return; } sum += dt / 1000; while (sum >= STEP) { sum -= STEP; const r = w.step(); still += STEP; if (r === 'win') return win(); if (r === 'fail' || (!G.live && still > (lv.T || 9))) return fail(); }
     },
     draw() {
