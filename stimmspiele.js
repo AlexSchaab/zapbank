@@ -11,7 +11,7 @@ const NAMES = ['A', '', 'H', 'C', '', 'D', '', 'E', 'F', '', 'G', ''];
 export function ladderOf({ lo, hi }) { const l = []; for (let v = Math.ceil(lo); v <= hi; v++) { const name = NAMES[((v % 12) + 12) % 12]; if (name) l.push({ v, name }); } return l.length > 12 ? l.filter((_, i) => i % 2 === 0) : l; }
 
 export const STIMME = [
-  { id: 'rufkugel', name: 'Rufkugel', voice: 'words', unit: true, most: true, secs: [48, 42, 38, 34, 34], goal: [8, 12, 16, 20, 20],
+  { id: 'rufkugel', name: 'Rufkugel', voice: 'words', unit: true, most: true, secs: [48, 42, 38, 34, 34], goal: [8, 12, 16, 20, 25],
     how: 'Ruf laut „links“ oder „rechts“, dann springt die Kugel eine Spur weiter. Weich allen Hindernissen aus!', touch: 'Tipp links oder rechts auf den Bildschirm, dann springt die Kugel eine Spur weiter.',
     make(a) {
       const { c } = a, L = a.lv, GAP = [3000, 2300, 1800, 1400, 1089][L], D = 5; let lane = 1, x = 1, z = 0, made = 0, free = 1, spin = 0, jolt = 0, shout = null; const rows = [];
@@ -48,7 +48,7 @@ export const STIMME = [
       };
     } },
 
-  { id: 'schreiflug', name: 'Schreiflug', voice: 'level', unit: true, most: true, secs: [50, 44, 40, 38, 38], goal: [8, 11, 14, 17, 17],
+  { id: 'schreiflug', name: 'Schreiflug', voice: 'level', unit: true, most: true, secs: [50, 44, 40, 38, 38], goal: [8, 11, 14, 17, 20],
     how: 'Mach einen Ton: Je lauter du bist, desto höher fliegt Emil. Wirst du leiser, sinkt er. Flieg durch alle Lücken!', touch: 'Leg den Finger auf den Bildschirm: Emil fliegt auf die Höhe deines Fingers. Flieg durch alle Lücken!',
     make(a) {
       const { c } = a, L = a.lv, H = a.h - a.top, HOLE = [58, 46, 38, 32, 27][L] / 100, EVERY = [3400, 2800, 2300, 1900, 1570][L], X = a.w * 0.26, V = (a.w * 0.42) / EVERY; let y = 0.85, want = 0.9, next = 1200, mid = 0.7, jolt = 0, roll = 0; const gates = [], puffs = [];
@@ -74,7 +74,7 @@ export const STIMME = [
       };
     } },
 
-  { id: 'tonsprung', name: 'Tonsprung', voice: 'level', unit: true, most: true, secs: [70, 65, 60, 55, 55], goal: [6, 10, 14, 18, 18],
+  { id: 'tonsprung', name: 'Tonsprung', voice: 'level', unit: true, most: true, secs: [70, 65, 60, 55, 55], goal: [6, 10, 14, 18, 21],
     how: 'Ein leiser Ton lässt Emil laufen, ein lauter lässt ihn springen. Je lauter und länger, desto weiter! Spring über Löcher und Kisten.', touch: 'Leg den Finger auf den Bildschirm: Unten läuft Emil, oben springt er. Je länger du oben bleibst, desto weiter springt er.',
     make(a) {
       const { c } = a, L = a.lv, G = a.top + (a.h - a.top) * 0.74, X = a.w * 0.28, RUN = [26, 30, 34, 38, 42][L], JUMP = 82, FALL = 190; let x = 0, y = 0, vy = 0, air = false, boost = 0, legs = 0, hurt = 0, end = 60, tap = 0, sunk = false, armed = true;
@@ -109,7 +109,7 @@ export const STIMME = [
       };
     } },
 
-  { id: 'singvogel', name: 'Singvogel', voice: 'pitch', unit: true, most: true, secs: [50, 50, 48, 46, 46], goal: [22, 34, 46, 56, 56],
+  { id: 'singvogel', name: 'Singvogel', voice: 'pitch', unit: true, most: true, secs: [50, 50, 48, 46, 46], goal: [22, 34, 46, 56, 64],
     how: 'Sing die Tonleiter: Ein tiefer Ton bringt den Vogel nach unten, ein hoher nach oben. Sammle die Noten ein!', touch: 'Leg den Finger auf den Bildschirm: Der Vogel fliegt auf die Höhe deines Fingers. Sammle die Noten ein!',
     make(a) {
       const { c } = a, L = a.lv, H = a.h - a.top, X = a.w * 0.25, V = [17, 21, 26, 31, 36][L], R = a.mic?.range || { lo: 0, hi: 12 }; let y = 0.5, want = 0.5, sing = 0, wing = 0, next = a.w * 0.6, phase = random() * 6, made = 0, x = 0, dizzy = 0; const notes = [], clouds = [], fx = [];

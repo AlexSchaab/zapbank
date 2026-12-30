@@ -87,7 +87,7 @@ const LAG = [420, 320, 240, 180, 135];
 const speedLines = (c, v, k, f = 'rgba(255,255,255,.5)') => { if (k <= 0) return; c.globalAlpha = min(0.8, k); for (let i = 0; i < 16; i++) { const x = v.l + random() * v.w, y = v.t + random() * v.h; if (abs(x - FW / 2) > 9) line(c, x, y, x, y + 6 + k * 12, 0.25, f); } c.globalAlpha = 1; };
 
 export const KOOP = [
-  { id: 'gipfel', name: 'Gipfelstürmer', how: 'Rast zusammen die Felswand hoch, bis über die Wolken! Je schneller ihr wischt, desto schneller klettert Emil. Kristalle geben Turbo.', secs: [60, 58, 56, 55, 55], goal: [420, 620, 800, 960, 960], count: (s) => `${floor(s.score)} von ${s.goal} m`,
+  { id: 'gipfel', name: 'Gipfelstürmer', how: 'Rast zusammen die Felswand hoch, bis über die Wolken! Je schneller ihr wischt, desto schneller klettert Emil. Kristalle geben Turbo.', secs: [60, 58, 56, 55, 55], goal: [420, 620, 800, 960, 1120], count: (s) => `${floor(s.score)} von ${s.goal} m`,
     roles: [{ name: 'Klettern', ctrl: 'wisch', how: 'Wische so schnell du kannst. Es gibt kein Höchsttempo!' }, { name: 'Lenken', ctrl: 'lr', how: 'Halte links oder rechts. Lenk Emil durch die Lücken, zu den Kristallen und weg von den Steinen.' }],
     make(s) {
       const [A, B] = s.lv, { fx } = s, GAP = [27, 23, 20, 18, 16][B], RATE = [55, 85, 115, 135, 155][A], VM = [13, 18, 23, 27, 31][A], ledges = [], stones = [], gems = [], ghosts = [], b = { x: FW / 2, y: 0, e: 0, v: 0, hurt: 0, step: 0, lean: 0, turbo: 0, stuck: false }; let next = 5000, look = 0, bonk = 0;
@@ -192,7 +192,7 @@ export const KOOP = [
       });
     } },
 
-  { id: 'geister', name: 'Geisterlicht', how: 'Findet die Geister im Spukschloss und fangt sie. Goldene zählen dreifach. Die Kätzchen bitte nicht!', secs: [55, 52, 50, 48, 48], goal: [28, 38, 42, 44, 44],
+  { id: 'geister', name: 'Geisterlicht', how: 'Findet die Geister im Spukschloss und fangt sie. Goldene zählen dreifach. Die Kätzchen bitte nicht!', secs: [55, 52, 50, 48, 48], goal: [28, 38, 42, 44, 54],
     roles: [{ name: 'Lampe', ctrl: 'zug', how: 'Zieh nach links und rechts und leuchte die Geister an. Ihre Augen blitzen im Dunkeln.' }, { name: 'Netz', ctrl: 'knopf', how: 'Tippe, wenn ein Geist im Licht ist. Mehrere auf einmal bringen Extrapunkte. Ist ein Kätzchen im Licht, warte!' }],
     make(s) {
       const [A, B] = s.lv, { fx } = s, W = [11, 9.5, 8.5, 7.5, 6.8][A], list = [], net = { at: -1e9, ready: 0, hit: false }; let x = FW / 2, next = 0, still = 0, combo = 0, last = 0, bolt = 3000;

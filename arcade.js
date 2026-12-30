@@ -160,7 +160,7 @@ export const ARCADE = [
     } },
 
   // ---------- Jeder auf seiner Hälfte ----------
-  { id: 'flitzer', name: 'Flitzerbahn', unit: true, secs: [36, 36, 48, 52, 52], goal: [8, 11, 14, 15, 15], how: 'Dein Auto fährt von selbst geradeaus. Linker Finger lenkt nach links, rechter Finger nach rechts. Bleib auf der Straße, weich den anderen aus und fahr durch alle Tore!',
+  { id: 'flitzer', name: 'Flitzerbahn', unit: true, secs: [36, 36, 48, 52, 52], goal: [8, 11, 14, 15, 17], how: 'Dein Auto fährt von selbst geradeaus. Linker Finger lenkt nach links, rechter Finger nach rechts. Bleib auf der Straße, weich den anderen aus und fahr durch alle Tore!',
     make(a) {
       // Im Duell fahren beide dieselbe Strecke und sehen den anderen als blasses Auto
       const now = performance.now(); if (now - rally.at > 80) rally = { at: now, seed: rnd(0, 1000), cars: [] };
@@ -201,7 +201,7 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'asteroiden', name: 'Asteroidensturm', unit: true, most: true, secs: 45, goal: [14, 22, 32, 42, 42], how: 'Steuere dein Raumschiff mit dem Finger, es schießt von selbst. Große Brocken zerfallen in kleine. Grüne Kapseln geben Dreifachfeuer. Vorsicht, das Ufo wirft Bomben!',
+  { id: 'asteroiden', name: 'Asteroidensturm', unit: true, most: true, secs: 45, goal: [14, 22, 32, 42, 52], how: 'Steuere dein Raumschiff mit dem Finger, es schießt von selbst. Große Brocken zerfallen in kleine. Grüne Kapseln geben Dreifachfeuer. Vorsicht, das Ufo wirft Bomben!',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), rocks = [], shots = []; let ufo = null, ufoAt = L > 1 ? rnd(4000, 7000) : 1e9; const bombs = []; let x = a.w / 2, tx = x, next = 300, fire = 0, triple = 0, hurt = 0, gift = null, giftAt = rnd(7000, 11000); const Y = () => a.h - 12, R = [0, 3.6, 6, 9];
       const rock = (px, py, z, vx = rnd(-6, 6)) => rocks.push({ x: px, y: py, z, vx, vy: rnd(0.75, 1.25) * [15, 21, 26, 31, 36][L], g: rnd(0, 6), s: rnd(-2, 2), shape: [...Array(9)].map(() => rnd(0.78, 1.12)) });
@@ -272,7 +272,7 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'schlange', name: 'Neonschlange', unit: true, most: true, secs: 50, goal: [6, 9, 13, 17, 17], how: 'Lenk die Schlange mit den Pfeiltasten. Friss die Leuchtperlen und beiß dich nicht selbst!',
+  { id: 'schlange', name: 'Neonschlange', unit: true, most: true, secs: 50, goal: [6, 9, 13, 17, 21], how: 'Lenk die Schlange mit den Pfeiltasten. Friss die Leuchtperlen und beiß dich nicht selbst!',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), Z = [9, 7.5, 6, 5.2, 4.51][L], H = a.h - a.top, side = a.w > H * 1.15, KEYS = side ? min(50, a.w * 0.36) : min(46, H * 0.4), FW = a.w - (side ? KEYS : 0), FH = H - (side ? 0 : KEYS), NX = floor((FW - 2) / Z), NY = floor((FH - 2) / Z), ox = (FW - NX * Z) / 2, oy = a.top + (FH - NY * Z) / 2, turns = [], pad = side ? keypad(c, FW + KEYS / 2 - 1, a.top + H * 0.56, KEYS / 2 - 1, a.neon) : keypad(c, a.w / 2, a.top + FH + KEYS / 2 - 0.5, KEYS / 2 - 1, a.neon); let body, d, food, next = 0, dead = 0;
       const put = () => { do food = [int(0, NX - 1), int(0, NY - 1)]; while (body.some(([x, y]) => x === food[0] && y === food[1])); }, reset = () => { const y = floor(NY / 2); body = [[3, y], [2, y], [1, y]]; d = [1, 0]; turns.length = 0; put(); }; reset();
@@ -358,7 +358,7 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'hyper', name: 'Hyperraum', unit: true, most: true, secs: 45, goal: [12, 18, 21, 25, 27], how: 'Rase durch den Tunnel und lenk dein Schiff mit dem Finger durch die Ringe. Rote Ringe kosten zwei Punkte!',
+  { id: 'hyper', name: 'Hyperraum', unit: true, most: true, secs: 45, goal: [12, 18, 21, 25, 29], how: 'Rase durch den Tunnel und lenk dein Schiff mit dem Finger durch die Ringe. Rote Ringe kosten zwei Punkte!',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), R = [30, 23, 18, 14, 11][L], pace = [1500, 1150, 860, 700, 600][L], gates = []; let x = 0, y = 0, tx = 0, ty = 0, next = 0, roll = 0; const cx = () => a.w / 2, cy = () => (a.h + a.top) / 2, span = () => [a.w / 2 - 12, (a.h - a.top) / 2 - 12];
       const steer = (p) => { const [sx, sy] = span(); tx = clamp(p.x - cx(), -sx, sx); ty = clamp(p.y - cy(), -sy, sy); }; let last = [0, 0];
@@ -398,7 +398,7 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'takt', name: 'Taktgefühl', unit: true, most: true, secs: 45, goal: [14, 24, 36, 50, 50], how: 'Die Töne fallen herunter. Tippe die Bahn genau dann an, wenn der Ton die Linie erreicht!',
+  { id: 'takt', name: 'Taktgefühl', unit: true, most: true, secs: 45, goal: [14, 24, 36, 50, 60], how: 'Die Töne fallen herunter. Tippe die Bahn genau dann an, wenn der Ton die Linie erreicht!',
     make(a) {
       const { c } = a, L = a.lv, n = [2, 3, 3, 4, 4][L], beat = 60000 / [76, 92, 112, 128, 144][L], fall = [2600, 2100, 1700, 1400, 1153][L], win = [330, 210, 150, 110, 81][L], F = ['#ff5a6e', '#ffd23e', '#5ee08a', '#4aa3ff'], S = [392, 440, 523, 587, 659, 784], fx = sparks(c), notes = [], lit = Array(n).fill(0); let next = fall, step = 2, combo = 0; const Y = () => a.h - 17, W = () => min(a.w, 130) / n, X = (i) => a.w / 2 + (i - (n - 1) / 2) * W();
       return {
@@ -411,7 +411,7 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'stadt', name: 'Stadtwächter', unit: true, most: true, secs: 45, goal: [12, 18, 26, 34, 34], how: 'Tippe dorthin, wo deine Rakete explodieren soll. Fang die Meteore ab, bevor sie die Häuser treffen! Violette teilen sich unterwegs.',
+  { id: 'stadt', name: 'Stadtwächter', unit: true, most: true, secs: 45, goal: [12, 18, 26, 34, 44], how: 'Tippe dorthin, wo deine Rakete explodieren soll. Fang die Meteore ab, bevor sie die Häuser treffen! Violette teilen sich unterwegs.',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), rocks = [], shots = [], booms = [], homes = [...Array(5)].map((_, i) => ({ q: (i + 0.5) / 5, h: rnd(7, 12), down: 0 })); let next = 300; const g = () => a.h - 7, big = [17, 13, 10.5, 9, 7.71][L];
       return {
@@ -451,7 +451,7 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'obst', name: 'Obstsalat', unit: true, most: true, secs: 42, goal: [14, 22, 32, 42, 42], how: 'Wische mit dem Finger durch das fliegende Obst. Finger weg von den Stachelkugeln!',
+  { id: 'obst', name: 'Obstsalat', unit: true, most: true, secs: 42, goal: [14, 22, 32, 42, 49], how: 'Wische mit dem Finger durch das fliegende Obst. Finger weg von den Stachelkugeln!',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), KIND = [['#3f9a3a', '#ff5a5a', 8], ['#f08a24', '#ffc56b', 6.5], ['#7a5a2c', '#9be05a', 6], ['#e8c62c', '#fff2a8', 6.5], ['#c8322f', '#fff3dc', 6.5]], items = [], bits = [], big = [1.45, 1.2, 1, 0.9, 0.81][L]; let next = 200, trail = [], old = null; const G = 70;
       const cut = (p) => { if (old) for (let i = items.length; i--;) { const o = items[i], dx = p.x - old.x, dy = p.y - old.y, l = dx * dx + dy * dy || 1, q = clamp(((o.x - old.x) * dx + (o.y - old.y) * dy) / l, 0, 1); if (hypot(old.x + dx * q - o.x, old.y + dy * q - o.y) > o.r + (L ? 0 : 2)) continue; items.splice(i, 1); if (o.bad) { fx.burst(o.x, o.y, '#ff5a3c', 34, 70); a.add(-3, o.x, o.y); } else { const g = atan2(dy, dx); for (const d of [-1, 1]) bits.push({ ...o, g, d, vx: o.vx - sin(g) * 14 * d, vy: o.vy + cos(g) * 14 * d }); fx.burst(o.x, o.y, o.k[1], 14); a.ok(o.x, o.y, true); a.tone(rnd(500, 800)); } } old = p; trail.push({ ...p, at: a.t }); };
@@ -470,7 +470,7 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'kopfueber', name: 'Kopfüber', unit: true, most: true, secs: 45, goal: [12, 18, 26, 34, 34], how: 'Tippe, um die Schwerkraft umzudrehen. Weich den Zacken aus und sammle Sterne!',
+  { id: 'kopfueber', name: 'Kopfüber', unit: true, most: true, secs: 45, goal: [12, 18, 26, 34, 42], how: 'Tippe, um die Schwerkraft umzudrehen. Weich den Zacken aus und sammle Sterne!',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), things = []; let up = 0, y = 1, vy = 0, dist = 30, hurt = 0, run = 0; const lo = () => a.h - 9, hi = () => a.top + 7, X = () => a.w * 0.22, speed = () => [32, 44, 56, 68, 80][L] * (1 + min(0.5, a.t / 90000));
       return {

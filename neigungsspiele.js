@@ -56,7 +56,7 @@ export const NEIGUNG = [
       };
     } },
 
-  { id: 'ringflug', name: 'Ringflieger', secs: [55, 52, 50, 48, 48], goal: [7, 10, 12, 13, 13], how: 'Kipp das Gerät, um das Flugzeug zu lenken: links, rechts, hoch und runter. Flieg durch alle goldenen Ringe!', touch: 'Halte den Finger dorthin, wohin das Flugzeug fliegen soll. Flieg durch alle goldenen Ringe!',
+  { id: 'ringflug', name: 'Ringflieger', secs: [55, 52, 50, 48, 48], goal: [7, 10, 12, 13, 15], how: 'Kipp das Gerät, um das Flugzeug zu lenken: links, rechts, hoch und runter. Flieg durch alle goldenen Ringe!', touch: 'Halte den Finger dorthin, wohin das Flugzeug fliegen soll. Flieg durch alle goldenen Ringe!',
     make(a, F, lean) {
       const { c, lv } = a, cx = F.w / 2, cy = F.h * 0.46, RX = F.w * 0.36, RY = F.h * 0.33, p = { x: 0, y: 0, vx: 0, vy: 0, roll: 0 }, WIDE = [0.42, 0.34, 0.28, 0.25, 0.223][lv], SPEED = [0.3, 0.36, 0.42, 0.47, 0.52][lv], list = [], cloud = Array.from({ length: 16 }, () => ({ x: rnd(-3, 3), y: rnd(-1.6, 1.8), z: random() })); let next = 0, last = { x: 0, y: 0 };
       const show = (o, z) => { const k = 0.16 / (z + 0.16); return { x: cx + (o.x - p.x * 0.35) * RX * k * 1.25, y: cy + (o.y - p.y * 0.35) * RY * k * 1.25, k }; };
@@ -77,7 +77,7 @@ export const NEIGUNG = [
       };
     } },
 
-  { id: 'abfahrt', name: 'Skiabfahrt', secs: [55, 52, 50, 48, 48], goal: [14, 20, 26, 30, 30], how: 'Kipp nach links und rechts, um zu lenken. Kippst du zu dir hin, fährst du schneller. Fahr zwischen den Fahnen durch und weich den Bäumen aus!', touch: 'Halte den Finger links oder rechts, um zu lenken, und unten für mehr Tempo. Fahr zwischen den Fahnen durch!',
+  { id: 'abfahrt', name: 'Skiabfahrt', secs: [55, 52, 50, 48, 48], goal: [14, 20, 26, 30, 33], how: 'Kipp nach links und rechts, um zu lenken. Kippst du zu dir hin, fährst du schneller. Fahr zwischen den Fahnen durch und weich den Bäumen aus!', touch: 'Halte den Finger links oder rechts, um zu lenken, und unten für mehr Tempo. Fahr zwischen den Fahnen durch!',
     make(a, F, lean) {
       const { c, lv } = a, p = { x: F.w / 2, v: 20, vx: 0, down: 0 }, sy = F.h * 0.27, GAP = [30, 25, 21, 19, 17][lv], STEP = [42, 40, 38, 38, 38][lv], gates = [], trees = [], track = []; let y = 0, mid = F.w / 2, no = 0;
       const more = () => { while (gates.length < 5) { mid = clamp(mid + rnd(-1, 1) * [20, 30, 38, 42, 46][lv], GAP / 2 + 9, F.w - GAP / 2 - 9); const gy = 45 + no * STEP; gates.push({ x: mid, y: gy, red: no % 2 }); const n = [0, 1, 2, 3, 4][lv]; for (let k = 0; k < n + 2; k++) { const x = k < 2 ? (k ? F.w - rnd(0, 5) : rnd(0, 5)) : rnd(8, F.w - 8), ty = gy + rnd(0.3, 0.7) * STEP; if (k < 2 || abs(x - mid) > GAP * 0.62) trees.push({ x, y: ty, r: rnd(3.6, 5), edge: k < 2 }); } no++; } }; more();

@@ -107,7 +107,7 @@ export const CALM = [
       };
     } },
 
-  { id: 'gluehwurm', name: 'Glühwürmchen', how: 'Tippe die leuchtenden Glühwürmchen an. Lass die Wespen in Ruhe!', secs: [30, 25, 20, 20, 20], goal: [8, 12, 15, 20, 20],
+  { id: 'gluehwurm', name: 'Glühwürmchen', how: 'Tippe die leuchtenden Glühwürmchen an. Lass die Wespen in Ruhe!', secs: [30, 25, 20, 20, 20], goal: [8, 12, 15, 20, 26],
     make(a) {
       const L = a.lv, bugs = [], size = [1.7, 1.35, 1, 0.8, 0.64][L], wasps = [0, 0.15, 0.25, 0.35, 0.45][L]; let next = 0;
       return {
@@ -131,7 +131,7 @@ export const CALM = [
       };
     } },
 
-  { id: 'pilzkorb', name: 'Pilzkorb', how: 'Schiebe den Korb und fang die roten Pilze. Die grünen sind faul!', secs: [30, 26, 24, 22, 22], goal: [8, 11, 14, 15, 15],
+  { id: 'pilzkorb', name: 'Pilzkorb', how: 'Schiebe den Korb und fang die roten Pilze. Die grünen sind faul!', secs: [30, 26, 24, 22, 22], goal: [8, 11, 14, 15, 20],
     make(a) {
       const L = a.lv, half = [17, 13, 10, 8, 6][L]; let x = 0.5, next = 0; const items = [];
       return {
@@ -288,7 +288,7 @@ export const CALM = [
       };
     } },
 
-  { id: 'maulwurf', name: 'Maulwurfpost', how: 'Tippe die Maulwürfe mit Brief an. Wer schläft, will nicht geweckt werden!', secs: [30, 26, 22, 20, 20], goal: [8, 12, 15, 19, 19],
+  { id: 'maulwurf', name: 'Maulwurfpost', how: 'Tippe die Maulwürfe mit Brief an. Wer schläft, will nicht geweckt werden!', secs: [30, 26, 22, 20, 20], goal: [8, 12, 15, 19, 24],
     make(a) {
       const L = a.lv, n = [4, 6, 6, 9, 12][L], holes = [...Array(n)].map(() => ({ end: 0 })); let next = 300;
       const spots = () => grid(a, n, 0.2, 0.96);
@@ -302,7 +302,7 @@ export const CALM = [
       };
     } },
 
-  { id: 'drachen', name: 'Drachenwind', how: 'Halte gedrückt zum Steigen, lass los zum Sinken. Flieg zwischen den Wolken durch!', secs: [32, 28, 26, 24, 24], goal: [6, 8, 10, 13, 13],
+  { id: 'drachen', name: 'Drachenwind', how: 'Halte gedrückt zum Steigen, lass los zum Sinken. Flieg zwischen den Wolken durch!', secs: [32, 28, 26, 24, 24], goal: [6, 8, 10, 13, 16],
     make(a) {
       const L = a.lv, gap = [0.52, 0.42, 0.34, 0.27, 0.214][L], v = [0.00022, 0.00028, 0.00036, 0.00046, 0.00056][L]; let y = 0.5, vy = 0, holds = 0, safe = 0, dist = 0; const gates = [];
       return {
