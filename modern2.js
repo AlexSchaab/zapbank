@@ -10,15 +10,15 @@ export const wrap = (v) => ((v % TAU) + TAU) % TAU, near = (d) => wrap(d + PI) -
 
 // ---- Formenwandler ----
 const mould = (c, k, x, y, r) => { c.beginPath(); if (k === 0) c.arc(x, y, r, 0, TAU); else if (k === 1) c.roundRect(x - r * 0.88, y - r * 0.88, r * 1.76, r * 1.76, r * 0.18); else if (k === 2) { c.moveTo(x, y - r * 1.1); c.lineTo(x + r * 1.05, y + r * 0.85); c.lineTo(x - r * 1.05, y + r * 0.85); c.closePath(); } else for (let i = 0; i < 10; i++) { const w = -PI / 2 + (i * PI) / 5, q = i % 2 ? r * 0.55 : r * 1.15; i ? c.lineTo(x + q * cos(w), y + q * sin(w)) : c.moveTo(x + q * cos(w), y + q * sin(w)); } };
-const formen = { id: 'formen', name: 'Formenwandler', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [20, 30, 38, 44, 62],
+const formen = { id: 'formen', name: 'Formenwandler', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [20, 27, 32, 32, 44],
   how: 'Die Wände kommen näher! Tippe unten auf die Form, die durch das nächste Loch passt.',
   make(a) {
-    const { c } = a, L = a.lv, N = [2, 3, 3, 4, 4][L], fx = juice(c), gates = []; let z = 0, v = [7.5, 9.5, 11.5, 13, 14.5][L], next = 16, k = 0, pop = 0, slow = 0, last = 0;
+    const { c } = a, L = a.lv, N = [2, 3, 3, 4, 4][L], fx = juice(c), gates = []; let z = 0, v = [7.5, 8.5, 10, 10.5, 13][L], next = 16, k = 0, pop = 0, slow = 0, last = 0;
     const H = () => a.h - 22, P = (d) => { const q = 6 / (6 + max(-5, d)); return { q, x: a.w / 2, y: a.top + (H() - a.top) * (0.24 + 0.6 * q) }; }, set = (i) => { if (i !== k) { k = i; pop = 1; a.tone(500 + i * 90); } };
     return {
       state: () => ({ gates, z, k, N, set }), down(p) { if (p.y > a.h - 26) set(clamp(floor((p.x / a.w) * N), 0, N - 1)); },
       step(dt) {
-        const q = dt / 1000; fx.step(dt); pop *= exp(-q * 8); slow = max(0, slow - q); v += q * [0.06, 0.12, 0.16, 0.2, 0.24][L]; z += v * (slow ? 0.45 : 1) * q; while (next < z + 60) { let n; do n = int(0, N - 1); while (n === last && random() < 0.7); last = n; gates.push({ z: next, n, f: pick(HUES) }); next += [13, 12, 11, 10.5, 10.02][L]; }
+        const q = dt / 1000; fx.step(dt); pop *= exp(-q * 8); slow = max(0, slow - q); v += q * [0.06, 0.1, 0.13, 0.12, 0.2][L]; z += v * (slow ? 0.45 : 1) * q; while (next < z + 60) { let n; do n = int(0, N - 1); while (n === last && random() < 0.7); last = n; gates.push({ z: next, n, f: pick(HUES) }); next += [13, 12, 11.5, 12, 10.5][L]; }
         if (gates[0].z < z) { const g = gates.shift(), { x, y } = P(0); if (g.n === k) { a.ok(x, y - 26, true); a.tone(620 + (a.score % 10) * 40); fx.ring(x, y - 9, g.f, 26); fx.burst(x, y - 9, [g.f, '#fff'], 10, 55); } else { a.bad(x, y - 26, 'Klong!'); slow = 0.8; fx.shake(3); fx.burst(x, y - 9, [g.f, shade(g.f, 0.6)], 26, 70, 90); } }
       },
       draw() {
