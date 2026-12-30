@@ -13,15 +13,15 @@ const word = (s, t, x, y, size, f = '#fff', turn = 0) => { const { c } = s; c.sa
 // Eine Zahl in der Mitte, für jeden Platz in seiner Richtung
 const forAll = (s, t, r, size, f) => s.pads.forEach((p, i) => { const [x, y] = at(s, i, r); word(s, t, x, y, size, f, (p.side * TAU) / 4); });
 const face = (c, x, y, r, f, dir = 0) => { circle(c, x, y, r, f); for (const q of [-0.5, 0.5]) { circle(c, x + cos(dir + q) * r * 0.55, y + sin(dir + q) * r * 0.55, r * 0.3, '#fff'); circle(c, x + cos(dir + q) * r * 0.65, y + sin(dir + q) * r * 0.65, r * 0.16, '#1b1420'); } };
-const lives = (s, list = [5, 4, 3, 3]) => { s.score.forEach((_, i) => { s.score[i] = list[s.lv[i]]; }); s.hearts = [...s.score]; };
+const lives = (s, list = [5, 4, 3, 3, 3]) => { s.score.forEach((_, i) => { s.score[i] = list[s.lv[i]]; }); s.hearts = [...s.score]; };
 
 export const RUNDE2 = [
   { id: 'tau', name: 'Tauziehen', secs: 35, show: (v) => `${max(0, v)} %`, how: 'Tippe so schnell du kannst! Jedes Tippen zieht den goldenen Ring ein Stück zu dir. Wer ihn zuerst bei sich hat, gewinnt.',
     make(s) {
       const { c } = s, last = Array(s.n).fill(-999), next = Array(s.n).fill(0), jerk = Array(s.n).fill(0), GOAL = s.R * 0.74; let x = 0, y = 0, vx = 0, vy = 0;
       return {
-        down(i) { if (s.t - last[i] < 85) return; last[i] = s.t; jerk[i] = 1; const v = [4.6, 3.7, 3, 2.7][s.lv[i]] * (1 + s.t / 25000); vx += cos(s.ang[i]) * v; vy += sin(s.ang[i]) * v; s.tone(260 + i * 40); },
-        bot(i) { if (s.t < next[i]) return false; next[i] = s.t + [250, 200, 165, 145][s.lv[i]] * rnd(0.75, 1.35); return true; },
+        down(i) { if (s.t - last[i] < 85) return; last[i] = s.t; jerk[i] = 1; const v = [4.6, 3.7, 3, 2.7, 2.43][s.lv[i]] * (1 + s.t / 25000); vx += cos(s.ang[i]) * v; vy += sin(s.ang[i]) * v; s.tone(260 + i * 40); },
+        bot(i) { if (s.t < next[i]) return false; next[i] = s.t + [250, 200, 165, 145, 127][s.lv[i]] * rnd(0.75, 1.35); return true; },
         step(dt) {
           const q = dt / 1000, f = 0.93 ** (dt / 16); vx *= f; vy *= f; x += vx * q; y += vy * q; const d = hypot(x, y); if (d > GOAL) { x *= GOAL / d; y *= GOAL / d; }
           s.ang.forEach((a, i) => { jerk[i] *= 0.9; s.score[i] = round(((x * cos(a) + y * sin(a)) / GOAL) * 100); }); const w = s.score.findIndex((v) => v >= 94); if (w >= 0) { s.burst(s.x + x, s.y + y, s.neon[w], 50, 60); s.end(); }
@@ -36,17 +36,17 @@ export const RUNDE2 = [
 
   { id: 'angler', name: 'Goldangler', secs: 45, how: 'Dein Haken schwingt hin und her. Tippe, und er schießt los. Hol Gold und Diamanten, alte Stiefel halten dich nur auf.',
     make(s) {
-      const { c, F } = s, SWING = [1.1, 1.35, 1.6, 1.8], wits = Array(s.n).fill(0), WORTH = { gold: 1, brocken: 3, stein: 4, stiefel: 0 }, SIZE = { gold: 3, brocken: 5, stein: 2.8, stiefel: 3.6 }, HAUL = { gold: 62, brocken: 24, stein: 58, stiefel: 20 };
+      const { c, F } = s, SWING = [1.1, 1.35, 1.6, 1.8, 2], wits = Array(s.n).fill(0), WORTH = { gold: 1, brocken: 3, stein: 4, stiefel: 0 }, SIZE = { gold: 3, brocken: 5, stein: 2.8, stiefel: 3.6 }, HAUL = { gold: 62, brocken: 24, stein: 58, stiefel: 20 };
       const base = s.pads.map((p) => { const [x, y] = p.edge; return { x: x + [0, 3, 0, -3][p.side], y: y + [-3, 0, 3, 0][p.side], a: atan2(s.y - y, s.x - x) }; }), rod = base.map(() => ({ l: 0, go: 0, ph: rnd(0, TAU), got: null, a: 0 })), items = [];
       const add = () => { const k = pick(['gold', 'gold', 'gold', 'brocken', 'stein', 'stiefel', 'stiefel']); for (let n = 0; n < 30; n++) { const x = rnd(F.x + 9, F.x + F.w - 9), y = rnd(F.y + 9, F.y + F.h - 9); if (hypot(x - s.x, y - s.y) < s.R * 1.05 && items.every((o) => hypot(o.x - x, o.y - y) > 10) && base.every((b) => hypot(b.x - x, b.y - y) > 14)) return items.push({ k, x, y, at: s.t, r: rnd(0, 6) }); } }; for (let n = 0; n < 9; n++) add();
       const tip = (i) => [base[i].x + cos(rod[i].a) * (5 + rod[i].l), base[i].y + sin(rod[i].a) * (5 + rod[i].l)];
       return {
         down(i) { if (!rod[i].go) { rod[i].go = 1; s.tone(420); } },
-        bot(i) { if (rod[i].go || s.t < wits[i]) return false; const b = base[i], hit = items.filter((o) => { const d = hypot(o.x - b.x, o.y - b.y); return abs(near(atan2(o.y - b.y, o.x - b.x) - rod[i].a)) * d < SIZE[o.k] * 0.7; }).sort((p, q) => hypot(p.x - b.x, p.y - b.y) - hypot(q.x - b.x, q.y - b.y))[0]; const ok = hit && (hit.k !== 'stiefel' || random() < 0.02); if (ok) wits[i] = s.t + [1900, 1100, 600, 350][s.lv[i]]; return ok; },
+        bot(i) { if (rod[i].go || s.t < wits[i]) return false; const b = base[i], hit = items.filter((o) => { const d = hypot(o.x - b.x, o.y - b.y); return abs(near(atan2(o.y - b.y, o.x - b.x) - rod[i].a)) * d < SIZE[o.k] * 0.7; }).sort((p, q) => hypot(p.x - b.x, p.y - b.y) - hypot(q.x - b.x, q.y - b.y))[0]; const ok = hit && (hit.k !== 'stiefel' || random() < 0.02); if (ok) wits[i] = s.t + [1900, 1100, 600, 350, 204][s.lv[i]]; return ok; },
         step(dt) {
           const q = dt / 1000; rod.forEach((p, i) => {
             if (!p.go) { p.ph += SWING[s.lv[i]] * q; p.a = base[i].a + sin(p.ph) * 0.95; return; }
-            if (p.go === 1) { p.l += 68 * q; const [x, y] = tip(i), o = items.find((k) => hypot(k.x - x, k.y - y) < SIZE[k.k] + [2.8, 2, 1.4, 1.1][s.lv[i]]); if (o) { items.splice(items.indexOf(o), 1); p.got = o.k; p.go = 2; s.tone(o.k === 'stiefel' ? 160 : 620); } else if (x < F.x || y < F.y || x > F.x + F.w || y > F.y + F.h) p.go = 2; return; }
+            if (p.go === 1) { p.l += 68 * q; const [x, y] = tip(i), o = items.find((k) => hypot(k.x - x, k.y - y) < SIZE[k.k] + [2.8, 2, 1.4, 1.1, 0.86][s.lv[i]]); if (o) { items.splice(items.indexOf(o), 1); p.got = o.k; p.go = 2; s.tone(o.k === 'stiefel' ? 160 : 620); } else if (x < F.x || y < F.y || x > F.x + F.w || y > F.y + F.h) p.go = 2; return; }
             p.l -= (p.got ? HAUL[p.got] : 95) * q; if (p.l > 0) return; p.l = p.go = 0; if (p.got) { const n = WORTH[p.got] * (s.lv[i] === 0 ? 2 : 1); s.score[i] += n; s.note(i, n ? `+${n}` : 'Stiefel!'); if (n) { s.tone(880); s.burst(base[i].x, base[i].y, '#ffd23e', 14, 35); } } p.got = null;
           }); while (items.length < 9) { const n = items.length; add(); if (items.length === n) break; }
         },
@@ -65,9 +65,9 @@ export const RUNDE2 = [
       const foe = (i) => { let best = null; ship.forEach((o, k) => { if (k === i || !s.alive[k]) return; const [dx, dy] = way(ship[i], o), d = hypot(dx, dy); if (!best || d < best.d) best = { d, off: near(atan2(dy, dx) - ship[i].a) }; }); return best; };
       return {
         down(i) { ship[i].turn = true; }, up(i) { ship[i].turn = false; },
-        bot(i) { const f = foe(i); return !!f && abs(f.off) > [0.7, 0.45, 0.28, 0.18][s.lv[i]]; },
+        bot(i) { const f = foe(i); return !!f && abs(f.off) > [0.7, 0.45, 0.28, 0.18, 0.116][s.lv[i]]; },
         step(dt) {
-          const q = dt / 1000, gone = []; ship.forEach((p, i) => { if (!s.alive[i]) return; if (p.turn) p.a += 2.7 * q; const v = 15 + s.t / 12000; p.x += cos(p.a) * v * q; p.y += sin(p.a) * v * q; wrap(p); if (s.t > p.gun) { p.gun = s.t + 850; const f = foe(i), aim = [0.55, 0.35, 0.18, 0.08][s.lv[i]], a = p.a + (f ? clamp(f.off, -aim, aim) * (abs(f.off) < aim * 2 ? 1 : 0) : 0); shots.push({ x: p.x + cos(a) * 4, y: p.y + sin(a) * 4, a, i, end: s.t + 850 }); s.tone(700 + i * 60); } });
+          const q = dt / 1000, gone = []; ship.forEach((p, i) => { if (!s.alive[i]) return; if (p.turn) p.a += 2.7 * q; const v = 15 + s.t / 12000; p.x += cos(p.a) * v * q; p.y += sin(p.a) * v * q; wrap(p); if (s.t > p.gun) { p.gun = s.t + 850; const f = foe(i), aim = [0.55, 0.35, 0.18, 0.08, 0.036][s.lv[i]], a = p.a + (f ? clamp(f.off, -aim, aim) * (abs(f.off) < aim * 2 ? 1 : 0) : 0); shots.push({ x: p.x + cos(a) * 4, y: p.y + sin(a) * 4, a, i, end: s.t + 850 }); s.tone(700 + i * 60); } });
           for (let k = shots.length; k--;) { const b = shots[k]; b.x += cos(b.a) * 52 * q; b.y += sin(b.a) * 52 * q; wrap(b); const h = ship.findIndex((p, i) => i !== b.i && s.alive[i] && s.t > p.safe && hypot(...way(p, b)) < 3.6); if (h >= 0) { s.score[h]--; ship[h].safe = s.t + 1500; s.note(h, 'Treffer!'); s.burst(ship[h].x, ship[h].y, s.neon[h], 26, 50); s.tone(130); if (!s.score[h]) gone.push(h); } if (h >= 0 || s.t > b.end) shots.splice(k, 1); } if (gone.length) s.out(...gone);
         },
         draw() {
@@ -84,10 +84,10 @@ export const RUNDE2 = [
       const speed = () => 0.55 + min(0.85, s.t / 50000), hurt = (i, gone) => { const k = p[i]; if (s.t < k.safe) return; s.score[i]--; k.safe = s.t + 1500; s.note(i, 'Autsch!'); s.tone(140); s.burst(...at(s, i, k.r), s.neon[i], 20, 40); if (!s.score[i]) gone.push(i); };
       return {
         down(i) { p[i].v = 19; p[i].flap = s.t; s.tone(480 + i * 40); },
-        bot(i) { const k = p[i], w = wall.map((o) => ({ o, d: ((s.ang[i] - o.a) % TAU + TAU) % TAU })).sort((a, b) => a.d - b.d)[0]; const goal = w.d < 1.7 ? w.o.gap : s.R * 0.62; return k.v < -2 && k.r < goal - [0.5, 1.2, 1.8, 2][s.lv[i]] + sin(s.t / 700 + i * 2) * [4.5, 3, 2, 1.6][s.lv[i]]; },
+        bot(i) { const k = p[i], w = wall.map((o) => ({ o, d: ((s.ang[i] - o.a) % TAU + TAU) % TAU })).sort((a, b) => a.d - b.d)[0]; const goal = w.d < 1.7 ? w.o.gap : s.R * 0.62; return k.v < -2 && k.r < goal - [0.5, 1.2, 1.8, 2, 2.2][s.lv[i]] + sin(s.t / 700 + i * 2) * [4.5, 3, 2, 1.6, 1.28][s.lv[i]]; },
         step(dt) {
           const q = dt / 1000, d = speed() * q, gone = []; spin += d; wall.forEach((o) => { const old = o.a; o.a += d; if (floor((o.a - s.ang[0] - 0.3) / TAU) > floor((old - s.ang[0] - 0.3) / TAU)) o.next = true; if (o.next && s.ang.every((a) => abs(near(a - o.a)) > 0.45)) { o.next = false; o.gap = s.R * rnd(0.46, 0.8); } });
-          p.forEach((k, i) => { if (!s.alive[i]) return; k.v -= 46 * q; k.r += k.v * q; if (k.r < P + 3) { k.r = P + 3; k.v = 17; if (s.lv[i]) hurt(i, gone); } if (k.r > O - 3) { k.r = O - 3; k.v = min(0, k.v); } for (const o of wall) if (abs(near(s.ang[i] - o.a)) * k.r < 3.4 && abs(k.r - o.gap) > HALF - [0.2, 1, 1.8, 2.2][s.lv[i]]) hurt(i, gone); }); if (gone.length) s.out(...gone);
+          p.forEach((k, i) => { if (!s.alive[i]) return; k.v -= 46 * q; k.r += k.v * q; if (k.r < P + 3) { k.r = P + 3; k.v = 17; if (s.lv[i]) hurt(i, gone); } if (k.r > O - 3) { k.r = O - 3; k.v = min(0, k.v); } for (const o of wall) if (abs(near(s.ang[i] - o.a)) * k.r < 3.4 && abs(k.r - o.gap) > HALF - [0.2, 1, 1.8, 2.2, 2.6][s.lv[i]]) hurt(i, gone); }); if (gone.length) s.out(...gone);
         },
         draw() {
           wash(s, '#27466f', '#0a1230'); for (let k = 0; k < 60; k++) circle(c, (k * 43.7) % s.W, (k * 29.9) % s.H, 0.25 + (k % 3) * 0.15, 'rgba(255,255,255,.6)'); circle(c, s.x, s.y, O, 'rgba(140,200,255,.13)'); ring(c, s.x, s.y, O, 0.5, 'rgba(180,220,255,.5)');
@@ -100,14 +100,14 @@ export const RUNDE2 = [
 
   { id: 'enten', name: 'Enten zählen', secs: 75, how: 'Zähl die gelben Enten, aber nicht die Frösche! Danach tippst du so oft, wie du Enten gesehen hast. Vier Runden.',
     make(s) {
-      const { c, F } = s, OFF = [1, 1, 0, 0], plan = Array(s.n).fill(0), next = Array(s.n).fill(0); let round_ = 0, mode = '', until = 0, from = 0, n = 0, list = [], taps = [];
+      const { c, F } = s, OFF = [1, 1, 0, 0, 0], plan = Array(s.n).fill(0), next = Array(s.n).fill(0); let round_ = 0, mode = '', until = 0, from = 0, n = 0, list = [], taps = [];
       const swim = () => { round_++; mode = 'zeigen'; from = s.t; until = s.t + 5600; n = floor(rnd(3, 5 + round_ * 1.6)); taps = Array(s.n).fill(0); const kinds = mix([...Array(n).fill(1), ...Array(floor(rnd(1, 2 + round_))).fill(0)]); list = kinds.map((duck, k) => { const dir = random() < 0.5 ? 1 : -1; return { duck, dir, start: s.t + rnd(100, 1700), v: rnd(34, 46), y: F.y + 7 + ((k + 0.5) / kinds.length) * (F.h - 14) }; }); }; swim();
       return {
         down(i) { if (mode === 'tippen' && taps[i] < 30) { taps[i]++; s.note(i, String(taps[i])); s.tone(380 + taps[i] * 30); } },
-        bot(i) { if (mode !== 'tippen' || taps[i] >= plan[i] || s.t < next[i]) return false; next[i] = s.t + [380, 290, 220, 190][s.lv[i]]; return true; },
+        bot(i) { if (mode !== 'tippen' || taps[i] >= plan[i] || s.t < next[i]) return false; next[i] = s.t + [380, 290, 220, 190, 164][s.lv[i]]; return true; },
         step() {
           if (s.t < until) return;
-          if (mode === 'zeigen') { mode = 'tippen'; from = s.t; until = s.t + 5200; s.tone(660); plan.forEach((_, i) => { plan[i] = max(1, n + (random() < [0.75, 0.55, 0.35, 0.25][s.lv[i]] ? pick([-2, -1, 1, 1, 2]) : 0)); }); }
+          if (mode === 'zeigen') { mode = 'tippen'; from = s.t; until = s.t + 5200; s.tone(660); plan.forEach((_, i) => { plan[i] = max(1, n + (random() < [0.75, 0.55, 0.35, 0.25, 0.179][s.lv[i]] ? pick([-2, -1, 1, 1, 2]) : 0)); }); }
           else if (mode === 'tippen') { mode = 'zeige'; from = s.t; until = s.t + 2300; taps.forEach((k, i) => { const d = max(0, abs(k - n) - (k ? OFF[s.lv[i]] : 0)), p = k ? max(0, 3 - d) : 0; s.score[i] += p; s.note(i, p === 3 ? 'Super! +3' : `+${p}`); }); s.tone(880); }
           else if (round_ >= 4) s.end(); else swim();
         },
@@ -121,8 +121,8 @@ export const RUNDE2 = [
 
   { id: 'zeit', name: 'Zeitgefühl', secs: 75, how: 'Der Zeiger läuft einmal rund und verschwindet hinter Wolken. Tippe genau dann, wenn er wieder ganz oben ist. Vier Runden.',
     make(s) {
-      const { c } = s, SOFT = [0.45, 0.65, 0.85, 1], plan = []; let round_ = 0, T = 0, from = 0, hit = [], show = 0;
-      const start = () => { round_++; T = rnd(3200, 6800); from = s.t + 700; show = 0; hit = Array(s.n).fill(null); s.lv.forEach((l, i) => { plan[i] = T * (1 + rnd(-1, 1) * [0.24, 0.17, 0.11, 0.08][l]); }); }; start();
+      const { c } = s, SOFT = [0.45, 0.65, 0.85, 1, 1.15], plan = []; let round_ = 0, T = 0, from = 0, hit = [], show = 0;
+      const start = () => { round_++; T = rnd(3200, 6800); from = s.t + 700; show = 0; hit = Array(s.n).fill(null); s.lv.forEach((l, i) => { plan[i] = T * (1 + rnd(-1, 1) * [0.24, 0.17, 0.11, 0.08, 0.058][l]); }); }; start();
       const spot = (t) => -PI / 2 + (t / T) * TAU;
       return {
         down(i) { if (!show && hit[i] === null && s.t > from + 500) { hit[i] = s.t - from; s.note(i, 'Getippt!'); s.tone(500 + i * 60); } },
@@ -143,11 +143,11 @@ export const RUNDE2 = [
   { id: 'eis', name: 'Eisstockschießen', secs: 60, how: 'Halte den Knopf, um Kraft zu sammeln, und lass los. Dein Stein rutscht zur Mitte. Du hast sechs Steine, und du darfst die anderen wegstoßen!',
     make(s) {
       const { c } = s, r = 3.3, A = 24, ZONE = [s.R * 0.17, s.R * 0.34, s.R * 0.52], start = s.pads.map((p) => { const [x, y] = p.edge; return { x: x + [0, 4.5, 0, -4.5][p.side], y: y + [-4.5, 0, 4.5, 0][p.side] }; }), me = start.map((p, i) => ({ left: 6, hold: 0, ready: 0, a: atan2(s.y - p.y, s.x - p.x), ph: rnd(0, TAU), want: rnd(0.5, 0.75) })), st = []; let calm = 0;
-      const power = (i) => { const k = ((s.t - me[i].hold) / [1500, 1250, 1050, 950][s.lv[i]]) % 2; return k > 1 ? 2 - k : k; }, aim = (i) => me[i].a + sin(s.t / 520 + me[i].ph) * [0.05, 0.09, 0.13, 0.16][s.lv[i]], count = () => { s.score.fill(0); for (const k of st) { const d = hypot(k.x - s.x, k.y - s.y), n = 3 - ZONE.findIndex((z) => d < z + r * 0.5); s.score[k.i] += n > 3 ? 0 : n; } };
+      const power = (i) => { const k = ((s.t - me[i].hold) / [1500, 1250, 1050, 950, 860][s.lv[i]]) % 2; return k > 1 ? 2 - k : k; }, aim = (i) => me[i].a + sin(s.t / 520 + me[i].ph) * [0.05, 0.09, 0.13, 0.16, 0.19][s.lv[i]], count = () => { s.score.fill(0); for (const k of st) { const d = hypot(k.x - s.x, k.y - s.y), n = 3 - ZONE.findIndex((z) => d < z + r * 0.5); s.score[k.i] += n > 3 ? 0 : n; } };
       const free = (i) => me[i].left && s.t > me[i].ready;
       return {
         down(i) { if (free(i)) me[i].hold = s.t; },
-        up(i) { const k = me[i]; if (!k.hold) return; const p = power(i), b = start[i], a = aim(i), far = hypot(s.x - b.x, s.y - b.y), v = sqrt(2 * A * far) * (0.62 + p * 0.62); st.push({ x: b.x, y: b.y, vx: cos(a) * v, vy: sin(a) * v, i }); k.hold = 0; k.left--; k.ready = s.t + 1700; k.want = 0.6 + rnd(-1, 1) * [0.22, 0.17, 0.12, 0.09][s.lv[i]]; s.tone(300); },
+        up(i) { const k = me[i]; if (!k.hold) return; const p = power(i), b = start[i], a = aim(i), far = hypot(s.x - b.x, s.y - b.y), v = sqrt(2 * A * far) * (0.62 + p * 0.62); st.push({ x: b.x, y: b.y, vx: cos(a) * v, vy: sin(a) * v, i }); k.hold = 0; k.left--; k.ready = s.t + 1700; k.want = 0.6 + rnd(-1, 1) * [0.22, 0.17, 0.12, 0.09, 0.068][s.lv[i]]; s.tone(300); },
         bot(i) { return me[i].hold ? power(i) < me[i].want : free(i) && s.t > me[i].ready + 500; },
         step(dt) {
           const q = dt / 1000; let move = false; for (const k of st) { const v = hypot(k.vx, k.vy); if (!v) continue; move = true; const w = max(0, v - A * q); k.vx *= w / v; k.vy *= w / v; k.x += k.vx * q; k.y += k.vy * q; }
@@ -165,10 +165,10 @@ export const RUNDE2 = [
   { id: 'strasse', name: 'Froschwanderung', secs: 75, how: 'Tippe, um ein Stück weiterzuhüpfen. Pass auf die Autos auf! Wer zuerst fünfmal in der Mitte ankommt, gewinnt.',
     make(s) {
       const { c } = s, LANE = [0.84, 0.67, 0.5, 0.33].map((k) => k * s.R), W = s.R * 0.17, lanes = LANE.map((r, k) => { const num = [5, 4, 3, 2][k]; return { r, dir: k % 2 ? 1 : -1, v: rnd(9, 13) + k * 1.5, cars: Array.from({ length: num }, (_, q) => ({ a: (q * TAU) / num + rnd(-0.18, 0.18), l: rnd(4.2, 6.5), f: pick(['#e2473a', '#ffd23e', '#8e6cff', '#fff', '#37b24d']) })) }; }), p = s.ang.map(() => ({ k: 0, at: -999, from: 0, hit: -999, wait: 0 }));
-      const rad = (k) => (k ? (k > 4 ? 0 : LANE[k - 1]) : s.R * 1.02), clash = (i, k, ahead = 0, extra = 0) => { if (k < 1 || k > 4) return false; const o = lanes[k - 1], w = (o.dir * o.v * ahead) / o.r; return o.cars.some((q) => abs(near(q.a + w - s.ang[i])) * o.r < q.l / 2 + [1.1, 1.7, 2.1, 2.3][s.lv[i]] + extra); };
+      const rad = (k) => (k ? (k > 4 ? 0 : LANE[k - 1]) : s.R * 1.02), clash = (i, k, ahead = 0, extra = 0) => { if (k < 1 || k > 4) return false; const o = lanes[k - 1], w = (o.dir * o.v * ahead) / o.r; return o.cars.some((q) => abs(near(q.a + w - s.ang[i])) * o.r < q.l / 2 + [1.1, 1.7, 2.1, 2.3, 2.5][s.lv[i]] + extra); };
       return {
         down(i) { const o = p[i]; if (s.t - o.at < 170 || s.t - o.hit < 700 || o.k > 4) return; o.from = rad(o.k); o.k++; o.at = s.t; s.tone(380 + o.k * 70); },
-        bot(i) { const o = p[i]; if (o.k > 4 || s.t < o.wait) return false; const soon = [0.1, 0.3, 0.5].some((q) => clash(i, o.k + 1, q, 0.6)), flee = clash(i, o.k, 0.3, 0.6); if (soon && !flee) return false; o.wait = s.t + [650, 480, 380, 300][s.lv[i]] * rnd(0.7, 1.3); return !soon || random() < 0.5; },
+        bot(i) { const o = p[i]; if (o.k > 4 || s.t < o.wait) return false; const soon = [0.1, 0.3, 0.5].some((q) => clash(i, o.k + 1, q, 0.6)), flee = clash(i, o.k, 0.3, 0.6); if (soon && !flee) return false; o.wait = s.t + [650, 480, 380, 300, 237][s.lv[i]] * rnd(0.7, 1.3); return !soon || random() < 0.5; },
         step(dt) {
           lanes.forEach((o) => { for (const q of o.cars) q.a += ((o.dir * o.v * (1 + s.t / 90000)) / o.r) * (dt / 1000); });
           p.forEach((o, i) => { if (o.k > 4 && s.t - o.at > 420) { s.score[i]++; s.note(i, s.score[i] >= 5 ? 'Geschafft!' : '+1'); s.burst(s.x, s.y, s.neon[i], 26, 45); s.tone(880); o.k = 0; o.at = -999; } else if (o.k && s.t - o.at > 150 && clash(i, o.k)) { o.hit = s.t; s.note(i, 'Hupps!'); s.tone(130); s.burst(...at(s, i, rad(o.k)), '#fff', 16, 35); o.k = s.lv[i] > 1 ? 0 : o.k - 1; o.at = -999; } }); if (s.score.some((v) => v >= 5)) s.end();
@@ -184,14 +184,14 @@ export const RUNDE2 = [
 
   { id: 'tor', name: 'Torwächter', secs: 75, how: 'Dein Schläger fährt von allein hin und her. Tippe, damit er umdreht, und lass keinen Ball in dein Tor!',
     make(s) {
-      const { c } = s, R = s.R * 0.97, half = PI / s.n, WIDE = [0.4, 0.34, 0.3, 0.27].map((v) => v * min(1.5, 4 / s.n)), pad = s.ang.map(() => ({ a: 0, d: random() < 0.5 ? 1 : -1, w: 0 })), balls = []; lives(s, [6, 5, 4, 4]); let more = 14000;
+      const { c } = s, R = s.R * 0.97, half = PI / s.n, WIDE = [0.4, 0.34, 0.3, 0.27, 0.243].map((v) => v * min(1.5, 4 / s.n)), pad = s.ang.map(() => ({ a: 0, d: random() < 0.5 ? 1 : -1, w: 0 })), balls = []; lives(s, [6, 5, 4, 4]); let more = 14000;
       const serve = (b = {}) => { const a = rnd(0, TAU); return Object.assign(b, { x: s.x, y: s.y, a, v: 24 + s.t / 6000, wait: s.t + 900 }); }; balls.push(serve());
       const owner = (a) => { let best = 0; s.ang.forEach((g, i) => { if (abs(near(a - g)) < abs(near(a - s.ang[best]))) best = i; }); return best; };
       return {
         down(i) { pad[i].d *= -1; s.tone(360); },
-        bot(i) { const k = pad[i]; if (s.t < k.w) return false; let goal = 0, soon = 1e9; for (const b of balls) { const dx = b.x - s.x, dy = b.y - s.y, vx = cos(b.a), vy = sin(b.a), m = dx * vx + dy * vy, t = -m + sqrt(max(0, m * m - (dx * dx + dy * dy) + (R - 2) ** 2)), a = atan2(dy + vy * t, dx + vx * t); if (owner(a) === i && t < soon) { soon = t; goal = near(a - s.ang[i]); } } const turn = soon < 1e9 && (goal - k.a) * k.d < -[0.3, 0.2, 0.12, 0.08][s.lv[i]]; if (turn) k.w = s.t + [520, 330, 210, 150][s.lv[i]] * rnd(0.6, 1.5); return turn; },
+        bot(i) { const k = pad[i]; if (s.t < k.w) return false; let goal = 0, soon = 1e9; for (const b of balls) { const dx = b.x - s.x, dy = b.y - s.y, vx = cos(b.a), vy = sin(b.a), m = dx * vx + dy * vy, t = -m + sqrt(max(0, m * m - (dx * dx + dy * dy) + (R - 2) ** 2)), a = atan2(dy + vy * t, dx + vx * t); if (owner(a) === i && t < soon) { soon = t; goal = near(a - s.ang[i]); } } const turn = soon < 1e9 && (goal - k.a) * k.d < -[0.3, 0.2, 0.12, 0.08, 0.053][s.lv[i]]; if (turn) k.w = s.t + [520, 330, 210, 150, 107][s.lv[i]] * rnd(0.6, 1.5); return turn; },
         step(dt) {
-          const q = dt / 1000, gone = []; pad.forEach((k, i) => { const m = half - WIDE[s.lv[i]] * 0.8; k.a += k.d * [1.1, 1.3, 1.5, 1.6][s.lv[i]] * q; if (abs(k.a) > m) { k.a = sign(k.a) * m; k.d = -sign(k.a); } }); if (s.t > more && balls.length < 2) { balls.push(serve()); s.tone(500); }
+          const q = dt / 1000, gone = []; pad.forEach((k, i) => { const m = half - WIDE[s.lv[i]] * 0.8; k.a += k.d * [1.1, 1.3, 1.5, 1.6, 1.7][s.lv[i]] * q; if (abs(k.a) > m) { k.a = sign(k.a) * m; k.d = -sign(k.a); } }); if (s.t > more && balls.length < 2) { balls.push(serve()); s.tone(500); }
           for (const b of balls) { if (s.t < b.wait) continue; b.x += cos(b.a) * b.v * q; b.y += sin(b.a) * b.v * q; const dx = b.x - s.x, dy = b.y - s.y; if (hypot(dx, dy) < R - 2.4) continue; const g = atan2(dy, dx), i = owner(g), off = near(g - s.ang[i]) - pad[i].a, wall = !s.alive[i]; if (cos(b.a - g) <= 0) continue;
             if (wall || abs(off) < WIDE[s.lv[i]] + 0.06) { b.a = g + PI - near(b.a - g) * 0.6 + (wall ? rnd(-0.3, 0.3) : (off / WIDE[s.lv[i]]) * 0.55); b.v = min(58, b.v * 1.05); b.x = s.x + cos(g) * (R - 2.6); b.y = s.y + sin(g) * (R - 2.6); s.tone(wall ? 260 : 540); if (!wall) s.burst(b.x, b.y, s.neon[i], 8, 25); }
             else { s.score[i]--; s.note(i, 'Tor!'); s.tone(130); s.burst(b.x, b.y, s.neon[i], 30, 50); if (!s.score[i] && !gone.includes(i)) gone.push(i); serve(b); } } if (gone.length) s.out(...gone);
@@ -206,14 +206,14 @@ export const RUNDE2 = [
 
   { id: 'stuhl', name: 'Reise nach Jerusalem', secs: 110, how: 'Alle laufen im Kreis um die Stühle. Stoppt die Musik, tippe schnell! Es fehlt immer ein Stuhl. Tippst du zu früh, stolperst du.',
     make(s) {
-      const { c } = s, LEAD = [450, 280, 110, 0], SONG = [392, 440, 494, 523, 494, 440, 392, 330, 349, 392, 440, 392, 349, 330, 294, 330]; let mode = 'musik', until = rnd(3000, 6500), from = 0, beat = 0, note = 0, a = 0, order = [], shut = 0, trip = Array(s.n).fill(0), plan = [], loser = -1; const n0 = [0, 0, 3, 2, 1][s.n]; s.score.fill(n0); s.hearts = n0;
+      const { c } = s, LEAD = [450, 280, 110, 0, 0], SONG = [392, 440, 494, 523, 494, 440, 392, 330, 349, 392, 440, 392, 349, 330, 294, 330]; let mode = 'musik', until = rnd(3000, 6500), from = 0, beat = 0, note = 0, a = 0, order = [], shut = 0, trip = Array(s.n).fill(0), plan = [], loser = -1; const n0 = [0, 0, 3, 2, 1][s.n]; s.score.fill(n0); s.hearts = n0;
       const chairs = () => s.living().length - 1, seatAt = (k, m) => [s.x + cos((k * TAU) / max(1, m) + 0.4) * (m > 1 ? 7 : 0), s.y + sin((k * TAU) / max(1, m) + 0.4) * (m > 1 ? 7 : 0)], pos = (i) => { const l = s.living(), k = l.indexOf(i); return a + (k * TAU) / l.length; };
       const judge = () => { const l = s.living(), sat = order.sort((p, q) => p.t - q.t).slice(0, chairs()).map((o) => o.i); order = sat; loser = pick(l.filter((i) => !sat.includes(i))); mode = 'ende'; until = s.t + 1700; s.score[loser]--; s.note(loser, 'Kein Stuhl!'); s.tone(140); };
       return {
         down(i) { if (mode === 'musik') { if (s.lv[i]) { trip[i] = 380; s.note(i, 'Gestolpert!'); s.tone(170); } return; } if (mode !== 'stopp' || order.some((o) => o.i === i)) return; order.push({ i, t: s.t - from + trip[i] - LEAD[s.lv[i]] }); s.note(i, 'Sitzt!'); if (order.length >= chairs()) shut ||= s.t + 260; },
         bot: (i) => mode === 'stopp' && s.t - from > plan[i] && !order.some((o) => o.i === i),
         step(dt) {
-          if (mode === 'musik') { a += (dt / 1000) * 1.3; if (s.t > beat) { beat = s.t + 230; s.tone(SONG[note++ % SONG.length]); } if (s.t > until) { mode = 'stopp'; from = s.t; order = []; shut = 0; plan = s.lv.map((l) => rnd(0.75, 1.35) * [900, 680, 500, 400][l]); } }
+          if (mode === 'musik') { a += (dt / 1000) * 1.3; if (s.t > beat) { beat = s.t + 230; s.tone(SONG[note++ % SONG.length]); } if (s.t > until) { mode = 'stopp'; from = s.t; order = []; shut = 0; plan = s.lv.map((l) => rnd(0.75, 1.35) * [900, 680, 500, 400, 320][l]); } }
           else if (mode === 'stopp') { if ((shut && s.t > shut) || s.t - from > 3500) judge(); }
           else if (s.t > until) { const i = loser; mode = 'musik'; until = s.t + rnd(2400, 7000); trip.fill(0); if (!s.score[i]) s.out(i); }
         },
@@ -243,7 +243,7 @@ const mouth = (s, k, i) => { const { c } = s; circle(c, s.x + 0.6, s.y + 1, 11, 
 export const RUFE = [
   { id: 'dauerton', name: 'Dauerton', secs: 400, voice: true, show: (v) => `${(v / 10).toFixed(1).replace('.', ',')} s`, how: 'Reihum: Drück deinen Knopf, hol tief Luft und mach einen Ton, so lange du kannst. Der längste Ton gewinnt. Kinder bekommen Bonuszeit.',
     make(s) {
-      const { c } = s, BONUS = [1.6, 1.35, 1.1, 1], best = Array(s.n).fill(0); let run = 0, quiet = 0, loud = 0, plan = 0;
+      const { c } = s, BONUS = [1.6, 1.35, 1.1, 1, 0.909], best = Array(s.n).fill(0); let run = 0, quiet = 0, loud = 0, plan = 0;
       const o = takeTurns(s, s.n === 2 ? 2 : 1, 32000, {
         begin(i) { run = quiet = loud = 0; plan = rnd(4000, 9500) / BONUS[s.lv[i]]; },
         hear(i, dt, t) { const v = isBot(s, i) ? (t > 700 && run < plan ? 0.55 + sin(t / 90) * 0.12 : 0) : s.mic?.level ?? 0; loud += (v - loud) * 0.3; if (v > 0.22) { run += quiet + dt; quiet = 0; } else if (run) { quiet += dt; if (quiet > 380) return true; } else if (t > 6000) return true; return run > 25000; },
@@ -261,9 +261,9 @@ export const RUFE = [
 
   { id: 'sirene', name: 'Sirene', secs: 400, voice: true, show: (v) => `${v} Töne`, how: 'Reihum: Drück deinen Knopf und heul wie eine Sirene, vom tiefsten bis zum höchsten Ton. Du hast fünf Sekunden. Der größte Abstand gewinnt.',
     make(s) {
-      const { c } = s, BONUS = [1.35, 1.2, 1.08, 1], best = Array(s.n).fill(0), LOW = 12 * Math.log2(65 / 110), SPAN = 45; let lo = 0, hi = 0, tone = null, heard = 0, last = null, same = 0, loud = 0, plan = [0, 0], poll = 0; const ang = (v) => -PI * 1.25 + clamp((v - LOW) / SPAN, 0, 1) * PI * 1.5;
+      const { c } = s, BONUS = [1.35, 1.2, 1.08, 1, 0.926], best = Array(s.n).fill(0), LOW = 12 * Math.log2(65 / 110), SPAN = 45; let lo = 0, hi = 0, tone = null, heard = 0, last = null, same = 0, loud = 0, plan = [0, 0], poll = 0; const ang = (v) => -PI * 1.25 + clamp((v - LOW) / SPAN, 0, 1) * PI * 1.5;
       const o = takeTurns(s, s.n === 2 ? 2 : 1, 11000, {
-        begin(i) { tone = last = null; heard = same = loud = 0; const m = rnd(4, 12), w = rnd(5, [10, 12, 14, 16][s.lv[i]]) / 2; plan = [m - w, m + w]; },
+        begin(i) { tone = last = null; heard = same = loud = 0; const m = rnd(4, 12), w = rnd(5, [10, 12, 14, 16, 18][s.lv[i]]) / 2; plan = [m - w, m + w]; },
         hear(i, dt, t) {
           if (heard && s.t - heard > 5000) return true; if (t > 6000 && !heard) return true; if (s.t < poll) return false; poll = s.t + 45;
           const bot = isBot(s, i), f = bot ? 1 : s.mic?.pitch() || 0; loud += ((bot ? 0.6 : s.mic?.level ?? 0) - loud) * 0.35; if (!f) { same = 0; last = null; return false; }

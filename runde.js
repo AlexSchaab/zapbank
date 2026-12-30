@@ -21,7 +21,7 @@ export const RUNDE = [
     make(s) {
       const { c } = s, lives = [0, 0, 3, 2, 1][s.n], calm = Array(s.n).fill(0), think = Array(s.n).fill(0); let who = -1, from = null, fly = 0, fuse = 0, boom = 0, first = true;
       s.score.fill(lives); s.hearts = lives;
-      const send = (to) => { from = who < 0 ? [s.x, s.y] : at(s, who, s.R * 0.62); who = to; fly = s.t; think[to] = s.t + 280 + [900, 650, 430, 300][s.lv[to]] * rnd(0.6, 1.4); s.tone(500); };
+      const send = (to) => { from = who < 0 ? [s.x, s.y] : at(s, who, s.R * 0.62); who = to; fly = s.t; think[to] = s.t + 280 + [900, 650, 430, 300, 209][s.lv[to]] * rnd(0.6, 1.4); s.tone(500); };
       const start = () => { fuse = s.t + rnd(5000, first ? 9000 : 12000); first = false; who = -1; send(pick(s.living())); };
       start();
       return {
@@ -46,10 +46,10 @@ export const RUNDE = [
       s.hearts = 2; s.score.fill(2);
       const rim = () => R0 * (1 - 0.55 * clamp((s.t - 6000) / 34000, 0, 1));
       return {
-        down(i) { const p = d[i]; if (!p.on || s.t < lag[i]) return; lag[i] = s.t + [420, 480, 560, 600][s.lv[i]]; const v = [46, 45, 44, 43][s.lv[i]]; p.vx += cos(p.a) * v; p.vy += sin(p.a) * v; p.w *= -1; s.tone(340 + i * 60); },
-        bot(i) { const p = d[i]; if (!p.on || s.t < lag[i] + [900, 500, 200, 60][s.lv[i]] || random() < 0.8) return false; const far = hypot(p.x - s.x, p.y - s.y), home = atan2(s.y - p.y, s.x - p.x); if (far > rim() * 0.62) return abs(near(p.a - home)) < 0.5; const foe = d.filter((q) => q.on && q !== p).sort((a, b) => hypot(a.x - p.x, a.y - p.y) - hypot(b.x - p.x, b.y - p.y))[0]; return foe && abs(near(p.a - atan2(foe.y - p.y, foe.x - p.x))) < 0.22; },
+        down(i) { const p = d[i]; if (!p.on || s.t < lag[i]) return; lag[i] = s.t + [420, 480, 560, 600, 640][s.lv[i]]; const v = [46, 45, 44, 43, 42][s.lv[i]]; p.vx += cos(p.a) * v; p.vy += sin(p.a) * v; p.w *= -1; s.tone(340 + i * 60); },
+        bot(i) { const p = d[i]; if (!p.on || s.t < lag[i] + [900, 500, 200, 60, 18][s.lv[i]] || random() < 0.8) return false; const far = hypot(p.x - s.x, p.y - s.y), home = atan2(s.y - p.y, s.x - p.x); if (far > rim() * 0.62) return abs(near(p.a - home)) < 0.5; const foe = d.filter((q) => q.on && q !== p).sort((a, b) => hypot(a.x - p.x, a.y - p.y) - hypot(b.x - p.x, b.y - p.y))[0]; return foe && abs(near(p.a - atan2(foe.y - p.y, foe.x - p.x))) < 0.22; },
         step(dt) {
-          const q = dt / 1000, f = 0.985 ** (dt / 16); d.forEach((p, i) => { if (!p.on) { if (p.back && s.t > p.back) { p.back = 0; const z = rim() * 0.45, g = s.ang[i]; Object.assign(p, { x: s.x + cos(g) * z, y: s.y + sin(g) * z, vx: 0, vy: 0, on: true }); } return; } p.a += p.w * [1.9, 2.3, 2.7, 3][s.lv[i]] * q; p.vx *= f; p.vy *= f; p.x += p.vx * q; p.y += p.vy * q; });
+          const q = dt / 1000, f = 0.985 ** (dt / 16); d.forEach((p, i) => { if (!p.on) { if (p.back && s.t > p.back) { p.back = 0; const z = rim() * 0.45, g = s.ang[i]; Object.assign(p, { x: s.x + cos(g) * z, y: s.y + sin(g) * z, vx: 0, vy: 0, on: true }); } return; } p.a += p.w * [1.9, 2.3, 2.7, 3, 3.3][s.lv[i]] * q; p.vx *= f; p.vy *= f; p.x += p.vx * q; p.y += p.vy * q; });
           for (let i = 0; i < s.n; i++) for (let k = i + 1; k < s.n; k++) { const a = d[i], b = d[k]; if (!a.on || !b.on) continue; const dx = b.x - a.x, dy = b.y - a.y, g = hypot(dx, dy) || 1, o = 2 * r - g; if (o <= 0) continue; const nx = dx / g, ny = dy / g; a.x -= (nx * o) / 2; a.y -= (ny * o) / 2; b.x += (nx * o) / 2; b.y += (ny * o) / 2; const v = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny; if (v > 0) { const j = v * 1.05; a.vx -= j * nx; a.vy -= j * ny; b.vx += j * nx; b.vy += j * ny; if (v > 12) { s.burst(a.x + nx * r, a.y + ny * r, '#fff', 10, 30); s.tone(200 + v * 3); } } }
           const gone = d.map((p, i) => i).filter((i) => d[i].on && hypot(d[i].x - s.x, d[i].y - s.y) > rim() + 1.5); gone.forEach((i) => { d[i].on = false; s.burst(d[i].x, d[i].y, s.neon[i], 40, 60); s.note(i, 'Platsch!'); s.tone(120); if (--s.score[i]) d[i].back = s.t + 1300; }); const dead = gone.filter((i) => !s.score[i]); if (dead.length) s.out(...dead);
         },
@@ -69,11 +69,11 @@ export const RUNDE = [
         down(i) { held[i] = true; }, up(i) { held[i] = false; },
         bot(i) { if (mode === 'schlaf') return s.t - since > wits[i]; if (mode === 'blinzeln') return s.t - since < wits[i]; return s.t - since < wits[i] - 520; },
         step(dt) {
-          if (s.t > next) { if (mode === 'schlaf') { flip('blinzeln', 520); s.tone(300); } else if (mode === 'blinzeln') { flip('wach', rnd(900, 1700)); s.tone(700); } else { flip('schlaf', rnd(1100, 3600)); } if (mode !== 'wach') wits.forEach((_, i) => { wits[i] = rnd(150, [900, 680, 560, 480][s.lv[i]]); }); }
+          if (s.t > next) { if (mode === 'schlaf') { flip('blinzeln', 520); s.tone(300); } else if (mode === 'blinzeln') { flip('wach', rnd(900, 1700)); s.tone(700); } else { flip('schlaf', rnd(1100, 3600)); } if (mode !== 'wach') wits.forEach((_, i) => { wits[i] = rnd(150, [900, 680, 560, 480, 411][s.lv[i]]); }); }
           for (let i = 0; i < s.n; i++) {
             if (!held[i] || s.t - hit[i] < 900) continue;
-            if (mode === 'wach' && s.t - since > [650, 420, 260, 170][s.lv[i]]) { hit[i] = s.t; go[i] = max(0, go[i] - [0.08, 0.14, 0.2, 0.25][s.lv[i]]); s.note(i, 'Erwischt!'); s.tone(150); continue; }
-            go[i] += (dt / 1000) * [0.104, 0.102, 0.1, 0.1][s.lv[i]]; if (go[i] >= 1) { go[i] = 1; s.burst(s.x, s.y, '#ffd23e', 50, 60); s.score.forEach((_, k) => { s.score[k] = floor(go[k] * 100); }); return s.end(); }
+            if (mode === 'wach' && s.t - since > [650, 420, 260, 170, 111][s.lv[i]]) { hit[i] = s.t; go[i] = max(0, go[i] - [0.08, 0.14, 0.2, 0.25, 0.3][s.lv[i]]); s.note(i, 'Erwischt!'); s.tone(150); continue; }
+            go[i] += (dt / 1000) * [0.104, 0.102, 0.1, 0.1, 0.1][s.lv[i]]; if (go[i] >= 1) { go[i] = 1; s.burst(s.x, s.y, '#ffd23e', 50, 60); s.score.forEach((_, k) => { s.score[k] = floor(go[k] * 100); }); return s.end(); }
           }
           s.score.forEach((_, k) => { s.score[k] = floor(go[k] * 100); });
         },
@@ -89,7 +89,7 @@ export const RUNDE = [
 
   { id: 'blitz', name: 'Blitzfinger', secs: 60, how: 'Tippe so schnell du kannst, aber nur beim goldenen Stern. Wer zuerst 4 Sterne hat, gewinnt.',
     make(s) {
-      const { c } = s, taps = new Map(), plan = Array(s.n).fill(0), LEAD = [480, 300, 120, 0]; let kind = -1, from = 0, next = 1200, shut = 0, flash = null, last = [];
+      const { c } = s, taps = new Map(), plan = Array(s.n).fill(0), LEAD = [480, 300, 120, 0, 0]; let kind = -1, from = 0, next = 1200, shut = 0, flash = null, last = [];
       const signs = [(r) => star(c, 0, 0, r, '#ffd23e'), (r) => star(c, 0, 0, r, '#7fb2ff'), (r) => { circle(c, 0, 0, r * 0.85, '#ffd23e'); circle(c, r * 0.4, -r * 0.2, r * 0.7, '#2b1b52'); }, (r) => { circle(c, 0, r * 0.1, r * 0.75, '#e2473a'); oval(c, r * 0.2, -r * 0.75, r * 0.28, r * 0.13, '#4be07a', -0.6); }, (r) => heart(c, 0, 0, r * 0.8, '#ff6fa5'), (r) => { circle(c, 0, 0, r * 0.6, '#ffd23e'); for (let k = 0; k < 8; k++) line(c, cos(k * TAU / 8) * r * 0.75, sin(k * TAU / 8) * r * 0.75, cos(k * TAU / 8) * r, sin(k * TAU / 8) * r, r * 0.12, '#ffd23e'); }];
       const judge = () => { // Jüngere bekommen beim Vergleich einen kleinen Vorsprung
         const best = [...taps].sort((a, b) => a[1] - b[1])[0]; if (!best) return; const i = best[0]; s.score[i]++; s.note(i, '+1'); s.tone(880); flash = { i, at: s.t }; s.burst(s.x, s.y, s.neon[i], 40, 60); kind = -1; next = s.t + rnd(900, 1700); taps.clear(); shut = 0; if (s.score[i] >= 4) s.end();
@@ -99,7 +99,7 @@ export const RUNDE = [
         bot: (i) => kind === 0 && s.t - from > plan[i],
         step() {
           if (shut && s.t > shut) return judge(); if (shut || s.t < next) return;
-          if (kind < 0) { const same = last.length > 2 && last.every(Boolean); kind = same || random() < 0.4 ? 0 : 1 + floor(random() * 5); last = [...last.slice(-2), kind]; from = s.t; next = s.t + (kind ? rnd(650, 1000) : 2600); s.tone(kind ? 330 : 520); plan.forEach((_, i) => { plan[i] = rnd(0.75, 1.35) * [950, 720, 520, 400][s.lv[i]]; }); } else { kind = -1; next = s.t + rnd(500, 1500); }
+          if (kind < 0) { const same = last.length > 2 && last.every(Boolean); kind = same || random() < 0.4 ? 0 : 1 + floor(random() * 5); last = [...last.slice(-2), kind]; from = s.t; next = s.t + (kind ? rnd(650, 1000) : 2600); s.tone(kind ? 330 : 520); plan.forEach((_, i) => { plan[i] = rnd(0.75, 1.35) * [950, 720, 520, 400, 308][s.lv[i]]; }); } else { kind = -1; next = s.t + rnd(500, 1500); }
         },
         draw() {
           fill(s, '#43307a', '#150d2b'); if (flash && s.t - flash.at < 500) { c.globalAlpha = 0.5 * (1 - (s.t - flash.at) / 500); c.fillStyle = s.neon[flash.i]; c.fillRect(0, 0, s.W, s.H); c.globalAlpha = 1; }
@@ -111,7 +111,7 @@ export const RUNDE = [
 
   { id: 'ballon', name: 'Ballonpumper', secs: 75, how: 'Halte deinen Knopf, dann wächst dein Ballon. Lass los, bevor er platzt! Der größte Ballon bekommt die meisten Punkte. Fünf Runden.',
     make(s) {
-      const { c } = s; let b, round = 0, from = 0, pause = 0; const cue = [0.34, 0.24, 0.16, 0.11];
+      const { c } = s; let b, round = 0, from = 0, pause = 0; const cue = [0.34, 0.24, 0.16, 0.11, 0.076];
       const start = () => { round++; from = s.t; pause = 0; b = s.ang.map((_, i) => ({ r: 0.18, top: rnd(0.55, 1), st: 'bereit', nerve: rnd(-0.03, cue[s.lv[i]] * 1.1) })); }; start();
       return {
         down(i) { if (b[i].st === 'bereit' && !pause) b[i].st = 'pumpt'; }, up(i) { if (b[i].st === 'pumpt') { b[i].st = 'fest'; s.tone(600); } },
@@ -137,10 +137,10 @@ export const RUNDE = [
       const bad = (x, y, i, gap = 2.1) => { const k = cut(); if (x < F.x + k + 1.2 || x > F.x + F.w - k - 1.2 || y < F.y + k + 1.2 || y > F.y + F.h - k - 1.2) return 'rand'; return h.some((o, q) => q !== i && o.trail.some(([p, r]) => abs(p - x) < gap && abs(r - y) < gap)) ? 'spur' : ''; };
       return {
         down(i) { h[i].push = true; }, up(i) { h[i].push = false; },
-        bot(i) { const p = h[i]; if (!p.on) return false; if (s.t > p.mind) { const far = (turn) => { let x = p.x, y = p.y, a = p.a, n = 0; for (; n < 16; n++) { if (turn && n < turn) a += 0.24; x += cos(a) * 2; y += sin(a) * 2; if (bad(x, y, i, 3)) break; } return n; }; const a = far(0), b = max(far(6), far(12)); p.act = a < 14 && b >= a; p.mind = s.t + [220, 140, 80, 50][s.lv[i]] * rnd(0.5, 2); } return p.act; },
+        bot(i) { const p = h[i]; if (!p.on) return false; if (s.t > p.mind) { const far = (turn) => { let x = p.x, y = p.y, a = p.a, n = 0; for (; n < 16; n++) { if (turn && n < turn) a += 0.24; x += cos(a) * 2; y += sin(a) * 2; if (bad(x, y, i, 3)) break; } return n; }; const a = far(0), b = max(far(6), far(12)); p.act = a < 14 && b >= a; p.mind = s.t + [220, 140, 80, 50, 31][s.lv[i]] * rnd(0.5, 2); } return p.act; },
         step(dt) {
           const q = dt / 1000, gone = [];
-          h.forEach((p, i) => { if (!p.on) return; const v = [15, 17, 19, 21][min(...s.lv)] + s.t / 9000; if (p.push) p.a += [2.7, 2.6, 2.5, 2.4][s.lv[i]] * q; p.x += cos(p.a) * v * q; p.y += sin(p.a) * v * q; const l = p.trail[p.trail.length - 1]; if (!l || hypot(l[0] - p.x, l[1] - p.y) > 1) p.trail.push([p.x, p.y]); while (p.trail.length > len()) p.trail.shift(); });
+          h.forEach((p, i) => { if (!p.on) return; const v = [15, 17, 19, 21, 23][min(...s.lv)] + s.t / 9000; if (p.push) p.a += [2.7, 2.6, 2.5, 2.4, 2.3][s.lv[i]] * q; p.x += cos(p.a) * v * q; p.y += sin(p.a) * v * q; const l = p.trail[p.trail.length - 1]; if (!l || hypot(l[0] - p.x, l[1] - p.y) > 1) p.trail.push([p.x, p.y]); while (p.trail.length > len()) p.trail.shift(); });
           h.forEach((p, i) => { if (!p.on) return; const why = bad(p.x, p.y, i); if (!why) return; if (why === 'rand' && s.lv[i] === 0) { const k = cut() + 1.4; p.x = clamp(p.x, F.x + k, F.x + F.w - k); p.y = clamp(p.y, F.y + k, F.y + F.h - k); p.a = atan2(s.y - p.y, s.x - p.x); return; } gone.push(i); }); // Die Jüngsten prallen am Rand ab
           gone.forEach((i) => { h[i].on = false; s.burst(h[i].x, h[i].y, s.neon[i], 40, 50); s.note(i, 'Raus!'); s.tone(130); h[i].trail = []; }); if (gone.length) s.out(...gone);
         },
@@ -154,10 +154,10 @@ export const RUNDE = [
 
   { id: 'seil', name: 'Springseil', secs: 70, how: 'Der Balken dreht sich im Kreis. Tippe, um darüber zu springen. Bei jedem Stolpern verlierst du ein Herz.',
     make(s) {
-      const { c } = s, AIR = [820, 700, 600, 520], jump = Array(s.n).fill(-9999), hurt = Array(s.n).fill(-9999), slip = Array(s.n).fill(0); let a = s.ang[0] + TAU / s.n / 2, dir = random() < 0.5 ? 1 : -1, turn = 7000, warn = 0;
-      s.score.forEach((_, i) => { s.score[i] = [5, 4, 3, 3][s.lv[i]]; }); s.hearts = [...s.score]; const speed = () => 1.5 + min(4.2, s.t / 8000), high = (i) => { const k = (s.t - jump[i]) / AIR[s.lv[i]]; return k > 0 && k < 1 ? sin(k * PI) : 0; };
+      const { c } = s, AIR = [820, 700, 600, 520, 451], jump = Array(s.n).fill(-9999), hurt = Array(s.n).fill(-9999), slip = Array(s.n).fill(0); let a = s.ang[0] + TAU / s.n / 2, dir = random() < 0.5 ? 1 : -1, turn = 7000, warn = 0;
+      s.score.forEach((_, i) => { s.score[i] = [5, 4, 3, 3, 3][s.lv[i]]; }); s.hearts = [...s.score]; const speed = () => 1.5 + min(4.2, s.t / 8000), high = (i) => { const k = (s.t - jump[i]) / AIR[s.lv[i]]; return k > 0 && k < 1 ? sin(k * PI) : 0; };
       return {
-        down(i) { if (s.t - jump[i] > AIR[s.lv[i]] + 120) { jump[i] = s.t; slip[i] = rnd(-1, 1) * [0.42, 0.34, 0.26, 0.2][s.lv[i]]; s.tone(420 + i * 50); } },
+        down(i) { if (s.t - jump[i] > AIR[s.lv[i]] + 120) { jump[i] = s.t; slip[i] = rnd(-1, 1) * [0.42, 0.34, 0.26, 0.2, 0.154][s.lv[i]]; s.tone(420 + i * 50); } },
         bot(i) { const to = near((s.ang[i] - a) * dir); return to > 0 && (to / speed()) * 1000 < AIR[s.lv[i]] * (0.5 + slip[i] * (1 + s.t / 45000)); },
         step(dt) {
           if (s.t > turn) { if (!warn) { warn = s.t + 700; s.tone(250); } else if (s.t > warn) { dir *= -1; warn = 0; turn = s.t + rnd(3500, 7000); } }
@@ -176,13 +176,13 @@ export const RUNDE = [
 
   { id: 'karussell', name: 'Goldkarussell', secs: 40, how: 'Münzen und Edelsteine fahren an dir vorbei. Tippe, wenn etwas direkt vor dir ist. Finger weg von den Bomben!',
     make(s) {
-      const { c } = s, N = 11, REACH = [0.3, 0.25, 0.21, 0.18], grab = Array(s.n).fill(-9999), eye = s.lv.map(() => 0), r = () => s.R * 0.62; let a = 0, dir = 1, turn = 9000; const kind = () => { const q = random(); return q < 0.24 ? 'bombe' : q < 0.4 ? 'stein' : 'gold'; }, slot = Array.from({ length: N }, () => ({ k: kind(), at: 0 }));
+      const { c } = s, N = 11, REACH = [0.3, 0.25, 0.21, 0.18, 0.154], grab = Array(s.n).fill(-9999), eye = s.lv.map(() => 0), r = () => s.R * 0.62; let a = 0, dir = 1, turn = 9000; const kind = () => { const q = random(); return q < 0.24 ? 'bombe' : q < 0.4 ? 'stein' : 'gold'; }, slot = Array.from({ length: N }, () => ({ k: kind(), at: 0 }));
       const front = (i) => { let best = null; slot.forEach((o, q) => { if (o.at > s.t) return; const d = abs(near(a + (q * TAU) / N - s.ang[i])); if (!best || d < best.d) best = { o, d, q }; }); return best; };
       return {
         down(i) {
           if (s.t - grab[i] < 420) return; grab[i] = s.t; const f = front(i); if (!f || f.d > REACH[s.lv[i]]) { s.tone(220); return; } const n = { gold: s.lv[i] < 2 ? 2 : 1, stein: s.lv[i] < 1 ? 4 : 3, bombe: s.lv[i] ? -2 : 0 }[f.o.k], [x, y] = at(s, i, r());
           s.score[i] = max(0, s.score[i] + n); s.note(i, n > 0 ? `+${n}` : n ? `−${-n}` : 'Puh!'); s.burst(x, y, { gold: '#ffd23e', stein: '#5ff0ff', bombe: '#ff6a3a' }[f.o.k], 16, 40); s.tone(n > 0 ? 700 + n * 80 : 130); f.o.at = s.t + 1500; f.o.k = kind(); },
-        bot(i) { if (s.t < eye[i]) return false; const f = front(i), ok = f && f.d < REACH[s.lv[i]] * 0.8; if (ok) eye[i] = s.t + [1300, 900, 600, 430][s.lv[i]] * rnd(0.7, 1.4); return ok && (f.o.k !== 'bombe' || random() < [0.3, 0.2, 0.1, 0.04][s.lv[i]]); },
+        bot(i) { if (s.t < eye[i]) return false; const f = front(i), ok = f && f.d < REACH[s.lv[i]] * 0.8; if (ok) eye[i] = s.t + [1300, 900, 600, 430, 308][s.lv[i]] * rnd(0.7, 1.4); return ok && (f.o.k !== 'bombe' || random() < [0.3, 0.2, 0.1, 0.04, 0.016][s.lv[i]]); },
         step(dt) { a += dir * (0.65 + s.t / 45000) * (dt / 1000); if (s.t > turn) { dir *= -1; turn = s.t + rnd(4000, 8000); s.tone(300); } },
         draw() {
           fill(s, '#1f6f6a', '#0c2f3a'); circle(c, s.x, s.y, s.R * 0.88, '#0a2630'); ring(c, s.x, s.y, r(), 13, '#8a5a34'); ring(c, s.x, s.y, r(), 10.5, '#b57a47'); for (let k = 0; k < 40; k++) { const q = a + (k * TAU) / 40; line(c, s.x + cos(q) * (r() - 5), s.y + sin(q) * (r() - 5), s.x + cos(q) * (r() + 5), s.y + sin(q) * (r() + 5), 0.4, '#8a5a34'); }
@@ -196,7 +196,7 @@ export const RUNDE = [
   { id: 'rennbahn', name: 'Rennbahn', secs: 75, show: (v) => `Runde ${min(5, floor(v) + 1)}`, how: 'Halte den Knopf, um Gas zu geben. Leuchtet dein Tacho rot, bist du zu schnell für die Kurve: loslassen, sonst fliegst du raus! Fünf Runden.',
     make(s) {
       const { c } = s, { F } = s, tall = F.h > F.w, A = tall ? F.h : F.w, B = tall ? F.w : F.h, r = min(B / 2 - 9, A / 2 - 20), half = A / 2 - r - 9, bend = PI * r, L = 4 * half + 2 * bend, LAPS = 5;
-      const car = s.ang.map((_, i) => ({ d: 0, v: 0, gas: false, off: 0, k: (i - (s.n - 1) / 2) * 3.7, err: 0, slip: 0, warn: 0, beep: 0 })), SAFE = [33.5, 34, 34, 34], TOP = [39, 46, 52, 58];
+      const car = s.ang.map((_, i) => ({ d: 0, v: 0, gas: false, off: 0, k: (i - (s.n - 1) / 2) * 3.7, err: 0, slip: 0, warn: 0, beep: 0 })), SAFE = [33.5, 34, 34, 34, 34], TOP = [39, 46, 52, 58, 64];
       // Strecke um die Mitte: gerade, Bogen, gerade, Bogen. Ergibt Ort, Richtung und ob es eine Kurve ist
       const spot = (d, k) => { d = ((d % L) + L) % L; let x, y, a, curve = false; const q = r + k; if (d < 2 * half) { x = -half + d; y = -q; a = 0; } else if (d < 2 * half + bend) { const g = (d - 2 * half) / r - PI / 2; x = half + cos(g) * q; y = sin(g) * q; a = g + PI / 2; curve = true; } else if (d < 4 * half + bend) { x = half - (d - 2 * half - bend); y = q; a = PI; } else { const g = (d - 4 * half - bend) / r + PI / 2; x = -half + cos(g) * q; y = sin(g) * q; a = g + PI / 2; curve = true; } return tall ? { x: s.x - y, y: s.y + x, a: a + PI / 2, curve } : { x: s.x + x, y: s.y + y, a, curve }; };
       // Wie weit es bis zur nächsten Kurve ist, und ob der Bremsweg noch reicht: 0 alles gut, 1 gleich vom Gas, 2 zu schnell
@@ -216,10 +216,10 @@ export const RUNDE = [
           const q = dt / 1000; let win = false;
           car.forEach((p, i) => {
             if (p.off) { if (s.t < p.off) return; p.off = 0; p.v = p.slip = 0; } const l = s.lv[i], was = floor(p.d / L); p.v = clamp(p.v + (p.gas ? 24 : -48) * q, 0, TOP[l]); p.d += p.v * q; const now = spot(p.d, p.k); s.score[i] = floor(min(LAPS, p.d / L) * 100) / 100;
-            if (floor(p.d / L) > was) { p.err = rnd(-1, 1.5) * [2, 1.5, 1, 0.6][l]; if (p.d < LAPS * L) { s.note(i, `Runde ${floor(p.d / L) + 1}`); s.tone(600); } }
+            if (floor(p.d / L) > was) { p.err = rnd(-1, 1.5) * [2, 1.5, 1, 0.6, 0.36][l]; if (p.d < LAPS * L) { s.note(i, `Runde ${floor(p.d / L) + 1}`); s.tone(600); } }
             // Zu schnell in der Kurve rutscht das Auto erst. Erst wenn es ganz außen ist, fliegt es raus
             const fast = p.v / SAFE[l] - 1; p.slip = now.curve && fast > 0 ? p.slip + (0.5 + fast * 4) * q : max(0, p.slip - 2 * q); p.warn = danger(p, l); if (p.warn && s.t > p.beep) { p.beep = s.t + (p.warn === 2 ? 110 : 240); s.tone(p.warn === 2 ? 1150 + i * 70 : 760 + i * 50); }
-            if (p.slip >= 1) { p.warn = p.v = 0; p.off = s.t + [700, 1000, 1200, 1400][l]; s.burst(now.x, now.y, '#fff', 26, 45); s.note(i, 'Rausgeflogen!'); s.tone(120); } if (p.d >= LAPS * L) win = true;
+            if (p.slip >= 1) { p.warn = p.v = 0; p.off = s.t + [700, 1000, 1200, 1400, 1600][l]; s.burst(now.x, now.y, '#fff', 26, 45); s.note(i, 'Rausgeflogen!'); s.tone(120); } if (p.d >= LAPS * L) win = true;
           });
           if (win) s.end();
         },
@@ -237,13 +237,13 @@ export const RUNDE = [
 
   { id: 'farbe', name: 'Farbrausch', secs: 40, how: 'Deine Rolle malt den Boden an. Tippe, um nach rechts abzubiegen. Am Ende gewinnt die größte Farbfläche.',
     make(s) {
-      const { c } = s, { F } = s, Z = 3.2, nx = floor(F.w / Z), ny = floor(F.h / Z), ox = F.x + (F.w - nx * Z) / 2, oy = F.y + (F.h - ny * Z) / 2, cell = new Int8Array(nx * ny).fill(-1), WIDE = [3.9, 3.6, 3.3, 3.1]; let gift = null, next = 5000;
+      const { c } = s, { F } = s, Z = 3.2, nx = floor(F.w / Z), ny = floor(F.h / Z), ox = F.x + (F.w - nx * Z) / 2, oy = F.y + (F.h - ny * Z) / 2, cell = new Int8Array(nx * ny).fill(-1), WIDE = [3.9, 3.6, 3.3, 3.1, 2.91]; let gift = null, next = 5000;
       const p = s.ang.map((a) => ({ x: s.x + cos(a) * F.w * 0.36, y: s.y + sin(a) * F.h * 0.36, d: ((Math.round(a / (PI / 2)) + 3) % 4 + 4) % 4, mind: 0, act: 0 })), D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
       const paint = (x, y, r, i) => { for (let gy = max(0, floor((y - r - oy) / Z)); gy <= min(ny - 1, floor((y + r - oy) / Z)); gy++) for (let gx = max(0, floor((x - r - ox) / Z)); gx <= min(nx - 1, floor((x + r - ox) / Z)); gx++) if (hypot(ox + (gx + 0.5) * Z - x, oy + (gy + 0.5) * Z - y) < r) cell[gy * nx + gx] = i; };
       const count = () => { s.score.fill(0); for (const v of cell) if (v >= 0) s.score[v]++; };
       return {
         down(i) { p[i].d = (p[i].d + 1) % 4; s.tone(360 + i * 40); },
-        bot(i) { const k = p[i]; if (s.t < k.mind) return false; k.mind = s.t + [900, 600, 380, 260][s.lv[i]] * rnd(0.6, 1.4); const look = (d) => { let n = 0; for (let q = 2; q < 9; q++) { const gx = floor((k.x + D[d][0] * q * Z - ox) / Z), gy = floor((k.y + D[d][1] * q * Z - oy) / Z); if (gx < 0 || gy < 0 || gx >= nx || gy >= ny) n -= 0.4; else if (cell[gy * nx + gx] !== i) n++; } return n; }; return look((k.d + 1) % 4) > look(k.d) + 0.5; },
+        bot(i) { const k = p[i]; if (s.t < k.mind) return false; k.mind = s.t + [900, 600, 380, 260, 178][s.lv[i]] * rnd(0.6, 1.4); const look = (d) => { let n = 0; for (let q = 2; q < 9; q++) { const gx = floor((k.x + D[d][0] * q * Z - ox) / Z), gy = floor((k.y + D[d][1] * q * Z - oy) / Z); if (gx < 0 || gy < 0 || gx >= nx || gy >= ny) n -= 0.4; else if (cell[gy * nx + gx] !== i) n++; } return n; }; return look((k.d + 1) % 4) > look(k.d) + 0.5; },
         step(dt) {
           const v = (24 * dt) / 1000; p.forEach((k, i) => { let x = k.x + D[k.d][0] * v, y = k.y + D[k.d][1] * v; const e = 2.4; if (x < ox + e || x > ox + nx * Z - e || y < oy + e || y > oy + ny * Z - e) { k.d = (k.d + 1) % 4; x = clamp(x, ox + e, ox + nx * Z - e); y = clamp(y, oy + e, oy + ny * Z - e); } k.x = x; k.y = y; paint(x, y, WIDE[s.lv[i]], i); if (gift && hypot(gift.x - x, gift.y - y) < 6) { paint(gift.x, gift.y, 14, i); s.burst(gift.x, gift.y, s.neon[i], 50, 80); s.note(i, 'Platsch!'); s.tone(800); gift = null; next = s.t + 4500; } });
           if (!gift && s.t > next) gift = { x: rnd(ox + 12, ox + nx * Z - 12), y: rnd(oy + 12, oy + ny * Z - 12) }; count();
@@ -274,10 +274,10 @@ export const seatsFor = (n) => (n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 
 
 // players: 2 bis 4, seats in derselben Reihenfolge, bots: Nummern, die Emil spielt
 // Ergebnis: { places } mit dem Platz je Spieler ab 1. Gleicher Platz heißt Gleichstand.
-export function playAll(root, game, players, { seats = seatsFor(players.length), tone = () => {}, bots = [], mic = null, probe = false, rush = 1, stop: halt = {} } = {}) {
+export function playAll(root, game, players, { seats = seatsFor(players.length), tone = () => {}, bots = [], mic = null, probe = false, stop: halt = {} } = {}) {
   return new Promise((resolve) => {
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv); const c = cv.getContext('2d'), n = players.length;
-    const s = { c, n, ps: players, lv: players.map((p) => (p.age <= 5 ? 0 : p.age <= 8 ? 1 : p.age <= 13 ? 2 : 3)), neon: players.map((p) => NEON[p.color]), score: Array(n).fill(0), alive: Array(n).fill(true), t: 0, tone, hearts: 0, bots, mic, probe }, part = probe ? 0.5 : 1; // Proberunde: halb so lang
+    const s = { c, n, ps: players, lv: players.map((p) => (p.age >= 900 ? 4 : p.age <= 5 ? 0 : p.age <= 8 ? 1 : p.age <= 13 ? 2 : 3)), neon: players.map((p) => NEON[p.color]), score: Array(n).fill(0), alive: Array(n).fill(true), t: 0, tone, hearts: 0, bots, mic, probe }, part = probe ? 0.5 : 1; // Proberunde: halb so lang
     const left = Array(n).fill(0), notes = Array(n).fill(null), down = Array(n).fill(0), botDown = Array(n).fill(false), held = new Map(), bits = []; let clock = -3000, over = null, places = null, last = 0, beat = 4, raf, g;
     const fit = () => {
       const w = cv.clientWidth, h = cv.clientHeight, q = sharpness(w, h), u = min(w, h) / 100; s.q = q; s.u = u; cv.width = w * q; cv.height = h * q; if (g) return; // Die Fläche bleibt während des Spiels, wie sie ist
@@ -301,7 +301,7 @@ export function playAll(root, game, players, { seats = seatsFor(players.length),
       if (halt.gone) { leave(); return resolve(null); }
       let dt = halt.paused ? 0 : min(50, last ? now - last : 16); last = now;
       if (clock < 0) { clock += dt; const k = Math.ceil(-clock / 1000); if (k < beat) { beat = k; tone(440); } if (clock >= 0) down.forEach((v, i) => { if (v) press(i, true); }); }
-      else for (dt *= over === null ? rush : 1; dt > 0; dt -= 17) { const d = min(17, dt); clock += d; if (over === null) step(d); if (over === null && clock > game.secs * 1000 * part) s.end(); for (let i = bits.length; i--;) { const b = bits[i]; b.x += (b.vx * d) / 1000; b.y += (b.vy * d) / 1000; b.q -= d / 700; if (b.q <= 0) bits.splice(i, 1); } }
+      else for (; dt > 0; dt -= 17) { const d = min(17, dt); clock += d; if (over === null) step(d); if (over === null && clock > game.secs * 1000 * part) s.end(); for (let i = bits.length; i--;) { const b = bits[i]; b.x += (b.vx * d) / 1000; b.y += (b.vy * d) / 1000; b.q -= d / 700; if (b.q <= 0) bits.splice(i, 1); } }
       draw(); if (over !== null && clock - over > 2600) { leave(); return resolve({ places, score: [...s.score] }); }
       raf = requestAnimationFrame(frame);
     };

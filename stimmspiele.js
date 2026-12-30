@@ -11,14 +11,14 @@ const NAMES = ['A', '', 'H', 'C', '', 'D', '', 'E', 'F', '', 'G', ''];
 export function ladderOf({ lo, hi }) { const l = []; for (let v = Math.ceil(lo); v <= hi; v++) { const name = NAMES[((v % 12) + 12) % 12]; if (name) l.push({ v, name }); } return l.length > 12 ? l.filter((_, i) => i % 2 === 0) : l; }
 
 export const STIMME = [
-  { id: 'rufkugel', name: 'Rufkugel', voice: 'words', unit: true, most: true, secs: [48, 42, 38, 34], goal: [8, 12, 16, 20],
+  { id: 'rufkugel', name: 'Rufkugel', voice: 'words', unit: true, most: true, secs: [48, 42, 38, 34, 34], goal: [8, 12, 16, 20, 20],
     how: 'Ruf laut „links“ oder „rechts“, dann springt die Kugel eine Spur weiter. Weich allen Hindernissen aus!', touch: 'Tipp links oder rechts auf den Bildschirm, dann springt die Kugel eine Spur weiter.',
     make(a) {
-      const { c } = a, L = a.lv, GAP = [3000, 2300, 1800, 1400][L], D = 5; let lane = 1, x = 1, z = 0, made = 0, free = 1, spin = 0, jolt = 0, shout = null; const rows = [];
+      const { c } = a, L = a.lv, GAP = [3000, 2300, 1800, 1400, 1089][L], D = 5; let lane = 1, x = 1, z = 0, made = 0, free = 1, spin = 0, jolt = 0, shout = null; const rows = [];
       const step = (d) => { const n = clamp(lane + d, 0, 2); shout = { s: d < 0 ? 'Links!' : 'Rechts!', at: a.t }; if (n !== lane) lane = n; };
       if (a.mic) a.mic.onWord = (w) => { const s = a.mic.guess?.(w); if (s) step(s === 'links' ? -1 : 1); };
       const add = () => { // der freie Weg ist immer höchstens eine Spur entfernt
-        const next = clamp(free + pick(L ? [-1, 0, 1, free ? -1 : 1] : [-1, 1, 0]), 0, 2), other = [0, 1, 2].filter((k) => k !== next), two = random() < [0, 0.45, 0.8, 1][L];
+        const next = clamp(free + pick(L ? [-1, 0, 1, free ? -1 : 1] : [-1, 1, 0]), 0, 2), other = [0, 1, 2].filter((k) => k !== next), two = random() < [0, 0.45, 0.8, 1, 1][L];
         rows.push({ z: (made + 2) * D, block: two ? other : [next !== free ? free : pick(other)], kind: pick([0, 1, 2]) }); free = next; made++;
       };
       const pos = (l, d) => { const q = 3 / (3 + max(-2.2, d)), H = a.h - a.top, bend = sin(z / 14 + d / 9) * 16 * (1 - q); return [a.w / 2 + (l - 1) * min(30, a.w * 0.27) * q + bend, a.top + H * 0.2 + H * 0.62 * q, q]; };
@@ -48,10 +48,10 @@ export const STIMME = [
       };
     } },
 
-  { id: 'schreiflug', name: 'Schreiflug', voice: 'level', unit: true, most: true, secs: [50, 44, 40, 38], goal: [8, 11, 14, 17],
+  { id: 'schreiflug', name: 'Schreiflug', voice: 'level', unit: true, most: true, secs: [50, 44, 40, 38, 38], goal: [8, 11, 14, 17, 17],
     how: 'Mach einen Ton: Je lauter du bist, desto höher fliegt Emil. Wirst du leiser, sinkt er. Flieg durch alle Lücken!', touch: 'Leg den Finger auf den Bildschirm: Emil fliegt auf die Höhe deines Fingers. Flieg durch alle Lücken!',
     make(a) {
-      const { c } = a, L = a.lv, H = a.h - a.top, HOLE = [58, 46, 38, 32][L] / 100, EVERY = [3400, 2800, 2300, 1900][L], X = a.w * 0.26, V = (a.w * 0.42) / EVERY; let y = 0.85, want = 0.9, next = 1200, mid = 0.7, jolt = 0, roll = 0; const gates = [], puffs = [];
+      const { c } = a, L = a.lv, H = a.h - a.top, HOLE = [58, 46, 38, 32, 27][L] / 100, EVERY = [3400, 2800, 2300, 1900, 1570][L], X = a.w * 0.26, V = (a.w * 0.42) / EVERY; let y = 0.85, want = 0.9, next = 1200, mid = 0.7, jolt = 0, roll = 0; const gates = [], puffs = [];
       const Y = (v) => a.top + v * H, finger = (p) => { want = clamp((p.y - a.top) / H, 0.06, 0.92); };
       return {
         down: finger, move: finger,
@@ -74,12 +74,12 @@ export const STIMME = [
       };
     } },
 
-  { id: 'tonsprung', name: 'Tonsprung', voice: 'level', unit: true, most: true, secs: [70, 65, 60, 55], goal: [6, 10, 14, 18],
+  { id: 'tonsprung', name: 'Tonsprung', voice: 'level', unit: true, most: true, secs: [70, 65, 60, 55, 55], goal: [6, 10, 14, 18, 18],
     how: 'Ein leiser Ton lässt Emil laufen, ein lauter lässt ihn springen. Je lauter und länger, desto weiter! Spring über Löcher und Kisten.', touch: 'Leg den Finger auf den Bildschirm: Unten läuft Emil, oben springt er. Je länger du oben bleibst, desto weiter springt er.',
     make(a) {
-      const { c } = a, L = a.lv, G = a.top + (a.h - a.top) * 0.74, X = a.w * 0.28, RUN = [26, 30, 34, 38][L], JUMP = 82, FALL = 190; let x = 0, y = 0, vy = 0, air = false, boost = 0, legs = 0, hurt = 0, end = 60, tap = 0, sunk = false, armed = true;
+      const { c } = a, L = a.lv, G = a.top + (a.h - a.top) * 0.74, X = a.w * 0.28, RUN = [26, 30, 34, 38, 42][L], JUMP = 82, FALL = 190; let x = 0, y = 0, vy = 0, air = false, boost = 0, legs = 0, hurt = 0, end = 60, tap = 0, sunk = false, armed = true;
       // Strecke: Boden mit Löchern und Kisten, dazwischen immer Platz zum Laufen
-      const things = [], holes = []; const grow = () => { const w = pick([[8, 11], [9, 15], [11, 21], [12, 27]][L].flatMap((v) => [v, v])) + rnd(0, 2); if (random() < 0.6) holes.push({ x: end, w }); else things.push({ x: end, h: rnd(5, [7, 8, 10, 11][L]), w: rnd(6, 9), k: pick([0, 1]) }); end += w + rnd(1, 1.6) * [52, 46, 40, 36][L]; };
+      const things = [], holes = []; const grow = () => { const w = pick([[8, 11], [9, 15], [11, 21], [12, 27], [13, 31]][L].flatMap((v) => [v, v])) + rnd(0, 2); if (random() < 0.6) holes.push({ x: end, w }); else things.push({ x: end, h: rnd(5, [7, 8, 10, 11, 12][L]), w: rnd(6, 9), k: pick([0, 1]) }); end += w + rnd(1, 1.6) * [52, 46, 40, 36, 32][L]; };
       const level = () => (a.mic ? a.mic.level : tap), finger = (p) => { tap = p.y < a.top + (a.h - a.top) * 0.5 ? 0.9 : 0.3; }, hole = (px) => holes.find((o) => px > o.x && px < o.x + o.w);
       return {
         down: finger, move: finger, up() { tap = 0; }, state: () => ({ x, y, holes, things, air, set: (v) => { tap = v; } }),
@@ -109,10 +109,10 @@ export const STIMME = [
       };
     } },
 
-  { id: 'singvogel', name: 'Singvogel', voice: 'pitch', unit: true, most: true, secs: [50, 50, 48, 46], goal: [22, 34, 46, 56],
+  { id: 'singvogel', name: 'Singvogel', voice: 'pitch', unit: true, most: true, secs: [50, 50, 48, 46, 46], goal: [22, 34, 46, 56, 56],
     how: 'Sing die Tonleiter: Ein tiefer Ton bringt den Vogel nach unten, ein hoher nach oben. Sammle die Noten ein!', touch: 'Leg den Finger auf den Bildschirm: Der Vogel fliegt auf die Höhe deines Fingers. Sammle die Noten ein!',
     make(a) {
-      const { c } = a, L = a.lv, H = a.h - a.top, X = a.w * 0.25, V = [17, 21, 26, 31][L], R = a.mic?.range || { lo: 0, hi: 12 }; let y = 0.5, want = 0.5, sing = 0, wing = 0, next = a.w * 0.6, phase = random() * 6, made = 0, x = 0, dizzy = 0; const notes = [], clouds = [], fx = [];
+      const { c } = a, L = a.lv, H = a.h - a.top, X = a.w * 0.25, V = [17, 21, 26, 31, 36][L], R = a.mic?.range || { lo: 0, hi: 12 }; let y = 0.5, want = 0.5, sing = 0, wing = 0, next = a.w * 0.6, phase = random() * 6, made = 0, x = 0, dizzy = 0; const notes = [], clouds = [], fx = [];
       const steps = ladderOf(R).map((k) => ({ name: k.name, y: 1 - (k.v - R.lo) / (R.hi - R.lo) })), Y = (v) => a.top + 6 + v * (H - 16), finger = (p) => { want = clamp((p.y - a.top - 6) / (H - 16), 0, 1); sing = a.t; };
       return {
         at: () => y, down: finger, move: finger,
@@ -122,8 +122,8 @@ export const STIMME = [
             const v = a.mic.tone(); if (v !== null) { sing = a.t; want = clamp(1 - (v - R.lo) / (R.hi - R.lo), 0, 1); } // Der eigene tiefste und höchste Ton aus der Einstellung sind unten und oben. Ohne Ton bleibt der Vogel auf seiner Höhe
           }
           y += clamp(want - y, -1.5 * q, 1.5 * q);
-          while (next < x + a.w + 20) { const wave = 0.5 + [0.32, 0.36, 0.4, 0.42][L] * sin(phase); notes.push({ x: next, y: wave, k: made % 4 }); if (L > 1 && made % 7 === 5) clouds.push({ x: next + 3, y: wave > 0.5 ? wave - 0.42 : wave + 0.42 }); phase += [0.42, 0.55, 0.7, 0.82][L]; next += [16, 15, 14, 14][L]; made++; }
-          const reach = [0.15, 0.12, 0.1, 0.09][L];
+          while (next < x + a.w + 20) { const wave = 0.5 + [0.32, 0.36, 0.4, 0.42, 0.44][L] * sin(phase); notes.push({ x: next, y: wave, k: made % 4 }); if (L > 1 && made % 7 === 5) clouds.push({ x: next + 3, y: wave > 0.5 ? wave - 0.42 : wave + 0.42 }); phase += [0.42, 0.55, 0.7, 0.82, 0.94][L]; next += [16, 15, 14, 14, 14][L]; made++; }
+          const reach = [0.15, 0.12, 0.1, 0.09, 0.081][L];
           for (const n of notes) if (!n.got && abs(n.x - x) < 5 && abs(n.y - y) < reach) { n.got = true; fx.push({ x: X, y: Y(n.y), at: a.t }); a.ok(X + 4, Y(n.y) - 6, true); }
           for (const k of clouds) if (!k.hit && abs(k.x - x) < 6 && abs(k.y - y) < 0.12) { k.hit = true; dizzy = a.t + 600; a.bad(X, Y(y) - 8, 'Blitz!'); }
           while (notes.length && notes[0].x < x - a.w * 0.4) notes.shift(); while (clouds.length && clouds[0].x < x - a.w * 0.4) clouds.shift();
@@ -142,10 +142,10 @@ export const STIMME = [
       };
     } },
 
-  { id: 'pusteparty', name: 'Pusteparty', voice: 'level', unit: true, most: true, secs: [50, 48, 46, 44], goal: [9, 13, 17, 21],
+  { id: 'pusteparty', name: 'Pusteparty', voice: 'level', unit: true, most: true, secs: [50, 48, 46, 44, 44], goal: [9, 13, 17, 21, 21],
     how: 'Emil hat Geburtstag! Puste die Kerzen aus, wenn der Pfeil auf sie zeigt. Kräftig pusten löscht auch die Nachbarn.', touch: 'Emil hat Geburtstag! Tippe, wenn der Pfeil auf eine brennende Kerze zeigt.',
     make(a) {
-      const { c } = a, L = a.lv, N = [4, 5, 6, 7][L], SWING = [2600, 2100, 1750, 1500][L]; let list = [], aim = 0, sway = 0, ready = true, puff = 0, power = 0, fresh = 0, cake = 0, joy = 0, breath = 0; const smoke = [];
+      const { c } = a, L = a.lv, N = [4, 5, 6, 7, 8][L], SWING = [2600, 2100, 1750, 1500, 1286][L]; let list = [], aim = 0, sway = 0, ready = true, puff = 0, power = 0, fresh = 0, cake = 0, joy = 0, breath = 0; const smoke = [];
       // Kerzen: normal, Zauberkerze (geht einmal wieder an), Wunderkerze (nicht auspusten!)
       const bake = () => { const kinds = Array(N).fill('normal'); if (L > 0) kinds[floor(random() * N)] = 'zauber'; if (L > 1) { let k; do k = floor(random() * N); while (kinds[k] !== 'normal'); kinds[k] = 'wunder'; } list = kinds.map((kind, i) => ({ kind, lit: true, back: 0, hue: ['#4aa3ff', '#e05cff', '#4be07a', '#ffa23e'][(i + cake) % 4] })); fresh = a.t; cake++; };
       bake(); const cx = (i) => a.w / 2 + ((i + 0.5) / N - 0.5) * min(a.w * 0.8, 110), base = () => a.top + (a.h - a.top) * 0.64;
@@ -153,7 +153,7 @@ export const STIMME = [
         if (a.t < breath) return; let hit = false;
         puff = a.t; power = s; const wide = s > 0.8 ? 1.25 : 0.62;
         list.forEach((k, i) => { if (!k.lit || abs(i - aim) > wide) return; const x = cx(i), y = base() - 26; hit = true; k.lit = false; for (let j = 0; j < 4; j++) smoke.push({ x, y, q: 1, v: rnd(-4, 4) }); if (k.kind === 'wunder') { a.bad(x, y - 6, 'Die nicht!'); k.back = a.t + 900; return; } a.ok(x, y - 6); if (k.kind === 'zauber' && !k.used) { k.used = true; k.back = a.t + 2600; } });
-        breath = a.t + (hit ? 250 : [500, 800, 1000, 1200][L]); if (!hit && L > 0) a.say('Luft holen!'); // wer daneben pustet, muss erst Luft holen
+        breath = a.t + (hit ? 250 : [500, 800, 1000, 1200, 1400][L]); if (!hit && L > 0) a.say('Luft holen!'); // wer daneben pustet, muss erst Luft holen
       };
       return {
         state: () => ({ list, aim }),

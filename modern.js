@@ -29,11 +29,11 @@ export function juice(c) {
 export const ball = (c, x, y, r, f) => { circle(c, x, y, r, shade(f, 0.72)); circle(c, x - r * 0.1, y - r * 0.12, r * 0.84, f); oval(c, x - r * 0.32, y - r * 0.4, r * 0.34, r * 0.24, 'rgba(255,255,255,.75)', -0.6); };
 const turnTo = (d) => ((((d + PI) % TAU) + TAU) % TAU) - PI;
 
-const spirale = { id: 'spirale', name: 'Spiraltaucher', unit: true, most: true, secs: [50, 48, 46, 45], goal: [20, 26, 30, 34],
+const spirale = { id: 'spirale', name: 'Spiraltaucher', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [20, 26, 30, 34, 34],
   how: 'Wische zur Seite, um den Turm zu drehen. Lass die Kugel durch die Lücken fallen! Rote Stücke tun weh. Drei Etagen am Stück machen sie zum Feuerball.',
   make(a) {
     const { c } = a, L = a.lv, N = 12, D = 19, K = 0.36, T = 3.2, fx = juice(c), HUES = ['#ff5f8f', '#ff9f43', '#ffd23e', '#39d98a', '#28c7fa', '#8e6cff'], floors = []; let made = 0, rot = 0, spin = 0, y = -12, v = 0, cam = -12, run = 0, squash = 0, grab = null, lastBad = 0;
-    const add = () => { const s = Array(N).fill(1), g = int(0, N - 1), n = [4, 3, 3, 2][L]; for (let i = 0; i < n; i++) s[(g + i) % N] = 0; if (made) for (let i = 0, r = [0, 1, 2, 3][L] - (random() < 0.4 ? 1 : 0); i < r; i++) { const k = (g + n + int(1, N - n - 2)) % N; s[k] = 2; } floors.push({ y: made * D, s, f: HUES[floor(made / 4) % HUES.length] }); made++; };
+    const add = () => { const s = Array(N).fill(1), g = int(0, N - 1), n = [4, 3, 3, 2, 1][L]; for (let i = 0; i < n; i++) s[(g + i) % N] = 0; if (made) for (let i = 0, r = [0, 1, 2, 3, 4][L] - (random() < 0.4 ? 1 : 0); i < r; i++) { const k = (g + n + int(1, N - n - 2)) % N; s[k] = 2; } floors.push({ y: made * D, s, f: HUES[floor(made / 4) % HUES.length] }); made++; };
     const R = () => min(a.w * 0.4, 36), Y = (v2) => a.top + (a.h - a.top) * 0.36 + v2 - cam, at = (o) => o.s[floor((((PI / 2 - rot) % TAU) + TAU) % TAU / (TAU / N))];
     const smash = (o) => { const r = R(); fx.burst(a.w / 2, Y(o.y) + r * 0.2, [o.f, '#ffffff', shade(o.f, 0.7)], 20, 60, 90); floors.shift(); };
     for (let i = 0; i < 9; i++) add();
@@ -66,12 +66,12 @@ const spirale = { id: 'spirale', name: 'Spiraltaucher', unit: true, most: true, 
     };
   } };
 
-const grat = { id: 'grat', name: 'Zickzackgrat', unit: true, most: true, secs: [50, 48, 46, 45], goal: [16, 34, 48, 58],
+const grat = { id: 'grat', name: 'Zickzackgrat', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [16, 34, 48, 58, 85],
   how: 'Die Kugel rollt von selbst über den schwebenden Weg. Tippe, um die Richtung zu wechseln. Sammle die Kristalle und fall nicht herunter!',
   make(a) {
-    const { c } = a, L = a.lv, U = [8.6, 7.6, 6.8, 6.2][L], V = [2.3, 3, 3.7, 4.3][L], fx = juice(c), cells = []; let x = 0.5, y = 0.5, dir = 0, end = [0, 0], go = 0, cam = 1, fall = 0, z = 0, roll = 0, safe = a.t + 600, count = 0;
+    const { c } = a, L = a.lv, U = [8.6, 7.6, 6.8, 6.2, 5.65][L], V = [2.3, 3, 3.7, 4.3, 4.9][L], fx = juice(c), cells = []; let x = 0.5, y = 0.5, dir = 0, end = [0, 0], go = 0, cam = 1, fall = 0, z = 0, roll = 0, safe = a.t + 600, count = 0;
     const put = (i, j, gem) => cells.push({ i, j, gem, n: count++, born: a.t, gone: 0 }); put(0, 0); put(1, 0); put(2, 0); end = [2, 0];
-    const more = () => { go = 1 - go; const n = int([3, 2, 1, 1][L], [5, 5, 4, 4][L]); for (let k = 1; k <= n; k++) { end[go ? 1 : 0]++; put(end[0], end[1], k === max(1, n - 1) || (n > 3 && k === 1)); } }; while (cells.length < 26) more();
+    const more = () => { go = 1 - go; const n = int([3, 2, 1, 1, 1][L], [5, 5, 4, 4, 4][L]); for (let k = 1; k <= n; k++) { end[go ? 1 : 0]++; put(end[0], end[1], k === max(1, n - 1) || (n > 3 && k === 1)); } }; while (cells.length < 26) more();
     const P = (i, j, h = 0) => [a.w / 2 + (i - j - side) * U, a.top + (a.h - a.top) * 0.72 - (i + j - cam) * U * 0.52 - h]; let side = 0;
     const on = () => cells.find((k) => !k.gone && x > k.i - 0.12 && x < k.i + 1.12 && y > k.j - 0.12 && y < k.j + 1.12);
     return {
@@ -102,13 +102,13 @@ const grat = { id: 'grat', name: 'Zickzackgrat', unit: true, most: true, secs: [
     };
   } };
 
-const staub = { id: 'staub', name: 'Sternenstaub', unit: true, most: true, secs: [50, 48, 46, 45], goal: [16, 19, 19, 17],
+const staub = { id: 'staub', name: 'Sternenstaub', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [16, 19, 19, 17, 17],
   how: 'Dein Finger zieht den Sternenstaub an. Führ den Schwarm in den leuchtenden Ring, bis er voll ist. Rote Wirbel verschlucken ihn!',
   make(a) {
-    const { c } = a, L = a.lv, N = 110, NEED = [26, 30, 34, 38][L], fx = juice(c), dust = [], traps = [], F = ['#fff3b0', '#ffd23e', '#ff8fd0', '#7fd8ff']; let gate = null, last = null; const fingers = new Map();
+    const { c } = a, L = a.lv, N = 110, NEED = [26, 30, 34, 38, 42][L], fx = juice(c), dust = [], traps = [], F = ['#fff3b0', '#ffd23e', '#ff8fd0', '#7fd8ff']; let gate = null, last = null; const fingers = new Map();
     const spot = (far) => { let best = null; for (let k = 0; k < 24; k++) { const p = { x: rnd(14, a.w - 14), y: rnd(a.top + 14, a.h - 14) }, d = min(...far.map((o) => hypot(o.x - p.x, o.y - p.y)), 60); if (!best || d > best.d) best = { ...p, d }; } return best; };
     const born = (o = {}) => { const w = rnd(0, TAU), r = rnd(0, 9); return Object.assign(o, { x: a.w / 2 + cos(w) * r, y: (a.top + a.h) / 2 + sin(w) * r, vx: cos(w) * 8, vy: sin(w) * 8, f: int(0, 3), age: 0, k: rnd(0.75, 1.25) }); };
-    for (let i = 0; i < N; i++) dust.push(born()); const next = () => { gate = { ...spot([last || { x: a.w / 2, y: a.h / 2 }, ...traps]), r: [10, 9, 8, 7.2][L], n: 0, born: a.t }; }; next(); for (let i = 0; i < [0, 1, 2, 3][L]; i++) traps.push({ ...spot([gate, ...traps, { x: a.w / 2, y: a.h / 2 }]), w: rnd(0, 6), r: 5 });
+    for (let i = 0; i < N; i++) dust.push(born()); const next = () => { gate = { ...spot([last || { x: a.w / 2, y: a.h / 2 }, ...traps]), r: [10, 9, 8, 7.2, 6.48][L], n: 0, born: a.t }; }; next(); for (let i = 0; i < [0, 1, 2, 3, 4][L]; i++) traps.push({ ...spot([gate, ...traps, { x: a.w / 2, y: a.h / 2 }]), w: rnd(0, 6), r: 5 });
     const hold = (p) => fingers.set(p.id ?? 0, { x: p.x, y: p.y });
     return {
       state: () => ({ gate, traps, dust }), down: hold, move(p) { if (fingers.has(p.id ?? 0)) hold(p); }, up(p) { fingers.delete(p.id ?? 0); },
@@ -132,18 +132,18 @@ const staub = { id: 'staub', name: 'Sternenstaub', unit: true, most: true, secs:
     };
   } };
 
-const roehre = { id: 'roehre', name: 'Röhrenrausch', unit: true, most: true, secs: [48, 46, 45, 44], goal: [80, 100, 100, 100],
+const roehre = { id: 'roehre', name: 'Röhrenrausch', unit: true, most: true, secs: [48, 46, 45, 44, 44], goal: [80, 100, 100, 100, 150],
   how: 'Du rast durch eine riesige Röhre. Zieh den Finger nach links und rechts, dann fährst du die Wände hoch. Sammle die Kugeln und weich den Sperren aus!',
   make(a) {
-    const { c } = a, L = a.lv, V = [17, 21, 25, 29][L], FAR = 46, fx = juice(c), things = []; let z = 0, phi = 0, want = 0, lean = 0, next = 14, path = 0, slow = 0, flash = 0, boost = 0;
-    const grow = () => { const kind = random(), at = next; if (kind < 0.6 || !things.length) { const n = int(4, 6), cross = random() < 0.35, to = (path > 0 ? -1 : 1) * rnd(0.55, 1.2); for (let i = 0; i < n; i++) things.push({ z: at + i * 2.2, p: cross ? path + (to - path) * (i / (n - 1)) : to, k: 'perle' }); path = to; next += n * 2.2 + 2; } else if (kind < 0.92) { const n = [1, 1, 2, 2][L], p = rnd(-1, 1); for (let i = 0; i < n; i++) things.push({ z: at + 2, p: clamp(p + i * (p > 0 ? -1.15 : 1.15), -1.25, 1.25), k: 'sperre' }); next += [9, 8, 7, 6.5][L]; } else { things.push({ z: at + 1, p: rnd(-0.8, 0.8), k: 'turbo' }); next += 6; } };
+    const { c } = a, L = a.lv, V = [17, 21, 25, 29, 33][L], FAR = 46, fx = juice(c), things = []; let z = 0, phi = 0, want = 0, lean = 0, next = 14, path = 0, slow = 0, flash = 0, boost = 0;
+    const grow = () => { const kind = random(), at = next; if (kind < 0.6 || !things.length) { const n = int(4, 6), cross = random() < 0.35, to = (path > 0 ? -1 : 1) * rnd(0.55, 1.2); for (let i = 0; i < n; i++) things.push({ z: at + i * 2.2, p: cross ? path + (to - path) * (i / (n - 1)) : to, k: 'perle' }); path = to; next += n * 2.2 + 2; } else if (kind < 0.92) { const n = [1, 1, 2, 2, 2][L], p = rnd(-1, 1); for (let i = 0; i < n; i++) things.push({ z: at + 2, p: clamp(p + i * (p > 0 ? -1.15 : 1.15), -1.25, 1.25), k: 'sperre' }); next += [9, 8, 7, 6.5, 6.04][L]; } else { things.push({ z: at + 1, p: rnd(-0.8, 0.8), k: 'turbo' }); next += 6; } };
     const ring = (d) => { const q = 4.2 / (4.2 + max(-2.4, d)), H = a.h - a.top, bx = (sin((z + d) / 23) - sin(z / 23)) * 26 * (1 - q) * 1.4, by = (cos((z + d) / 31) - cos(z / 31)) * 12 * (1 - q); return { x: a.w / 2 + bx, y: a.top + H * 0.34 + by, r: min(a.w * 0.62, H * 0.62) * q, q }; };
     const at = (d, p, up = 0) => { const g = ring(d), r = g.r * (1 - up); return [g.x + sin(p) * r, g.y + cos(p) * r, g.q]; }, aim = (p) => { want = clamp((p.x / a.w - 0.5) * 3.4, -1.4, 1.4); };
     return {
       state: () => ({ things, z, phi, aim: (p) => { want = p; } }), down: aim, move: aim,
       step(dt) {
         const q = dt / 1000, was = phi; fx.step(dt); phi += (want - phi) * min(1, q * 9); lean += ((phi - was) / max(q, 0.001) * 0.12 - lean) * min(1, q * 10); slow = max(0, slow - q); boost = max(0, boost - q); z += V * (slow > 0 ? 0.45 : boost > 0 ? 1.5 : 1) * q; while (next < z + FAR) grow();
-        for (const o of things) { const d = o.z - z; if (o.hit || d > 0.5 || d < -0.7) continue; const w = abs(o.p - phi), [x, y] = at(0, phi, 0.12); if (o.k === 'perle' && w < [0.36, 0.3, 0.26, 0.24][L]) { o.hit = true; a.ok(x, y - 12, true); a.tone(620 + (a.score % 8) * 45); fx.burst(x, y, ['#fff3a0', '#ffd23e'], 6, 40, 20); } else if (o.k === 'turbo' && w < 0.35) { o.hit = true; boost = 1.6; a.tone(980); fx.ring(x, y, '#5ff0ff', 30); } else if (o.k === 'sperre' && w < [0.26, 0.3, 0.33, 0.35][L]) { o.hit = true; slow = 0.8; boost = 0; flash = a.t + 250; fx.shake(3); fx.burst(x, y, ['#ff5a5a', '#fff'], 18, 60); a.bad(x, y - 12, 'Rums!'); } }
+        for (const o of things) { const d = o.z - z; if (o.hit || d > 0.5 || d < -0.7) continue; const w = abs(o.p - phi), [x, y] = at(0, phi, 0.12); if (o.k === 'perle' && w < [0.36, 0.3, 0.26, 0.24, 0.222][L]) { o.hit = true; a.ok(x, y - 12, true); a.tone(620 + (a.score % 8) * 45); fx.burst(x, y, ['#fff3a0', '#ffd23e'], 6, 40, 20); } else if (o.k === 'turbo' && w < 0.35) { o.hit = true; boost = 1.6; a.tone(980); fx.ring(x, y, '#5ff0ff', 30); } else if (o.k === 'sperre' && w < [0.26, 0.3, 0.33, 0.35, 0.37][L]) { o.hit = true; slow = 0.8; boost = 0; flash = a.t + 250; fx.shake(3); fx.burst(x, y, ['#ff5a5a', '#fff'], 18, 60); a.bad(x, y - 12, 'Rums!'); } }
         while (things[0]?.z < z - 3) things.shift();
       },
       draw() {
@@ -165,21 +165,21 @@ function sphere() {
   return [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]].flatMap((t) => { const [p, q, r] = t.map((i) => V[i]), m = (u, v) => unit([u[0] + v[0], u[1] + v[1], u[2] + v[2]]), x = m(p, q), y = m(q, r), z = m(r, p); return [[p, x, z], [q, y, x], [r, z, y], [x, y, z]]; });
 }
 const unit = (v) => { const l = hypot(...v); return v.map((x) => x / l); };
-const kanone = { id: 'kanone', name: 'Farbkanone', unit: true, most: true, secs: [45, 45, 44, 42], goal: [240, 190, 190, 180],
+const kanone = { id: 'kanone', name: 'Farbkanone', unit: true, most: true, secs: [45, 45, 44, 42, 42], goal: [240, 190, 190, 180, 180],
   how: 'Tippe auf die Figur und beschieß sie mit Farbe. Mal alle Flächen an! Die schwarzen Flächen mit Blitz darfst du nicht treffen.',
   make(a) {
     const { c } = a, L = a.lv, fx = juice(c), INKS = [['#ff5f8f', '#ffd23e', '#5fd0ff'], ['#39d98a', '#ffd23e', '#ff7a3a'], ['#8e6cff', '#5ff0d0', '#ff8fd0']], SHAPES = [() => 1, (p) => 1 + 0.32 * abs(p[1]) ** 3 - 0.1, (p) => 0.86 + 0.24 * cos(p[0] * 5) * cos(p[1] * 5), (p) => (abs(p[0]) ** 4 + abs(p[1]) ** 4 + abs(p[2]) ** 4) ** -0.25 * 0.84, (p) => 0.8 + 0.42 * max(0, abs(p[0]), abs(p[1]), abs(p[2])) ** 9]; let tris = [], round = 0, w = 0, tilt = 0.35, shots = [], ready = 0, ink = 0, born = 0, over = 0, kick = 0;
-    const build = () => { const f = SHAPES[round % SHAPES.length]; tris = sphere().map((t) => ({ v: t.map((p) => p.map((x) => x * f(p))), f: null, hot: false, at: 0 })); for (const t of tris) { t.m = [0, 1, 2].map((k) => (t.v[0][k] + t.v[1][k] + t.v[2][k]) / 3); const u = t.v[1].map((x, k) => x - t.v[0][k]), v = t.v[2].map((x, k) => x - t.v[0][k]); t.n = unit([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]); if (t.n[0] * t.m[0] + t.n[1] * t.m[1] + t.n[2] * t.m[2] < 0) t.n = t.n.map((x) => -x); } for (const t of mix(tris).slice(0, [0, 3, 5, 7][L])) t.hot = true; born = a.t; over = 0; round++; }; build();
+    const build = () => { const f = SHAPES[round % SHAPES.length]; tris = sphere().map((t) => ({ v: t.map((p) => p.map((x) => x * f(p))), f: null, hot: false, at: 0 })); for (const t of tris) { t.m = [0, 1, 2].map((k) => (t.v[0][k] + t.v[1][k] + t.v[2][k]) / 3); const u = t.v[1].map((x, k) => x - t.v[0][k]), v = t.v[2].map((x, k) => x - t.v[0][k]); t.n = unit([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]); if (t.n[0] * t.m[0] + t.n[1] * t.m[1] + t.n[2] * t.m[2] < 0) t.n = t.n.map((x) => -x); } for (const t of mix(tris).slice(0, [0, 3, 5, 7, 9][L])) t.hot = true; born = a.t; over = 0; round++; }; build();
     const S = () => min(a.w, a.h - a.top) * 0.36, cy = () => a.top + (a.h - a.top) * 0.45, turn = (p) => { const x = p[0] * cos(w) + p[2] * sin(w), z = p[2] * cos(w) - p[0] * sin(w); return [x, p[1] * cos(tilt) - z * sin(tilt), z * cos(tilt) + p[1] * sin(tilt)]; }, at = (p) => { const k = 1 / (1 - p[2] * 0.22); return [a.w / 2 + p[0] * S() * k, cy() + p[1] * S() * k]; };
     const hit = (s) => { // Treffer: nächste sichtbare Fläche, dann alles im Umkreis
       let best = null; for (const t of tris) { const n = turn(t.n); if (n[2] <= 0.05) continue; const [x, y] = at(turn(t.m)), d = hypot(x - s.x, y - s.y); if (!best || d < best.d) best = { t, d }; } fx.burst(s.x, s.y, s.f, 12, 40); if (!best || best.d > S() * 0.3) return;
       if (best.t.hot) { a.bad(s.x, s.y - 6, 'Bzzt!'); fx.shake(2.5); fx.burst(s.x, s.y, ['#ffe27a', '#fff'], 16, 70); return; }
-      let n = 0; for (const t of tris) if (!t.hot && !t.f && hypot(t.m[0] - best.t.m[0], t.m[1] - best.t.m[1], t.m[2] - best.t.m[2]) < [0.62, 0.52, 0.46, 0.42][L]) { t.f = s.f; t.at = a.t; n++; } if (n) { a.add(n, s.x, s.y - 6, true); a.tone(480 + n * 40); fx.shake(0.8); } const open = tris.filter((t) => !t.f && !t.hot); if (open.length <= [10, 6, 4, 3][L]) { for (const t of open) { t.f = s.f; t.at = a.t; } // die letzten verstreuten Flächen malt der Jubel an
+      let n = 0; for (const t of tris) if (!t.hot && !t.f && hypot(t.m[0] - best.t.m[0], t.m[1] - best.t.m[1], t.m[2] - best.t.m[2]) < [0.62, 0.52, 0.46, 0.42, 0.383][L]) { t.f = s.f; t.at = a.t; n++; } if (n) { a.add(n, s.x, s.y - 6, true); a.tone(480 + n * 40); fx.shake(0.8); } const open = tris.filter((t) => !t.f && !t.hot); if (open.length <= [10, 6, 4, 3, 2][L]) { for (const t of open) { t.f = s.f; t.at = a.t; } // die letzten verstreuten Flächen malt der Jubel an
        over = a.t + 900; fx.burst(a.w / 2, cy(), INKS.flat(), 60, 90); a.tone(1040); } };
     return {
       state: () => ({ tris, turn, at, busy: over > 0 || a.t < ready }),
-      down(p) { if (over || a.t < ready || p.y < a.top) return; ready = a.t + [200, 260, 300, 330][L]; kick = 1; const f = INKS[(round - 1) % 3][ink++ % 3]; shots.push({ x: p.x, y: p.y, f, at: a.t }); a.tone(300); },
-      step(dt) { const q = dt / 1000; fx.step(dt); kick *= exp(-q * 12); w += [0.45, 0.6, 0.75, 0.9][L] * q; tilt = 0.35 + sin(a.t / 2600) * 0.45; for (let i = shots.length; i--;) if (a.t - shots[i].at > 210) hit(shots.splice(i, 1)[0]); if (over && a.t > over) build(); },
+      down(p) { if (over || a.t < ready || p.y < a.top) return; ready = a.t + [200, 260, 300, 330, 360][L]; kick = 1; const f = INKS[(round - 1) % 3][ink++ % 3]; shots.push({ x: p.x, y: p.y, f, at: a.t }); a.tone(300); },
+      step(dt) { const q = dt / 1000; fx.step(dt); kick *= exp(-q * 12); w += [0.45, 0.6, 0.75, 0.9, 1.05][L] * q; tilt = 0.35 + sin(a.t / 2600) * 0.45; for (let i = shots.length; i--;) if (a.t - shots[i].at > 210) hit(shots.splice(i, 1)[0]); if (over && a.t > over) build(); },
       draw() {
         sky(a, '#f6e7ff', '#cfe3ff', '#a9c7ff'); const s = S(), pop = ease((a.t - born) / 500) * (over ? 1 + 0.12 * sin((a.t - over) / 90) : 1); oval(c, a.w / 2, cy() + s * 1.28, s * 0.8, s * 0.14, 'rgba(60,50,120,.18)'); fx.push();
         const seen = tris.map((t) => ({ t, n: turn(t.n) })).filter((o) => o.n[2] > -0.12).map((o) => ({ ...o, v: o.t.v.map(turn) })).sort((p, q) => p.v[0][2] + p.v[1][2] + p.v[2][2] - (q.v[0][2] + q.v[1][2] + q.v[2][2]));
@@ -191,11 +191,11 @@ const kanone = { id: 'kanone', name: 'Farbkanone', unit: true, most: true, secs:
     };
   } };
 
-const kette = { id: 'kette', name: 'Kettenblitz', unit: true, most: true, secs: [50, 48, 46, 45], goal: [45, 50, 52, 52],
+const kette = { id: 'kette', name: 'Kettenblitz', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [45, 50, 52, 52, 60],
   how: 'Du hast pro Runde nur einen Blitz. Tippe dort, wo viele Leuchtkugeln zusammenkommen. Jede getroffene Kugel zündet die nächsten!',
   make(a) {
-    const { c } = a, L = a.lv, N = [22, 24, 25, 26][L], BIG = [15, 13, 12, 11.2][L] * clamp(sqrt((a.w * (a.h - a.top)) / 12700), 0.7, 1.3), fx = juice(c), F = ['#5ff0ff', '#7f9bff', '#c77dff', '#ff7ac0', '#ff9f5a', '#ffe15a']; let orbs = [], blasts = [], used = false, rest = 0, n = 0, round = 0;
-    const deal = () => { round++; used = false; n = 0; blasts = []; orbs = Array.from({ length: N }, () => { const w = rnd(0, TAU), v = rnd(5, [9, 12, 15, 18][L]); return { x: rnd(6, a.w - 6), y: rnd(a.top + 6, a.h - 6), vx: cos(w) * v, vy: sin(w) * v, r: rnd(1.7, 2.7), born: a.t + rnd(0, 300), p: rnd(0, 6) }; }); }; deal();
+    const { c } = a, L = a.lv, N = [22, 24, 25, 26, 27][L], BIG = [15, 13, 12, 11.2, 10.45][L] * clamp(sqrt((a.w * (a.h - a.top)) / 12700), 0.7, 1.3), fx = juice(c), F = ['#5ff0ff', '#7f9bff', '#c77dff', '#ff7ac0', '#ff9f5a', '#ffe15a']; let orbs = [], blasts = [], used = false, rest = 0, n = 0, round = 0;
+    const deal = () => { round++; used = false; n = 0; blasts = []; orbs = Array.from({ length: N }, () => { const w = rnd(0, TAU), v = rnd(5, [9, 12, 15, 18, 21][L]); return { x: rnd(6, a.w - 6), y: rnd(a.top + 6, a.h - 6), vx: cos(w) * v, vy: sin(w) * v, r: rnd(1.7, 2.7), born: a.t + rnd(0, 300), p: rnd(0, 6) }; }); }; deal();
     return {
       state: () => ({ orbs, used, BIG }),
       down(p) { if (used || p.y < a.top) return; used = true; blasts.push({ x: p.x, y: p.y, at: a.t, d: 0 }); fx.shake(1); a.tone(330); },
@@ -212,10 +212,10 @@ const kette = { id: 'kette', name: 'Kettenblitz', unit: true, most: true, secs: 
     };
   } };
 
-const schwinger = { id: 'schwinger', name: 'Seilschwinger', unit: true, most: true, secs: [50, 48, 46, 45], goal: [32, 38, 40, 40],
+const schwinger = { id: 'schwinger', name: 'Seilschwinger', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [32, 38, 40, 40, 49],
   how: 'Halte den Finger auf dem Bildschirm, dann greift Emil mit dem Seil den nächsten Haken und schwingt. Lass los, wenn er nach vorn oben fliegt!',
   make(a) {
-    const { c } = a, L = a.lv, GAP = [30, 33, 36, 39][L], G = 95, fx = juice(c), hooks = [], X = () => a.w * 0.34; let x = 0, y = 0, vx = 16, vy = 0, rope = null, hold = false, auto = true, cam = 0, best = 0, coil = 0, dead = 0, trail = []; const mid = () => (a.top + a.h) / 2, floorY = () => a.h - 5, H = () => a.h - a.top;
+    const { c } = a, L = a.lv, GAP = [30, 33, 36, 39, 42][L], G = 95, fx = juice(c), hooks = [], X = () => a.w * 0.34; let x = 0, y = 0, vx = 16, vy = 0, rope = null, hold = false, auto = true, cam = 0, best = 0, coil = 0, dead = 0, trail = []; const mid = () => (a.top + a.h) / 2, floorY = () => a.h - 5, H = () => a.h - a.top;
     const grow = () => { const n = hooks.length ? hooks.at(-1).n + 1 : 0; hooks.push({ n, x: n * GAP + (n ? rnd(-3, 3) : 0), y: a.top + H() * 0.2 + (n ? rnd(-0.07, 0.12) * H() : 0), star: n > 0 }); }; for (let i = 0; i < 10; i++) grow(); const len = () => min(27, H() * 0.36);
     const grip = () => { let h = null; for (const k of hooks) { if (k.x < x - 2 || k.x > x + GAP * 1.75) continue; const d = abs(k.x - (x + GAP * 0.55)); if (!h || d < h.d) h = { k, d }; } if (!h) return; rope = { h: h.k, l: clamp(hypot(h.k.x - x, h.k.y - y), 13, 60), at: a.t }; a.tone(520); };
     const hang = (h) => { x = h.x - 13; y = h.y + len() * 0.87; vx = 24; vy = 6; rope = { h, l: len(), at: a.t }; auto = true; }; hang(hooks[0]);
@@ -225,7 +225,7 @@ const schwinger = { id: 'schwinger', name: 'Seilschwinger', unit: true, most: tr
       step(dt) {
         const q = dt / 1000; fx.step(dt); cam += (x - cam) * min(1, q * 6); while (hooks.at(-1).x < x + a.w + 60) grow(); while (hooks.length > 4 && hooks[1].x < x - a.w) hooks.shift();
         if (dead) { if (a.t > dead) { dead = 0; hang(hooks.find((h) => h.n >= best) || hooks[1]); cam = x; } return; } vy += G * q;
-        if (rope) { const want = max(15, min(rope.l, len())); rope.l += (want - rope.l) * min(1, q * 3); x += vx * q; y += vy * q; const dx = x - rope.h.x, dy = y - rope.h.y, d = hypot(dx, dy) || 1; if (d > rope.l || auto) { const nx = dx / d, ny = dy / d; x = rope.h.x + nx * rope.l; y = rope.h.y + ny * rope.l; const r = vx * nx + vy * ny; vx -= r * nx; vy -= r * ny; const s = hypot(vx, vy); if (y > rope.h.y + rope.l * 0.8 && s > 1 && s < [44, 47, 50, 52][L]) { const k = 1 + 1.6 * q; vx *= k; vy *= k; } } if (rope.h.x < x - rope.l * 0.94 && vx > 0 && !auto) vx *= 0.99; } else { x += vx * q; y += vy * q; vx = clamp(vx, 8, [36, 40, 44, 48][L]); if (hold) { grip(); } }
+        if (rope) { const want = max(15, min(rope.l, len())); rope.l += (want - rope.l) * min(1, q * 3); x += vx * q; y += vy * q; const dx = x - rope.h.x, dy = y - rope.h.y, d = hypot(dx, dy) || 1; if (d > rope.l || auto) { const nx = dx / d, ny = dy / d; x = rope.h.x + nx * rope.l; y = rope.h.y + ny * rope.l; const r = vx * nx + vy * ny; vx -= r * nx; vy -= r * ny; const s = hypot(vx, vy); if (y > rope.h.y + rope.l * 0.8 && s > 1 && s < [44, 47, 50, 52, 54][L]) { const k = 1 + 1.6 * q; vx *= k; vy *= k; } } if (rope.h.x < x - rope.l * 0.94 && vx > 0 && !auto) vx *= 0.99; } else { x += vx * q; y += vy * q; vx = clamp(vx, 8, [36, 40, 44, 48, 52][L]); if (hold) { grip(); } }
         if (y < a.top + 5) { y = a.top + 5; vy = max(vy, 0); }
         coil += rope ? 0 : q * 7; if (floor(a.t / 40) !== floor((a.t - dt) / 40)) { trail.push([x, y]); if (trail.length > 12) trail.shift(); }
         for (const h of hooks) if (h.star && x > h.x + 2) { h.star = false; best = max(best, h.n); a.ok(X() + h.x - cam, h.y - 5); fx.burst(X() + h.x - cam, h.y, ['#ffd23e', '#fff'], 12, 40); }
@@ -241,18 +241,18 @@ const schwinger = { id: 'schwinger', name: 'Seilschwinger', unit: true, most: tr
     };
   } };
 
-const tunnel = { id: 'tunnel', name: 'Tunnelgräber', unit: true, most: true, secs: [55, 52, 50, 48], goal: [14, 16, 14, 13],
+const tunnel = { id: 'tunnel', name: 'Tunnelgräber', unit: true, most: true, secs: [55, 52, 50, 48, 48], goal: [14, 16, 14, 13, 13],
   how: 'Grab mit dem Finger einen Gang durch den Sand, damit die Kugeln in den Eimer rollen. Pass auf die Lava auf!',
   make(a) {
     const { c } = a, L = a.lv, Q = 1.5, M = 12, fx = juice(c), F = ['#5ff0ff', '#ff8fd0', '#ffe15a', '#8dff9a']; let nx, ny, sand, balls, cup, lava, rocks, start = 0, art = null, over = 0, last = null, count = 0, W, H, ox, oy;
     const solid = (i, j) => i < 0 || i >= nx || (j >= ny ? true : j < 0 ? false : sand[j * nx + i] > 0);
     const build = () => {
       W = min(a.w, 130); H = a.h - a.top; ox = (a.w - W) / 2; oy = a.top; nx = Math.ceil(W / Q); ny = Math.ceil(H / Q); sand = new Uint8Array(nx * ny).fill(1); rocks = []; lava = []; const sx = rnd(0.22, 0.78) * W; do cup = { x: rnd(0.14, 0.86) * W, w: 9 - L * 0.6 }; while (abs(cup.x - sx) < W * 0.2);
-      const far = (x, y, d) => rocks.every((r) => hypot(r.x - x, r.y - y) > r.r + d) && lava.every((r) => hypot(r.x - x, r.y - y) > r.r + d); for (let k = 0; k < 60 && rocks.length < [1, 2, 3, 4][L]; k++) { const r = rnd(4.5, 7.5), x = rnd(8, W - 8), y = rnd(0.42, 0.72) * H; if (far(x, y, r + 7)) rocks.push({ x, y, r }); } for (let k = 0; k < 60 && lava.length < [0, 1, 2, 2][L]; k++) { const x = rnd(10, W - 10), y = rnd(0.5, 0.8) * H; if (far(x, y, 13) && abs(x - cup.x) > 15) lava.push({ x, y, r: 5 }); }
+      const far = (x, y, d) => rocks.every((r) => hypot(r.x - x, r.y - y) > r.r + d) && lava.every((r) => hypot(r.x - x, r.y - y) > r.r + d); for (let k = 0; k < 60 && rocks.length < [1, 2, 3, 4, 5][L]; k++) { const r = rnd(4.5, 7.5), x = rnd(8, W - 8), y = rnd(0.42, 0.72) * H; if (far(x, y, r + 7)) rocks.push({ x, y, r }); } for (let k = 0; k < 60 && lava.length < [0, 1, 2, 2, 2][L]; k++) { const x = rnd(10, W - 10), y = rnd(0.5, 0.8) * H; if (far(x, y, 13) && abs(x - cup.x) > 15) lava.push({ x, y, r: 5 }); }
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = (i + 0.5) * Q, y = (j + 0.5) * Q, k = j * nx + i; if (((x - sx) / 13) ** 2 + ((y - H * 0.17) / (H * 0.1)) ** 2 < 1 || y < 3 || (abs(x - cup.x) < cup.w && y > H - 12)) sand[k] = 0; if (rocks.some((r) => hypot(r.x - x, r.y - y) < r.r)) sand[k] = 2; if (lava.some((r) => hypot(r.x - x, r.y - y) < r.r)) sand[k] = 0; }
       balls = Array.from({ length: M }, (_, i) => ({ x: sx + ((i % 5) - 2) * 3.8, y: H * 0.17 - 4 + floor(i / 5) * 3.8, vx: 0, vy: 0, f: F[i % 4], r: 1.9 })); art = null; start = a.t; over = 0; count++;
     }; build();
-    const dig = (x, y) => { const r = [5.4, 4.8, 4.4, 4.1][L]; let n = 0; for (let j = floor((y - r) / Q); j <= (y + r) / Q; j++) for (let i = floor((x - r) / Q); i <= (x + r) / Q; i++) if (i >= 0 && j >= 0 && i < nx && j < ny - 1 && sand[j * nx + i] === 1 && hypot((i + 0.5) * Q - x, (j + 0.5) * Q - y) < r) { sand[j * nx + i] = 0; n++; } if (art) { art.x.globalCompositeOperation = 'destination-out'; circle(art.x, x, y, r, '#000'); art.x.globalCompositeOperation = 'source-over'; for (const k of rocks) if (hypot(k.x - x, k.y - y) < k.r + r + 1) rock(art.x, k); } if (n > 3) fx.burst(ox + x, oy + y, ['#e2a85a', '#c98a45'], 2, 22, 90); };
+    const dig = (x, y) => { const r = [5.4, 4.8, 4.4, 4.1, 3.82][L]; let n = 0; for (let j = floor((y - r) / Q); j <= (y + r) / Q; j++) for (let i = floor((x - r) / Q); i <= (x + r) / Q; i++) if (i >= 0 && j >= 0 && i < nx && j < ny - 1 && sand[j * nx + i] === 1 && hypot((i + 0.5) * Q - x, (j + 0.5) * Q - y) < r) { sand[j * nx + i] = 0; n++; } if (art) { art.x.globalCompositeOperation = 'destination-out'; circle(art.x, x, y, r, '#000'); art.x.globalCompositeOperation = 'source-over'; for (const k of rocks) if (hypot(k.x - x, k.y - y) < k.r + r + 1) rock(art.x, k); } if (n > 3) fx.burst(ox + x, oy + y, ['#e2a85a', '#c98a45'], 2, 22, 90); };
     const stroke = (p) => { const x = p.x - ox, y = p.y - oy, n = last ? Math.ceil(hypot(x - last.x, y - last.y) / 2.5) : 0; for (let i = 1; i <= n; i++) dig(last.x + ((x - last.x) * i) / n, last.y + ((y - last.y) * i) / n); if (!n) dig(x, y); last = { x, y, id: p.id }; };
     const rock = (x, r) => { poly(x, Array.from({ length: 9 }, (_, i) => { const w = (i * TAU) / 9 + r.x, k = r.r * (i % 2 ? 0.96 : 1.08); return [r.x + cos(w) * k, r.y + sin(w) * k]; }), '#5d5570'); oval(x, r.x - r.r * 0.2, r.y - r.r * 0.3, r.r * 0.55, r.r * 0.4, '#857c9c'); };
     return {
@@ -284,13 +284,13 @@ const FIGURES = [
   ['Stern', Array.from({ length: 5 }, (_, i) => { const w = (i * TAU) / 5 - PI / 2, p = (k, r) => [cos(w + (k * TAU) / 10) * r, sin(w + (k * TAU) / 10) * r]; return [p(0, 1), p(-1, 0.42), p(1, 0.42)]; }).concat([[[0, 0.42], [-0.4, 0.13], [0.4, 0.13]], [[-0.4, 0.13], [0.4, 0.13], [-0.25, -0.34]], [[0.4, 0.13], [0.25, -0.34], [-0.25, -0.34]]]), ['#ffd23e', '#ffc21a', '#ffdf70']],
   ['Schiff', [[[-0.95, 0.35], [0.95, 0.35], [0.6, 0.85]], [[-0.95, 0.35], [0.6, 0.85], [-0.6, 0.85]], [[-0.05, 0.25], [-0.05, -0.95], [-0.75, 0.25]], [[0.08, 0.25], [0.08, -0.7], [0.7, 0.25]]], ['#a5633a', '#8a4f2c', '#ffffff', '#ff6a6a']],
 ];
-const blick = { id: 'blick', name: 'Blickwinkel', unit: true, most: true, secs: [60, 58, 55, 52], goal: [6, 8, 9, 10],
+const blick = { id: 'blick', name: 'Blickwinkel', unit: true, most: true, secs: [60, 58, 55, 52, 52], goal: [6, 8, 9, 10, 14],
   how: 'Die Scherben schweben kreuz und quer im Raum. Zieh mit dem Finger und dreh sie, bis aus dem richtigen Blickwinkel ein Bild entsteht!',
   make(a) {
-    const { c } = a, L = a.lv, NEAR = [0.36, 0.28, 0.22, 0.17][L], fx = juice(c); let bag = [], fig, parts, M, grab = null, done = 0, born = 0, vel = [0, 0], warm = 0;
+    const { c } = a, L = a.lv, NEAR = [0.36, 0.28, 0.22, 0.17, 0.131][L], fx = juice(c); let bag = [], fig, parts, M, grab = null, done = 0, born = 0, vel = [0, 0], warm = 0;
     const mul = (p, q) => p.map((r) => [0, 1, 2].map((j) => r[0] * q[0][j] + r[1] * q[1][j] + r[2] * q[2][j])), RX = (w) => [[1, 0, 0], [0, cos(w), -sin(w)], [0, sin(w), cos(w)]], RY = (w) => [[cos(w), 0, sin(w)], [0, 1, 0], [-sin(w), 0, cos(w)]];
     const split = (t, n) => { if (!n) return [t]; const e = [[0, 1], [1, 2], [2, 0]].map(([i, j]) => [hypot(t[i][0] - t[j][0], t[i][1] - t[j][1]), i, j]).sort((p, q) => q[0] - p[0])[0], [, i, j] = e, k = 3 - i - j, s = rnd(0.35, 0.65), m = [t[i][0] + (t[j][0] - t[i][0]) * s, t[i][1] + (t[j][1] - t[i][1]) * s]; return [...split([t[i], m, t[k]], n - 1), ...split([m, t[j], t[k]], n - 1)]; };
-    const next = () => { if (!bag.length) bag = mix(FIGURES); fig = bag.pop(); parts = fig[1].flatMap((t, i) => split(t, L > 1 ? 2 : 1).map((v) => { const z = rnd(-0.85, 0.85); return { v: v.map(([x, y]) => [x * 0.95, y * 0.95, z]), f: shade(fig[2][i % fig[2].length], rnd(0.92, 1.08)) }; })); const s = pick([-1, 1]), u = pick([-1, 1]); M = mul(RX(u * rnd(0.5, [0.8, 1, 1.15, 1.25][L])), RY(s * rnd(0.8, 1.3))); done = 0; born = a.t; vel = [0, 0]; }; next();
+    const next = () => { if (!bag.length) bag = mix(FIGURES); fig = bag.pop(); parts = fig[1].flatMap((t, i) => split(t, L > 1 ? 2 : 1).map((v) => { const z = rnd(-0.85, 0.85); return { v: v.map(([x, y]) => [x * 0.95, y * 0.95, z]), f: shade(fig[2][i % fig[2].length], rnd(0.92, 1.08)) }; })); const s = pick([-1, 1]), u = pick([-1, 1]); M = mul(RX(u * rnd(0.5, [0.8, 1, 1.15, 1.25, 1.35][L])), RY(s * rnd(0.8, 1.3))); done = 0; born = a.t; vel = [0, 0]; }; next();
     const off = () => Math.acos(clamp(abs(M[2][2]), 0, 1)), spin = (dx, dy) => { M = mul(mul(RX(-dy), RY(dx)), M); };
     return {
       state: () => ({ M, off, spin, done, fig }),
@@ -309,10 +309,10 @@ const blick = { id: 'blick', name: 'Blickwinkel', unit: true, most: true, secs: 
     };
   } };
 
-const parken = { id: 'parken', name: 'Parkplatz-Chaos', unit: true, most: true, secs: [55, 52, 50, 48], goal: [14, 20, 30, 36],
+const parken = { id: 'parken', name: 'Parkplatz-Chaos', unit: true, most: true, secs: [55, 52, 50, 48, 48], goal: [14, 20, 30, 36, 50],
   how: 'Alle wollen raus! Tippe ein Auto an, dann fährt es in Pfeilrichtung los. Ist der Weg versperrt, muss erst ein anderes weg.',
   make(a) {
-    const { c } = a, L = a.lv, N = [5, 5, 6, 6][L], CARS = [5, 7, 9, 11][L], D = [[1, 0], [0, 1], [-1, 0], [0, -1]], F = ['#ff5f5f', '#ffb03c', '#39c98a', '#3aa0ff', '#a06cff', '#ff7ac0', '#ffe15a'], fx = juice(c); let cars = [], born = 0, rest = 0;
+    const { c } = a, L = a.lv, N = [5, 5, 6, 6, 6][L], CARS = [5, 7, 9, 11, 13][L], D = [[1, 0], [0, 1], [-1, 0], [0, -1]], F = ['#ff5f5f', '#ffb03c', '#39c98a', '#3aa0ff', '#a06cff', '#ff7ac0', '#ffe15a'], fx = juice(c); let cars = [], born = 0, rest = 0;
     const cellsOf = (k) => Array.from({ length: k.n }, (_, i) => [k.i + D[k.d][0] * i, k.j + D[k.d][1] * i]), way = (k) => { const l = []; let [x, y] = [k.i + D[k.d][0] * k.n, k.j + D[k.d][1] * k.n]; while (x >= 0 && y >= 0 && x < N && y < N) { l.push([x, y]); x += D[k.d][0]; y += D[k.d][1]; } return l; }, same = (p, q) => p[0] === q[0] && p[1] === q[1];
     const blocker = (k) => { for (const p of way(k)) { const o = cars.find((q) => q !== k && !q.go && cellsOf(q).some((r) => same(r, p))); if (o) return o; } return null; };
     // Rückwärts aufgestellt: Jedes neue Auto hat beim Aufstellen freie Fahrt. Darum geht es immer auf.

@@ -6,9 +6,9 @@ import { clamp, ease, juice, shade, sky } from './modern.js';
 
 const { PI, exp } = Math, INK = '#1b1420';
 // Tempo der drei Gegner je Stufe in Tipps pro Sekunde: gemütlich, flott, schnell
-const PACE = [[1.7, 2.5, 3.3], [2.9, 3.9, 4.8], [4.3, 5.6, 6.8], [5.3, 7, 8.8]], GRIP = 2.6; // GRIP: wie schnell sich das Tempo ans Tippen anpasst
-// Zehn Finger: So viele Tipps kommen auf eine Tempo-Einheit, je Stufe. Eine Hand allein (Anlauf, Hürden) schafft weniger. Auf der Stufe Unmöglich läuft die Uhr schneller, das gleicht ein Teil davon aus
-const FINGERS = [3, 3.5, 3.8, 4], fingers = (a, part = 1) => (FINGERS[a.lv] * part) / (a.rush || 1) ** 0.5;
+const PACE = [[1.7, 2.5, 3.3], [2.9, 3.9, 4.8], [4.3, 5.6, 6.8], [5.3, 7, 8.8], [7, 9.2, 11.2]], GRIP = 2.6; // GRIP: wie schnell sich das Tempo ans Tippen anpasst
+// Zehn Finger: So viele Tipps kommen auf eine Tempo-Einheit, je Stufe. Eine Hand allein (Anlauf, Hürden) schafft weniger.
+const FINGERS = [3, 3.5, 3.8, 4, 4.2], fingers = (a, part = 1) => (FINGERS[a.lv] * part);
 const beep = (a, f) => { if (a.t - (a.beeped ?? -99) > 45) { a.beeped = a.t; a.tone(f); } }; // zehn Finger sollen nicht zehnmal gleichzeitig piepen
 const RIVALS = [{ id: 'hase', name: 'Hanni Hase', f: '#e9dfd2', top: '#ff5f8f' }, { id: 'fuchs', name: 'Freddy Fuchs', f: '#ef7d2e', top: '#3f8cff' }, { id: 'baer', name: 'Bruno Bär', f: '#8a5a3c', top: '#2fc985' }];
 const hash = (n) => { const x = sin(n * 127.1) * 43758.5; return x - floor(x); };
@@ -65,14 +65,14 @@ const YOU = (a, x, y) => { const { c } = a, b = abs(sin(a.t / 220)) * 1.6; poly(
 // Rennen auf der Geraden mit Kamera. hurdle: Abstand der Hürden in Tipps
 function straight(a, hurdles) {
   const { c } = a, fx = juice(c), r = race(a, { secs: hurdles ? 21 : 19, part: hurdles ? 0.68 : 1 }), M = 4.6, METER = hurdles ? 110 : 100, pads = padsOf(a, hurdles ? [['Laufen', 1.5, '#1d5fbf'], ['Sprung', 1, '#e2473a']] : [['Alle Finger, los!', 1, '#1d5fbf']]), toM = METER / r.N, bars = []; let cam = 0, zoom = 0;
-  if (hurdles) { const n = [4, 6, 8, 9][a.lv]; for (let i = 0; i < n; i++) bars.push(16 + (i * (METER - 30)) / (n - 1)); } for (const o of r.all) Object.assign(o, { up: 0, jump: 0, next: 0, down: [] });
+  if (hurdles) { const n = [4, 6, 8, 9, 10][a.lv]; for (let i = 0; i < n; i++) bars.push(16 + (i * (METER - 30)) / (n - 1)); } for (const o of r.all) Object.assign(o, { up: 0, jump: 0, next: 0, down: [] });
   const jump = (o) => { if (!o.jump) { o.jump = a.t; if (o.me) a.tone(620); } }, AIR = 560;
   return { state: () => ({ r, bars, toM, me: r.me, lv: a.lv }), down(p) { const i = pads.press(p); if (hurdles && i === 1) jump(r.me); else if (!r.me.jump) r.tap(); if (i === 0) beep(a, 200 + min(r.me.v, 14) * 14); }, up(p) { pads.free(p); },
     step(dt) {
       const q = dt / 1000; fx.step(dt); r.step(q, (o) => {
         const m = o.p * toM; if (o.jump) { const z = (a.t - o.jump) / AIR; if (z >= 1) { o.jump = 0; o.up = 0; if (o.me) fx.burst(o.sx, o.sy, '#e9c9a0', 6, 22); } else { o.up = sin(z * PI); if (o.me) o.v += o.v * GRIP * q * 0.97; } } // in der Luft hält das Tempo
-        const b = bars[o.next]; if (b === undefined) return; if (!o.me && !o.jump && b - m < o.v * toM * 0.26 && (o.clean ??= random() > [0.3, 0.22, 0.14, 0.1][a.lv])) jump(o);
-        if (m > b) { o.next++; if (o.up < 0.42) { o.down.push(b); o.v *= [0.62, 0.5, 0.42, 0.38][a.lv]; if (o.me) { a.fx.length = 0; a.bad(o.sx, o.sy - 18, 'Rums!'); fx.shake(2.4); fx.burst(o.sx, o.sy - 6, ['#fff', '#e2473a'], 14, 44); } } else if (o.me) { a.tone(880); fx.ring(o.sx, o.sy - 6, '#fff', 9); } o.clean = undefined; } });
+        const b = bars[o.next]; if (b === undefined) return; if (!o.me && !o.jump && b - m < o.v * toM * 0.26 && (o.clean ??= random() > [0.3, 0.22, 0.14, 0.1, 0.071][a.lv])) jump(o);
+        if (m > b) { o.next++; if (o.up < 0.42) { o.down.push(b); o.v *= [0.62, 0.5, 0.42, 0.38, 0.344][a.lv]; if (o.me) { a.fx.length = 0; a.bad(o.sx, o.sy - 18, 'Rums!'); fx.shake(2.4); fx.burst(o.sx, o.sy - 6, ['#fff', '#e2473a'], 14, 44); } } else if (o.me) { a.tone(880); fx.ring(o.sx, o.sy - 6, '#fff', 9); } o.clean = undefined; } });
       const x = r.me.p * toM; cam += (x - cam) * min(1, q * 8); zoom += (clamp((r.me.v - 7) / 10, 0, 1) - zoom) * min(1, q * 3); if (r.me.v > 5 && !r.me.end && random() < q * r.me.v) fx.burst(r.me.sx - 4, r.me.sy, '#e9c9a0', 1, 18, 20);
     },
     draw() {
@@ -90,7 +90,7 @@ function straight(a, hurdles) {
 
 // Anlauf und Absprung oder Abwurf: tippen, dann den Winkel halten. Drei Versuche, der beste zählt
 function launch(a, spear) {
-  const { c } = a, fx = juice(c), pads = padsOf(a, [['Anlauf', 1.4, '#1d5fbf'], [spear ? 'Werfen' : 'Springen', 1, '#e2473a']]), pace = PACE[a.lv], F = fingers(a, 0.6), RUN = pace[2] * [4.4, 4.4, 4.2, 4][a.lv], M = spear ? 1.9 : 6.4, BEST = spear ? 88 : 8.6, TRIES = 3;
+  const { c } = a, fx = juice(c), pads = padsOf(a, [['Anlauf', 1.4, '#1d5fbf'], [spear ? 'Werfen' : 'Springen', 1, '#e2473a']]), pace = PACE[a.lv], F = fingers(a, 0.6), RUN = pace[2] * [4.4, 4.4, 4.2, 4, 3.81][a.lv], M = spear ? 1.9 : 6.4, BEST = spear ? 88 : 8.6, TRIES = 3;
   const reach = (v, w) => BEST * clamp(v / pace[2], 0, 2.2) ** 0.65 * sin(clamp(2 * w, 0, PI)) ** 0.7; // Weite aus Tempo und Winkel, 45 Grad ist ideal
   const rivals = mix(RIVALS).map((o, i) => { const l = Array.from({ length: TRIES }, () => (random() < 0.12 ? 0 : reach(pace[i] * rnd(0.98, 1.14), (45 + rnd(-11, 11)) * (PI / 180)))); if (!l.some(Boolean)) l[2] = reach(pace[i] * 0.8, 0.7); return { ...o, l }; }), mine = []; let n = 0, st, cam = 0;
   const fresh = () => { st = { mode: 'lauf', p: 0, v: 0, step: 0, w: 0, at: a.t, x: 0, h: 0, d: 0, trail: [] }; }; fresh(); const bestOf = (l, k = 9) => max(0, ...l.slice(0, k)), rank = () => placeOf([bestOf(mine), ...rivals.map((o) => bestOf(o.l, max(1, n)))]), fmt = (v) => (v ? `${v.toFixed(spear ? 1 : 2).replace('.', ',')} m` : 'ungültig');
@@ -98,7 +98,7 @@ function launch(a, spear) {
   return { state: () => ({ st, RUN, pace, n, F }), down(p) { const i = pads.press(p); if (st.mode !== 'lauf') return; if (i === 1) { if (!st.aim && st.p > RUN * 0.25) { st.aim = a.t; a.tone(520); } } else if (!st.aim) { st.v += GRIP / F; beep(a, 200 + min(st.v, 14) * 14); } }, up(p) { if (pads.free(p) === 1 && st.aim && st.mode === 'lauf') go(); },
     step(dt) {
       const q = dt / 1000; fx.step(dt);
-      if (st.mode === 'lauf') { if (st.aim) { const z = (a.t - st.aim) / [1250, 1000, 850, 750][a.lv]; st.w = min(80, 8 + z * 62); } else st.v -= st.v * GRIP * q; st.p += st.v * q * (st.aim ? 0.55 : 1); st.step += st.v * q * 2.1; if (st.p > RUN) { if (a.lv === 0) { st.w ||= 40; go(); } else { a.bad(st.sx, st.sy - 16, 'Übertreten!'); fx.shake(2); land(0, 'Übertreten!'); } } }
+      if (st.mode === 'lauf') { if (st.aim) { const z = (a.t - st.aim) / [1250, 1000, 850, 750, 662][a.lv]; st.w = min(80, 8 + z * 62); } else st.v -= st.v * GRIP * q; st.p += st.v * q * (st.aim ? 0.55 : 1); st.step += st.v * q * 2.1; if (st.p > RUN) { if (a.lv === 0) { st.w ||= 40; go(); } else { a.bad(st.sx, st.sy - 16, 'Übertreten!'); fx.shake(2); land(0, 'Übertreten!'); } } }
       else if (st.mode === 'flug') { const z = clamp((a.t - st.at) / st.T, 0, 1); st.x = st.d * z; st.h = sin(z * PI) * st.top + (1 - z) * (spear ? 2 : 0); if (z >= 1) { fx.burst(st.sx, st.sy, spear ? ['#7ac26a', '#8a5a3c'] : ['#f5dfa8', '#fff0c4'], 26, 60); fx.shake(1.6); const first = st.d > max(bestOf(mine), ...rivals.map((o) => bestOf(o.l, n + 1))); a.say(first ? 'Bestweite!' : fmt(st.d)); if (first) a.tone(1040); land(st.d, fmt(st.d)); } }
       else if (a.t - st.at > 1900) { if (n >= TRIES) { if (!st.done) { st.done = 1; a.place(rank()); } } else fresh(); }
       const f = st.mode === 'lauf' ? (st.p - RUN) * 1.1 / (M / 6.4) * (6.4 / M) * 0.9 : spear ? st.x : min(st.x, st.d); st.run = (st.p - RUN) * (spear ? 5.6 : 6) ; const want = st.mode === 'lauf' ? st.run : (spear ? st.x * M : st.x * M * 0.8); cam += (want - cam) * min(1, q * (st.mode === 'lauf' ? 9 : 6)); if (!Number.isFinite(f)) cam = 0;
@@ -118,7 +118,7 @@ function launch(a, spear) {
     } };
 }
 
-const G = { unit: true, solo: true, olympia: true, count: (a) => `${a.score || 1}. Platz`, goal: [1, 1, 1, 1] };
+const G = { unit: true, solo: true, olympia: true, count: (a) => `${a.score || 1}. Platz`, goal: [1, 1, 1, 1, 1] };
 export const OLYMPIA = [
   { id: 'sprint', name: '100-Meter-Lauf', secs: 60, how: 'Trommle mit allen Fingern beider Hände, wie auf einem Klavier! Jeder Finger zählt. Je mehr Tipps, desto schneller läuft Emil. Die drei Gegner sind schnell.', make: (a) => straight(a, false) },
   { id: 'huerden', name: 'Hürdenlauf', secs: 65, how: 'Links mit allen Fingern einer Hand trommeln, dann läuft Emil. Mit der anderen Hand rechts tippen zum Springen. Wer eine Hürde umwirft, wird langsamer.', make: (a) => straight(a, true) },

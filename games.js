@@ -73,15 +73,15 @@ function rounds(a, fresh) { let wait = 0; const o = { next(ms = 500) { wait = a.
 
 // a: { c, w, h, u (1 % der kurzen Seite), lv (0..3), t (ms), score, ok(), bad(), say(), win(), lose() }
 export const CALM = [
-  { id: 'nacht', name: 'Nachtwache', solo: true, how: 'Halte gedrückt, dann schleicht Emil. Lass los, bevor die Eule die Augen öffnet!', secs: [45, 34, 26, 21], goal: [1, 1, 1, 1],
+  { id: 'nacht', name: 'Nachtwache', solo: true, how: 'Halte gedrückt, dann schleicht Emil. Lass los, bevor die Eule die Augen öffnet! Auf höheren Stufen täuscht sie auch mal an.', secs: [45, 34, 26, 21, 21], goal: [1, 1, 1, 1, 1],
     make(a) {
-      const L = a.lv, warn = [1400, 950, 650, 430][L], speed = [7500, 8000, 8500, 8800][L]; let lives = [3, 1, 0, 0][L];
+      const L = a.lv, warn = [1400, 950, 650, 460, 360][L], speed = [7500, 8000, 8500, 8800, 9100][L]; let lives = [3, 1, 0, 0, 0][L];
       let x = 0, holds = 0, phase = 'sleep', until = 1800, step = 0, moving = false, shock = 0;
       return {
         down() { holds++; }, up() { holds = max(0, holds - 1); },
         step(dt) {
           if (a.t > until) {
-            if (phase === 'sleep') { phase = 'twitch'; until = a.t + warn; } else if (phase === 'twitch') { phase = 'watch'; until = a.t + rnd(800, 1700); } else { phase = 'sleep'; until = a.t + rnd(1100, 2700) + (L ? 0 : 900); }
+            if (phase === 'sleep') { phase = 'twitch'; until = a.t + warn * (L > 1 ? rnd(0.8, 1.7) : 1); } else if (phase === 'twitch') { const bluff = random() < [0, 0, 0.3, 0.42, 0.5][L]; phase = bluff ? 'sleep' : 'watch'; until = a.t + (bluff ? rnd(250, 1500) : rnd(800, [1700, 1700, 2000, 2300, 2600][L])); } else { phase = 'sleep'; until = a.t + rnd(1100, 2700) + (L ? 0 : 900); }
           }
           moving = holds > 0 && a.t > shock;
           if (moving) { x += dt / speed; step += dt / 70; }
@@ -107,14 +107,14 @@ export const CALM = [
       };
     } },
 
-  { id: 'gluehwurm', name: 'Glühwürmchen', how: 'Tippe die leuchtenden Glühwürmchen an. Lass die Wespen in Ruhe!', secs: [30, 25, 20, 20], goal: [8, 12, 15, 20],
+  { id: 'gluehwurm', name: 'Glühwürmchen', how: 'Tippe die leuchtenden Glühwürmchen an. Lass die Wespen in Ruhe!', secs: [30, 25, 20, 20, 20], goal: [8, 12, 15, 20, 20],
     make(a) {
-      const L = a.lv, bugs = [], size = [1.7, 1.35, 1, 0.8][L], wasps = [0, 0.15, 0.25, 0.35][L]; let next = 0;
+      const L = a.lv, bugs = [], size = [1.7, 1.35, 1, 0.8, 0.64][L], wasps = [0, 0.15, 0.25, 0.35, 0.45][L]; let next = 0;
       return {
-        down(p) { let hit = null, d0 = a.u * [17, 13, 10, 8][L]; for (const b of bugs) { const d = hypot(b.x * a.w - p.x, b.y * a.h - p.y); if (d < d0) { d0 = d; hit = b; } } if (!hit) return; bugs.splice(bugs.indexOf(hit), 1); if (hit.wasp) a.bad(p.x, p.y); else a.ok(p.x, p.y); },
+        down(p) { let hit = null, d0 = a.u * [17, 13, 10, 8, 6][L]; for (const b of bugs) { const d = hypot(b.x * a.w - p.x, b.y * a.h - p.y); if (d < d0) { d0 = d; hit = b; } } if (!hit) return; bugs.splice(bugs.indexOf(hit), 1); if (hit.wasp) a.bad(p.x, p.y); else a.ok(p.x, p.y); },
         step(dt) {
-          if (a.t > next) { bugs.push({ x: rnd(0.1, 0.9), y: rnd(0.22, 0.78), a: rnd(0, TAU), end: a.t + [3600, 2500, 1800, 1300][L] * rnd(0.8, 1.2), wasp: random() < wasps }); next = a.t + [900, 700, 560, 420][L] * rnd(0.7, 1.3); }
-          for (const b of bugs) { b.a += rnd(-0.2, 0.2); const v = dt * [0.00004, 0.00008, 0.00012, 0.0002][L]; b.x = min(0.94, max(0.06, b.x + cos(b.a) * v)); b.y = min(0.85, max(0.18, b.y + sin(b.a) * v)); }
+          if (a.t > next) { bugs.push({ x: rnd(0.1, 0.9), y: rnd(0.22, 0.78), a: rnd(0, TAU), end: a.t + [3600, 2500, 1800, 1300, 939][L] * rnd(0.8, 1.2), wasp: random() < wasps }); next = a.t + [900, 700, 560, 420, 315][L] * rnd(0.7, 1.3); }
+          for (const b of bugs) { b.a += rnd(-0.2, 0.2); const v = dt * [0.00004, 0.00008, 0.00012, 0.0002, 0.00028][L]; b.x = min(0.94, max(0.06, b.x + cos(b.a) * v)); b.y = min(0.85, max(0.18, b.y + sin(b.a) * v)); }
           for (let i = bugs.length; i--;) if (a.t > bugs[i].end) bugs.splice(i, 1);
         },
         draw() {
@@ -131,14 +131,14 @@ export const CALM = [
       };
     } },
 
-  { id: 'pilzkorb', name: 'Pilzkorb', how: 'Schiebe den Korb und fang die roten Pilze. Die grünen sind faul!', secs: [30, 26, 24, 22], goal: [8, 11, 14, 15],
+  { id: 'pilzkorb', name: 'Pilzkorb', how: 'Schiebe den Korb und fang die roten Pilze. Die grünen sind faul!', secs: [30, 26, 24, 22, 22], goal: [8, 11, 14, 15, 15],
     make(a) {
-      const L = a.lv, half = [17, 13, 10, 8][L]; let x = 0.5, next = 0; const items = [];
+      const L = a.lv, half = [17, 13, 10, 8, 6][L]; let x = 0.5, next = 0; const items = [];
       return {
         down(p) { x = p.x / a.w; }, move(p) { x = p.x / a.w; },
         step(dt) {
-          if (a.t > next) { items.push({ x: rnd(0.1, 0.9), y: 0.05, bad: random() < [0, 0.2, 0.3, 0.4][L], s: rnd(-1, 1) }); next = a.t + [1300, 950, 700, 520][L]; }
-          for (let i = items.length; i--;) { const m = items[i]; m.y += (dt / 1000) * [0.26, 0.36, 0.48, 0.65][L]; if (m.y > 0.8 && m.y < 0.9 && abs(m.x - x) * a.w < (half + 3) * a.u) { items.splice(i, 1); m.bad ? a.bad(m.x * a.w, a.h * 0.75) : a.ok(m.x * a.w, a.h * 0.75); } else if (m.y > 1.05) items.splice(i, 1); }
+          if (a.t > next) { items.push({ x: rnd(0.1, 0.9), y: 0.05, bad: random() < [0, 0.2, 0.3, 0.4, 0.5][L], s: rnd(-1, 1) }); next = a.t + [1300, 950, 700, 520, 386][L]; }
+          for (let i = items.length; i--;) { const m = items[i]; m.y += (dt / 1000) * [0.26, 0.36, 0.48, 0.65, 0.82][L]; if (m.y > 0.8 && m.y < 0.9 && abs(m.x - x) * a.w < (half + 3) * a.u) { items.splice(i, 1); m.bad ? a.bad(m.x * a.w, a.h * 0.75) : a.ok(m.x * a.w, a.h * 0.75); } else if (m.y > 1.05) items.splice(i, 1); }
         },
         draw() {
           const { c, w, h, u } = a; hill(a, ['#bfe3d0', '#f7e7b8'], ['#7fae62', '#5d8f4a']);
@@ -150,19 +150,19 @@ export const CALM = [
       };
     } },
 
-  { id: 'frost', name: 'Frostfenster', how: 'Wische das Eis vom Fenster, bis du siehst, was dahinter ist.', secs: [32, 28, 24, 22], goal: [16, 20, 24, 24],
+  { id: 'frost', name: 'Frostfenster', how: 'Wische das Eis vom Fenster, bis du siehst, was dahinter ist.', secs: [32, 28, 24, 22, 22], goal: [16, 20, 24, 24, 24],
     make(a) {
       const L = a.lv, N = 16; let ice, left, count, scene;
       const r = rounds(a, () => { ice = new Float32Array(N * N).fill(1); left = N * N; count = 0; scene = pick(Object.keys(PICS)); });
       const area = () => { const s = min(a.w * 0.86, a.h * 0.72); return { x: (a.w - s) / 2, y: a.h * 0.17, s }; };
       const wipe = (p) => {
-        if (r.busy) return; const q = area(), cell = q.s / N, rad = [15, 12, 9, 7][L] * a.u;
+        if (r.busy) return; const q = area(), cell = q.s / N, rad = [15, 12, 9, 7, 5][L] * a.u;
         for (let i = 0; i < N * N; i++) { const x = q.x + ((i % N) + 0.5) * cell, y = q.y + (floor(i / N) + 0.5) * cell; if (ice[i] > 0 && hypot(x - p.x, y - p.y) < rad) { ice[i] = 0; left--; } }
         const done = floor((1 - left / (N * N)) * 8.9); while (count < min(8, done)) { count++; a.ok(p.x, p.y); if (count === 8) r.next(700); }
       };
       return {
         down: wipe, move: wipe,
-        step(dt) { r.step(); if (L > 1 && !r.busy && random() < dt * [0, 0, 0.004, 0.009][L]) { const i = int(0, N * N - 1); if (!ice[i]) { ice[i] = 1; left++; } } },
+        step(dt) { r.step(); if (L > 1 && !r.busy && random() < dt * [0, 0, 0.004, 0.009, 0.014][L]) { const i = int(0, N * N - 1); if (!ice[i]) { ice[i] = 1; left++; } } },
         draw() {
           const { c, w, h, u } = a, q = area(), cell = q.s / N; c.fillStyle = '#7b4a35'; c.fillRect(0, 0, w, h); for (let i = 0; i < 12; i++) { c.fillStyle = 'rgba(0,0,0,.1)'; c.fillRect(0, (i * h) / 12, w, 3); }
           box(c, q.x - u * 4, q.y - u * 4, q.s + u * 8, q.s + u * 8, u * 2, '#f3e6cf'); c.fillStyle = '#ffd98a'; c.fillRect(q.x, q.y, q.s, q.s); c.fillStyle = '#e8b45a'; c.fillRect(q.x, q.y + q.s * 0.75, q.s, q.s * 0.25);
@@ -173,45 +173,45 @@ export const CALM = [
       };
     } },
 
-  { id: 'schafe', name: 'Schafe zählen', how: 'Zähle die Schafe, die über den Zaun springen. Tippe dann die richtige Zahl.', secs: [55, 50, 45, 45], goal: [3, 3, 4, 4],
+  { id: 'schafe', name: 'Schafe zählen', how: 'Zähle die weißen Schafe, die über den Zaun springen. Tippe dann die richtige Zahl. Die schwarzen zählen nicht mit!', secs: [55, 50, 45, 45, 45], goal: [3, 3, 3, 3, 3],
     make(a) {
-      const L = a.lv, gap = [1300, 850, 560, 400][L]; let n, from, opts, done;
-      const r = rounds(a, () => { n = int(...[[1, 4], [3, 7], [5, 9], [6, 12]][L]); from = a.t + 300; done = false; const s = new Set([n]); while (s.size < (L ? 4 : 3)) s.add(max(1, n + int(-3, 3))); opts = [...s].sort((x, y) => x - y); });
-      const ask = () => a.t > from + (n - 1) * gap + 1500, spots = () => grid(a, opts.length, 0.52, 0.95);
+      const L = a.lv, gap = [1300, 850, 620, 500, 420][L]; let n, from, opts, done, herd;
+      const r = rounds(a, () => { n = int(...[[1, 4], [3, 7], [5, 9], [6, 12], [8, 14]][L]); const dark = L > 1 ? int(...[[1, 3], [2, 5], [4, 8]][L - 2]) : 0; herd = mix([...Array(n).fill(0), ...Array(dark).fill(1)]).map((black) => ({ black, back: L > 2 && random() < 0.45 })); from = a.t + 300; done = false; const s = new Set([n]); while (s.size < (L ? 4 : 3)) s.add(max(1, n + int(-3, 3))); opts = [...s].sort((x, y) => x - y); });
+      const ask = () => a.t > from + (herd.length - 1) * gap + 1500, spots = () => grid(a, opts.length, 0.52, 0.95);
       return {
         down(p) { if (!ask() || done) return; spots().forEach((q, i) => { if (!done && near(p, q, q.s * 0.45)) { done = true; opts[i] === n ? a.ok(q.x, q.y) : a.bad(q.x, q.y, `Es waren ${n}`); r.next(900); } }); },
         step() { r.step(); },
         draw() {
           const { c, w, h, u, t } = a; hill(a, ['#16264f', '#41588f'], ['#2f6a4a', '#27583d'], 0.42); circle(c, w * 0.84, h * 0.2, u * 8, '#ffe9b0');
           const gy = h * 0.46; for (let i = -2; i <= 2; i++) box(c, w / 2 + i * u * 6 - u, gy - u * 13, u * 2, u * 15, u, '#d9b98a'); box(c, w / 2 - u * 15, gy - u * 9, u * 30, u * 2, u, '#e8cda4');
-          for (let i = 0; i < n; i++) { const f = (t - from - i * gap) / 1500; if (f < 0 || f > 1) continue; const x = w * (f * 1.2 - 0.1), y = gy - u * 4 - sin(max(0, min(1, (f - 0.25) * 2)) * Math.PI) * u * 20; for (const s of [-4, 4]) line(c, x + s * u, y + u * 2, x + s * u, y + u * 6, u * 1.4, '#3b3340'); for (const [dx, dy] of [[-5, 0], [0, -3], [5, 0], [0, 2]]) circle(c, x + dx * u, y + dy * u, u * 5, '#fbf7ef'); oval(c, x + u * 10, y - u * 2, u * 4, u * 3, '#3b3340'); circle(c, x + u * 11, y - u * 3, u * 0.8, '#fff'); }
+          if (L > 1 && !ask()) a.text('Nur die weißen!', w / 2, h * 0.72, u * 7, '#fff'); for (let i = 0; i < herd.length; i++) { const f = (t - from - i * gap) / 1500, { black, back } = herd[i], m = back ? -1 : 1; if (f < 0 || f > 1) continue; const x = w * (back ? 1.1 - f * 1.2 : f * 1.2 - 0.1), y = gy - u * 4 - sin(max(0, min(1, (f - 0.25) * 2)) * Math.PI) * u * 20; for (const s of [-4, 4]) line(c, x + s * u, y + u * 2, x + s * u, y + u * 6, u * 1.4, '#3b3340'); for (const [dx, dy] of [[-5, 0], [0, -3], [5, 0], [0, 2]]) circle(c, x + dx * u, y + dy * u, u * 5, black ? '#4a4254' : '#fbf7ef'); oval(c, x + m * u * 10, y - u * 2, u * 4, u * 3, black ? '#2a2430' : '#3b3340'); circle(c, x + m * u * 11, y - u * 3, u * 0.8, '#fff'); }
           if (ask()) spots().forEach((q, i) => { box(c, q.x - q.s * 0.4, q.y - q.s * 0.36, q.s * 0.8, q.s * 0.72, u * 4, done && opts[i] === n ? '#9be28a' : '#fff'); a.text(String(opts[i]), q.x, q.y, q.s * 0.45, '#1b1420'); });
         },
       };
     } },
 
-  { id: 'laternen', name: 'Laternenfest', how: 'Tippe die Laterne, die dieselbe Farbe hat wie die Fahne. Steht ein Farbwort darauf, gilt das Wort.', secs: [28, 25, 22, 22], goal: [7, 11, 14, 15],
+  { id: 'laternen', name: 'Laternenfest', how: 'Tippe die Laterne, die dieselbe Farbe hat wie die Fahne. Steht ein Farbwort darauf, gilt das Wort.', secs: [28, 25, 22, 22, 22], goal: [7, 11, 14, 15, 15],
     make(a) {
-      const L = a.lv, ALL = { Rot: '#e23b36', Blau: '#2f7be0', Gelb: '#f6d02c', Grün: '#35a552', Lila: '#a045b5', Orange: '#f58a26' }, n = [3, 4, 5, 6][L]; let set, want, ink;
-      const r = rounds(a, () => { set = mix(Object.keys(ALL)).slice(0, n); want = pick(set); ink = L === 3 ? pick(set.filter((x) => x !== want)) : want; });
+      const L = a.lv, ALL = { Rot: '#e23b36', Blau: '#2f7be0', Gelb: '#f6d02c', Grün: '#35a552', Lila: '#a045b5', Orange: '#f58a26' }, n = [3, 4, 5, 6, 6][L]; let set, want, ink;
+      const r = rounds(a, () => { set = mix(Object.keys(ALL)).slice(0, n); want = pick(set); ink = L > 2 ? pick(set.filter((x) => x !== want)) : want; });
       const spots = () => grid(a, n, 0.36, 0.95);
       return {
         down(p) { if (r.busy) return; spots().some((q, i) => near(p, q, q.s * 0.46) && (set[i] === want ? a.ok(q.x, q.y) : a.bad(q.x, q.y), r.next(180), true)); },
         step() { r.step(); },
         draw() {
           const { c, w, h, u, t } = a; hill(a, ['#25153f', '#7a3b63'], ['#3a2350', '#2c1a3e'], 0.8);
-          line(c, w / 2 - u * 22, h * 0.14, w / 2 - u * 22, h * 0.34, u, '#e8cda4'); c.fillStyle = L === 3 ? '#fff' : ALL[want]; c.beginPath(); c.moveTo(w / 2 - u * 22, h * 0.15); c.quadraticCurveTo(w / 2, h * 0.15 - u * 4 + sin(t / 300) * u, w / 2 + u * 24, h * 0.15); c.lineTo(w / 2 + u * 24, h * 0.3); c.quadraticCurveTo(w / 2, h * 0.3 - u * 4 + sin(t / 300) * u, w / 2 - u * 22, h * 0.3); c.fill();
-          if (L === 3) a.text(want, w / 2, h * 0.215, u * 12, ALL[ink]);
+          line(c, w / 2 - u * 22, h * 0.14, w / 2 - u * 22, h * 0.34, u, '#e8cda4'); c.fillStyle = L > 2 ? '#fff' : ALL[want]; c.beginPath(); c.moveTo(w / 2 - u * 22, h * 0.15); c.quadraticCurveTo(w / 2, h * 0.15 - u * 4 + sin(t / 300) * u, w / 2 + u * 24, h * 0.15); c.lineTo(w / 2 + u * 24, h * 0.3); c.quadraticCurveTo(w / 2, h * 0.3 - u * 4 + sin(t / 300) * u, w / 2 - u * 22, h * 0.3); c.fill();
+          if (L > 2) a.text(want, w / 2, h * 0.215, u * 12, ALL[ink]);
           spots().forEach((q, i) => { const s = q.s * 0.4, y = q.y + sin(t / 500 + i) * u; const gl = c.createRadialGradient(q.x, y, s * 0.3, q.x, y, s * 1.25); gl.addColorStop(0, ALL[set[i]]); gl.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = 0.5; circle(c, q.x, y, s * 1.25, gl); c.globalAlpha = 1; oval(c, q.x, y, s * 0.82, s * 0.92, ALL[set[i]]); for (const o of [0.25, 0.55]) { c.strokeStyle = 'rgba(0,0,0,.18)'; c.lineWidth = u * 0.7; c.beginPath(); c.ellipse(q.x, y, s * 0.82 * o, s * 0.92, 0, 0, TAU); c.stroke(); } box(c, q.x - s * 0.35, y - s, s * 0.7, s * 0.16, 3, '#3b2a30'); box(c, q.x - s * 0.35, y + s * 0.84, s * 0.7, s * 0.16, 3, '#3b2a30'); });
         },
       };
     } },
 
-  { id: 'frosch', name: 'Froschkonzert', how: 'Erst zuhören: Welche Frösche quaken? Wenn alle auftauchen und es hell wird, bist du dran. Tippe sie in derselben Reihenfolge an.', secs: [70, 60, 52, 50], goal: [3, 3, 3, 3],
+  { id: 'frosch', name: 'Froschkonzert', how: 'Erst zuhören: Welche Frösche quaken? Wenn alle auftauchen und es hell wird, bist du dran. Tippe sie in derselben Reihenfolge an.', secs: [70, 60, 52, 50, 50], goal: [3, 3, 3, 3, 3],
     make(a) {
-      const L = a.lv, n = [3, 4, 4, 5][L], pace = [1200, 900, 650, 480][L], SKIN = ['#8ccf3f', '#f5c12e', '#ef7d9d', '#8fb8f0', '#f0924a'], DIM = ['#4f7d3c', '#8f7a37', '#8a5668', '#587599', '#8d6142'];
-      let len = [1, 2, 3, 4][L], seq = null, again = false, at, from, sung, lit = -1, off = 0, open = 0, hush = 0; // open: ab wann der Spieler dran ist
-      const r = rounds(a, () => { if (!again) seq = [...Array(len)].map(() => int(0, n - 1)); again = false; at = 0; from = a.t + [1300, 1000, 700, 500][L]; sung = -1; open = 0; lit = -1; if (L < 2) a.tone('Hör zu!', 'say'); });
+      const L = a.lv, n = [3, 4, 4, 5, 5][L], pace = [1200, 900, 650, 480, 354][L], SKIN = ['#8ccf3f', '#f5c12e', '#ef7d9d', '#8fb8f0', '#f0924a'], DIM = ['#4f7d3c', '#8f7a37', '#8a5668', '#587599', '#8d6142'];
+      let len = [1, 2, 3, 4, 5][L], seq = null, again = false, at, from, sung, lit = -1, off = 0, open = 0, hush = 0; // open: ab wann der Spieler dran ist
+      const r = rounds(a, () => { if (!again) seq = [...Array(len)].map(() => int(0, n - 1)); again = false; at = 0; from = a.t + [1300, 1000, 700, 500, 357][L]; sung = -1; open = 0; lit = -1; if (L < 2) a.tone('Hör zu!', 'say'); });
       const spots = () => grid(a, n, 0.32, 0.94), sing = (i, ms) => { lit = i; off = a.t + ms; a.tone([150, 190, 235, 290, 350][i], 'quak'); };
       return {
         down(p) {
@@ -242,13 +242,13 @@ export const CALM = [
       };
     } },
 
-  { id: 'socken', name: 'Sockenpaare', how: 'Dreh zwei Kärtchen um und finde gleiche Socken.', secs: [60, 55, 50, 45], goal: [3, 4, 6, 8],
+  { id: 'socken', name: 'Sockenpaare', how: 'Dreh zwei Kärtchen um und finde gleiche Socken.', secs: [60, 55, 50, 45, 45], goal: [3, 4, 6, 8, 8],
     make(a) {
-      const L = a.lv, n = [3, 4, 6, 8][L], K = ['#d8322f', '#2f7be0', '#f6d02c', '#35a552', '#a045b5', '#f58a26', '#36a9be', '#e0559b']; let cards, open, peek, back = 0;
-      const r = rounds(a, () => { cards = mix([...Array(n * 2)].map((_, i) => ({ k: i % n, up: false, gone: false }))); open = []; peek = a.t + [2600, 1500, 800, 0][L]; back = 0; });
+      const L = a.lv, n = [3, 4, 6, 8, 10][L], K = ['#d8322f', '#2f7be0', '#f6d02c', '#35a552', '#a045b5', '#f58a26', '#36a9be', '#e0559b']; let cards, open, peek, back = 0;
+      const r = rounds(a, () => { cards = mix([...Array(n * 2)].map((_, i) => ({ k: i % n, up: false, gone: false }))); open = []; peek = a.t + [2600, 1500, 800, 0, 0][L]; back = 0; });
       const spots = () => grid(a, n * 2);
       return {
-        down(p) { if (r.busy || back || a.t < peek) return; spots().some((q, i) => { const k = cards[i]; if (k.up || k.gone || !near(p, q, q.s * 0.5)) return false; k.up = true; open.push(k); if (open.length === 2) { if (open[0].k === open[1].k) { open.forEach((x) => { x.gone = true; }); open = []; a.ok(q.x, q.y); if (cards.every((x) => x.gone)) r.next(700); } else back = a.t + [1300, 1000, 750, 550][L]; } return true; }); },
+        down(p) { if (r.busy || back || a.t < peek) return; spots().some((q, i) => { const k = cards[i]; if (k.up || k.gone || !near(p, q, q.s * 0.5)) return false; k.up = true; open.push(k); if (open.length === 2) { if (open[0].k === open[1].k) { open.forEach((x) => { x.gone = true; }); open = []; a.ok(q.x, q.y); if (cards.every((x) => x.gone)) r.next(700); } else back = a.t + [1300, 1000, 750, 550, 403][L]; } return true; }); },
         step() { r.step(); if (back && a.t > back) { open.forEach((x) => { x.up = false; }); open = []; back = 0; } },
         draw() {
           const { c, w, h, u, t } = a; c.fillStyle = '#d7b98d'; c.fillRect(0, 0, w, h); for (let i = 0; i < 8; i++) { c.fillStyle = 'rgba(120,75,35,.12)'; c.fillRect(0, (i * h) / 8, w, h / 16); }
@@ -257,9 +257,9 @@ export const CALM = [
       };
     } },
 
-  { id: 'blase', name: 'Seifenblase', how: 'Halte gedrückt, bis die Blase in den Ring passt. Dann loslassen!', secs: [34, 30, 26, 24], goal: [4, 6, 7, 9],
+  { id: 'blase', name: 'Seifenblase', how: 'Halte gedrückt, bis die Blase in den Ring passt. Dann loslassen!', secs: [34, 30, 26, 24, 24], goal: [4, 6, 7, 9, 9],
     make(a) {
-      const L = a.lv, tol = [9, 6.5, 4.5, 3][L], speed = [16, 22, 30, 40][L]; let ring, size, hold = null, pop = 0;
+      const L = a.lv, tol = [9, 6.5, 4.5, 3, 2][L], speed = [16, 22, 30, 40, 50][L]; let ring, size, hold = null, pop = 0;
       const r = rounds(a, () => { ring = rnd(18, 34); size = 5; hold = null; pop = 0; });
       return {
         down(p) { if (!r.busy && hold === null) hold = p.id; },
@@ -273,9 +273,9 @@ export const CALM = [
       };
     } },
 
-  { id: 'steine', name: 'Trittsteine', how: 'Tippe die Steine der Reihe nach an: 1, 2, 3 …', secs: [35, 30, 26, 24], goal: [8, 14, 18, 24],
+  { id: 'steine', name: 'Trittsteine', how: 'Tippe die Steine der Reihe nach an: 1, 2, 3 …', secs: [35, 30, 26, 24, 24], goal: [8, 14, 18, 24, 24],
     make(a) {
-      const L = a.lv, n = [4, 7, 9, 12][L]; let at, order;
+      const L = a.lv, n = [4, 7, 9, 12, 15][L]; let at, order;
       const r = rounds(a, () => { at = 0; order = mix([...Array(n).keys()]); });
       const spots = () => grid(a, n, 0.17, 0.97);
       return {
@@ -288,13 +288,13 @@ export const CALM = [
       };
     } },
 
-  { id: 'maulwurf', name: 'Maulwurfpost', how: 'Tippe die Maulwürfe mit Brief an. Wer schläft, will nicht geweckt werden!', secs: [30, 26, 22, 20], goal: [8, 12, 15, 19],
+  { id: 'maulwurf', name: 'Maulwurfpost', how: 'Tippe die Maulwürfe mit Brief an. Wer schläft, will nicht geweckt werden!', secs: [30, 26, 22, 20, 20], goal: [8, 12, 15, 19, 19],
     make(a) {
-      const L = a.lv, n = [4, 6, 6, 9][L], holes = [...Array(n)].map(() => ({ end: 0 })); let next = 300;
+      const L = a.lv, n = [4, 6, 6, 9, 12][L], holes = [...Array(n)].map(() => ({ end: 0 })); let next = 300;
       const spots = () => grid(a, n, 0.2, 0.96);
       return {
         down(p) { spots().some((q, i) => { const m = holes[i]; if (m.end < a.t || m.hit || !near(p, q, q.s * 0.48)) return false; m.hit = true; m.end = a.t + 180; m.sleep ? a.bad(q.x, q.y) : a.ok(q.x, q.y); return true; }); },
-        step() { if (a.t < next) return; const free = holes.filter((m) => m.end < a.t - 250); if (free.length) { const m = pick(free), d = [2400, 1600, 1150, 850][L]; Object.assign(m, { from: a.t, end: a.t + d, hit: false, sleep: random() < [0, 0.2, 0.3, 0.38][L] }); } next = a.t + [950, 700, 540, 400][L]; },
+        step() { if (a.t < next) return; const free = holes.filter((m) => m.end < a.t - 250); if (free.length) { const m = pick(free), d = [2400, 1600, 1150, 850, 628][L]; Object.assign(m, { from: a.t, end: a.t + d, hit: false, sleep: random() < [0, 0.2, 0.3, 0.38, 0.46][L] }); } next = a.t + [950, 700, 540, 400, 296][L]; },
         draw() {
           const { c, w, h, u, t } = a; c.fillStyle = '#6fae52'; c.fillRect(0, 0, w, h); for (let i = 0; i < 30; i++) line(c, (i * 137) % w, (i * 89) % h, ((i * 137) % w) + u, ((i * 89) % h) - u * 3, u * 0.7, '#5b9642');
           spots().forEach((q, i) => { const m = holes[i], s = q.s / 100, f = m.end > t ? min(1, (t - m.from) / 130, (m.end - t) / 130) : 0; c.save(); c.translate(q.x, q.y); c.scale(s, s); oval(c, 0, 26, 44, 17, '#6b4327'); oval(c, 0, 26, 34, 11, '#2d1b10'); if (f > 0) { c.save(); c.beginPath(); c.rect(-50, -70, 100, 97); c.clip(); c.translate(0, (1 - f) * 70); oval(c, 0, 4, 27, 34, '#4b3b4f'); oval(c, 0, -2, 11, 8, '#f0a3a8'); if (m.sleep) { c.strokeStyle = '#fff'; c.lineWidth = 3; for (const x of [-11, 11]) { c.beginPath(); c.arc(x, -15, 5, 0.2, 2.9); c.stroke(); } poly(c, [[-24, -20], [20, -26], [34, -52]], '#2f7be0'); circle(c, 34, -52, 5, '#fff'); } else { for (const x of [-10, 10]) { circle(c, x, -14, 5, '#fff'); circle(c, x, -14, 2.5, '#1b1420'); } box(c, -19, 6, 38, 24, 2, '#fff'); c.strokeStyle = '#d8322f'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-18, 7); c.lineTo(0, 20); c.lineTo(18, 7); c.stroke(); } c.restore(); } c.restore(); });
@@ -302,13 +302,13 @@ export const CALM = [
       };
     } },
 
-  { id: 'drachen', name: 'Drachenwind', how: 'Halte gedrückt zum Steigen, lass los zum Sinken. Flieg zwischen den Wolken durch!', secs: [32, 28, 26, 24], goal: [6, 8, 10, 13],
+  { id: 'drachen', name: 'Drachenwind', how: 'Halte gedrückt zum Steigen, lass los zum Sinken. Flieg zwischen den Wolken durch!', secs: [32, 28, 26, 24, 24], goal: [6, 8, 10, 13, 13],
     make(a) {
-      const L = a.lv, gap = [0.52, 0.42, 0.34, 0.27][L], v = [0.00022, 0.00028, 0.00036, 0.00046][L]; let y = 0.5, vy = 0, holds = 0, safe = 0, dist = 0; const gates = [];
+      const L = a.lv, gap = [0.52, 0.42, 0.34, 0.27, 0.214][L], v = [0.00022, 0.00028, 0.00036, 0.00046, 0.00056][L]; let y = 0.5, vy = 0, holds = 0, safe = 0, dist = 0; const gates = [];
       return {
         down() { holds++; }, up() { holds = max(0, holds - 1); },
         step(dt) {
-          vy += (holds ? -1 : 1) * dt * 0.0000016 * [0.7, 0.9, 1.1, 1.3][L]; vy *= 0.985; y += vy * dt; if (y < 0.16) { y = 0.16; vy = 0; } if (y > 0.92) { y = 0.92; vy = 0; }
+          vy += (holds ? -1 : 1) * dt * 0.0000016 * [0.7, 0.9, 1.1, 1.3, 1.5][L]; vy *= 0.985; y += vy * dt; if (y < 0.16) { y = 0.16; vy = 0; } if (y > 0.92) { y = 0.92; vy = 0; }
           dist -= dt * v; if (dist <= 0) { gates.push({ x: 1.1, m: rnd(0.2 + gap / 2, 0.92 - gap / 2) }); dist = 0.55; }
           for (let i = gates.length; i--;) { const g = gates[i], o = g.x; g.x -= dt * v; if (o >= 0.25 && g.x < 0.25) { if (abs(y - g.m) < gap / 2) a.ok(a.w * 0.25, y * a.h); else a.bad(a.w * 0.25, y * a.h); } if (g.x < -0.2) gates.splice(i, 1); }
         },
@@ -322,9 +322,9 @@ export const CALM = [
       };
     } },
 
-  { id: 'kisten', name: 'Kistenstapel', how: 'Tippe, wenn die Kiste genau über dem Stapel schwebt.', secs: [36, 32, 28, 26], goal: [5, 7, 9, 11],
+  { id: 'kisten', name: 'Kistenstapel', how: 'Tippe, wenn die Kiste genau über dem Stapel schwebt.', secs: [36, 32, 28, 26, 26], goal: [5, 7, 9, 11, 11],
     make(a) {
-      const L = a.lv, W0 = [44, 36, 30, 24][L]; let tower, box0, dir = 1, cam = 0; const H = 8;
+      const L = a.lv, W0 = [44, 36, 30, 24, 19][L]; let tower, box0, dir = 1, cam = 0; const H = 8;
       const reset = () => { tower = [{ x: 0, w: W0 + 6 }]; box0 = { x: -30, w: W0 }; };
       const r = rounds(a, reset), reach = () => min(48, (a.w / a.u) * 0.42);
       return {
@@ -333,7 +333,7 @@ export const CALM = [
           if (hi - lo < 3) { a.bad(a.w / 2, y, 'Daneben!'); r.next(700); return; }
           const good = hi - lo > box0.w * 0.88, w = L === 0 || good ? box0.w : hi - lo; tower.push({ x: L === 0 || good ? top.x : (lo + hi) / 2, w }); a.ok(a.w / 2 + top.x * a.u, y); dir = -dir; box0 = { x: dir > 0 ? -reach() : reach(), w };
         },
-        step(dt) { r.step(); if (r.busy) return; box0.x += dir * (dt / 1000) * ([26, 38, 52, 70][L] + tower.length * 1.5); if (abs(box0.x) > reach()) { box0.x = Math.sign(box0.x) * reach(); dir = -Math.sign(box0.x); } cam += (max(0, tower.length - 4) * H - cam) * min(1, dt / 150); },
+        step(dt) { r.step(); if (r.busy) return; box0.x += dir * (dt / 1000) * ([26, 38, 52, 70, 88][L] + tower.length * 1.5); if (abs(box0.x) > reach()) { box0.x = Math.sign(box0.x) * reach(); dir = -Math.sign(box0.x); } cam += (max(0, tower.length - 4) * H - cam) * min(1, dt / 150); },
         draw() {
           const { c, w, h, u } = a; hill(a, ['#f7c98b', '#fbe9c4'], ['#b98a5a', '#8f6740'], 0.84); const base = h * 0.93;
           const crate = (x, y, bw, i) => { const X = w / 2 + (x - bw / 2) * u, Y = y; box(c, X, Y, bw * u, H * u, u, ['#c98a45', '#b8743a', '#d69a55'][i % 3]); c.strokeStyle = '#7a4a22'; c.lineWidth = u * 0.8; c.strokeRect(X + u * 0.6, Y + u * 0.6, bw * u - u * 1.2, H * u - u * 1.2); line(c, X + u * 2, Y + H * u - u * 2, X + bw * u - u * 2, Y + u * 2, u * 0.8, '#7a4a22'); };
@@ -343,9 +343,9 @@ export const CALM = [
       };
     } },
 
-  { id: 'angeln', name: 'Angelteich', how: 'Warte, bis der Schwimmer ganz abtaucht. Dann schnell tippen!', secs: [40, 36, 32, 30], goal: [4, 5, 6, 6],
+  { id: 'angeln', name: 'Angelteich', how: 'Warte, bis der Schwimmer ganz abtaucht. Dann schnell tippen!', secs: [40, 36, 32, 30, 30], goal: [4, 5, 6, 6, 6],
     make(a) {
-      const L = a.lv, win = [1700, 1050, 700, 480][L]; let bite, fake, got = null;
+      const L = a.lv, win = [1700, 1050, 700, 480, 329][L]; let bite, fake, got = null;
       const r = rounds(a, () => { bite = a.t + rnd(1200, 3200); fake = L > 1 && random() < 0.6 ? a.t + rnd(400, 900) : 0; got = null; });
       const deep = () => a.t > bite && a.t < bite + win;
       return {
@@ -362,10 +362,10 @@ export const CALM = [
       };
     } },
 
-  { id: 'schatten', name: 'Schattentheater', how: 'Welches Ding macht diesen Schatten? Tippe es an.', secs: [30, 26, 22, 20], goal: [6, 9, 11, 12],
+  { id: 'schatten', name: 'Schattentheater', how: 'Welches Ding macht diesen Schatten? Tippe es an.', secs: [30, 26, 22, 20, 20], goal: [6, 9, 11, 12, 12],
     make(a) {
-      const L = a.lv, n = [2, 3, 4, 6][L]; let set, want, rot;
-      const r = rounds(a, () => { set = mix(Object.keys(PICS)).slice(0, n); want = pick(set); rot = L > 1 ? rnd(-1, 1) * (L === 3 ? 3 : 0.8) : 0; });
+      const L = a.lv, n = [2, 3, 4, 6, 8][L]; let set, want, rot;
+      const r = rounds(a, () => { set = mix(Object.keys(PICS)).slice(0, n); want = pick(set); rot = L > 1 ? rnd(-1, 1) * (L > 2 ? 3 : 0.8) : 0; });
       const spots = () => grid(a, n, 0.58, 0.97);
       return {
         down(p) { if (r.busy) return; spots().some((q, i) => near(p, q, q.s * 0.48) && (set[i] === want ? a.ok(q.x, q.y) : a.bad(q.x, q.y), r.next(250), true)); },
@@ -378,10 +378,10 @@ export const CALM = [
       };
     } },
 
-  { id: 'ei', name: 'Kuckucksei', how: 'Ein Ei sieht anders aus als die anderen. Finde es!', secs: [30, 26, 24, 22], goal: [6, 9, 10, 10],
+  { id: 'ei', name: 'Kuckucksei', how: 'Ein Ei sieht anders aus als die anderen. Finde es!', secs: [30, 26, 24, 22, 22], goal: [6, 9, 10, 10, 10],
     make(a) {
-      const L = a.lv, n = [4, 9, 12, 20][L]; let odd, hue, diff;
-      const r = rounds(a, () => { odd = int(0, n - 1); hue = int(0, 359); diff = [150, 70, 34, 20][L] * pick([-1, 1]); });
+      const L = a.lv, n = [4, 9, 12, 20, 28][L]; let odd, hue, diff;
+      const r = rounds(a, () => { odd = int(0, n - 1); hue = int(0, 359); diff = [150, 70, 34, 20, 12][L] * pick([-1, 1]); });
       const spots = () => grid(a, n, 0.17, 0.96);
       return {
         down(p) { if (r.busy) return; spots().some((q, i) => near(p, q, q.s * 0.48) && (i === odd ? (a.ok(q.x, q.y), r.next(250)) : a.bad(q.x, q.y), true)); },
@@ -393,13 +393,13 @@ export const CALM = [
       };
     } },
 
-  { id: 'uhrwerk', name: 'Uhrwerk', how: 'Tippe, wenn der Zeiger im goldenen Feld steht.', secs: [30, 26, 24, 22], goal: [6, 8, 10, 13],
+  { id: 'uhrwerk', name: 'Uhrwerk', how: 'Tippe, wenn der Zeiger im goldenen Feld steht.', secs: [30, 26, 24, 22, 22], goal: [6, 8, 10, 13, 13],
     make(a) {
-      const L = a.lv, wide = [1.5, 1, 0.68, 0.46][L]; let ang = 0, dir = 1, mid = 2, cool = 0;
+      const L = a.lv, wide = [1.5, 1, 0.68, 0.46, 0.311][L]; let ang = 0, dir = 1, mid = 2, cool = 0;
       const off = () => abs(((ang - mid + Math.PI * 5) % TAU) - Math.PI);
       return {
         down() { if (a.t < cool) return; cool = a.t + 250; const y = a.h * 0.3; if (off() < wide / 2 + 0.05) { a.ok(a.w / 2, y); mid = (mid + rnd(1.6, 4.6)) % TAU; if (L > 1) dir = -dir; } else a.bad(a.w / 2, y); },
-        step(dt) { ang = (ang + dir * (dt / 1000) * ([1.5, 2.1, 2.8, 3.6][L] + a.score * 0.06) + TAU) % TAU; },
+        step(dt) { ang = (ang + dir * (dt / 1000) * ([1.5, 2.1, 2.8, 3.6, 4.4][L] + a.score * 0.06) + TAU) % TAU; },
         draw() {
           const { c, w, h, u } = a; c.fillStyle = '#2d3b36'; c.fillRect(0, 0, w, h);
           const gear = (x, y, R, n, f, turn) => { for (let i = 0; i < n; i++) { c.save(); c.translate(x, y); c.rotate((i * TAU) / n + turn); c.fillStyle = f; c.fillRect(-R * 0.12, -R * 1.14, R * 0.24, R * 0.3); c.restore(); } circle(c, x, y, R, f); };
@@ -410,44 +410,44 @@ export const CALM = [
       };
     } },
 
-  { id: 'igel', name: 'Igel im Herbst', how: 'Zieh den Igel hin und her, damit ihn keine Kastanie trifft. Jede, die daneben fällt, zählt.', secs: [30, 27, 25, 24], goal: [10, 16, 22, 32],
+  { id: 'igel', name: 'Igel im Herbst', how: 'Zieh den Igel hin und her, damit ihn keine Kastanie trifft. Auf höheren Stufen weht der Wind, und dicke Kastanien fallen mit. Jede, die daneben fällt, zählt.', secs: [30, 27, 25, 24, 24], goal: [10, 16, 22, 30, 42],
     make(a) {
       const L = a.lv; let x = 0.5, tx = 0.5, next = 600, hurt = 0; const nuts = [];
       return {
         down(p) { tx = p.x / a.w; }, move(p) { tx = p.x / a.w; },
         step(dt) {
           x += max(-1, min(1, (tx - x) * 12)) * (dt / 1000) * 1.3; x = min(0.93, max(0.07, x));
-          if (a.t > next) { nuts.push({ x: random() < 0.45 ? min(0.95, max(0.05, x + rnd(-0.08, 0.08))) : rnd(0.05, 0.95), y: 0.02, s: rnd(0, 6) }); next = a.t + [1300, 850, 560, 380][L]; }
-          for (let i = nuts.length; i--;) { const n = nuts[i]; n.y += (dt / 1000) * [0.3, 0.42, 0.56, 0.74][L]; if (n.y > 0.78 && n.y < 0.88 && abs(n.x - x) * a.w < a.u * 10) { nuts.splice(i, 1); hurt = a.t + 500; a.bad(x * a.w, a.h * 0.7, 'Aua!'); } else if (n.y > 0.9) { nuts.splice(i, 1); a.ok(n.x * a.w, a.h * 0.88, true); } }
+          if (a.t > next) { nuts.push({ x: random() < 0.45 ? min(0.95, max(0.05, x + rnd(-0.08, 0.08))) : rnd(0.05, 0.95), y: 0.02, s: rnd(0, 6), big: random() < [0, 0, 0.2, 0.3, 0.4][L] ? 1.7 : 1, sway: [0, 0, 0.07, 0.12, 0.17][L] * rnd(0.3, 1) * pick([-1, 1]) }); next = a.t + [1300, 850, 580, 430, 340][L]; }
+          for (let i = nuts.length; i--;) { const n = nuts[i]; n.y += (dt / 1000) * [0.3, 0.42, 0.5, 0.6, 0.68][L]; n.x = min(0.97, max(0.03, n.x + n.sway * cos(n.y * 7 + n.s) * 4 * (dt / 1000))); if (n.y > 0.78 && n.y < 0.88 && abs(n.x - x) * a.w < a.u * (7 + 3 * n.big)) { nuts.splice(i, 1); hurt = a.t + 500; a.bad(x * a.w, a.h * 0.7, 'Aua!'); } else if (n.y > 0.9) { nuts.splice(i, 1); a.ok(n.x * a.w, a.h * 0.88, true); } }
         },
         draw() {
           const { c, w, h, u, t } = a; hill(a, ['#f3b562', '#f9dfae'], ['#c8743a', '#9c5a2d'], 0.82); for (const q of [0.12, 0.88]) { box(c, w * q - u * 3, h * 0.3, u * 6, h * 0.62, u, '#6b4327'); for (const [dx, dy] of [[-10, 0], [10, 2], [0, -9]]) circle(c, w * q + dx * u, h * 0.28 + dy * u, u * 13, ['#d8622f', '#e58b2a', '#c9492a'][(dx + 10) / 10]); }
-          for (const n of nuts) { c.save(); c.translate(n.x * w, n.y * h); c.rotate(n.s + n.y * 6); oval(c, 0, 0, u * 4.6, u * 4.2, '#7a3b1c'); oval(c, 0, u * 2, u * 2.8, u * 1.6, '#d9b98a'); oval(c, -u * 1.5, -u * 1.8, u * 1.2, u * 0.7, '#c98a62', -0.5); c.restore(); }
+          for (const n of nuts) { c.save(); c.translate(n.x * w, n.y * h); c.rotate(n.s + n.y * 6); c.scale(n.big, n.big); oval(c, 0, 0, u * 4.6, u * 4.2, '#7a3b1c'); oval(c, 0, u * 2, u * 2.8, u * 1.6, '#d9b98a'); oval(c, -u * 1.5, -u * 1.8, u * 1.2, u * 0.7, '#c98a62', -0.5); c.restore(); }
           c.save(); c.translate(x * w, h * 0.87); c.scale((tx < x ? -1 : 1) * (u / 6), u / 6); if (t < hurt) c.rotate(sin(t / 30) * 0.12); for (let i = 0; i < 11; i++) { const g = Math.PI + (i * Math.PI) / 10; poly(c, [[cos(g) * 30 - 6, sin(g) * 28], [cos(g) * 56, sin(g) * 50], [cos(g) * 30 + 6, sin(g) * 28]], '#5a4030'); } oval(c, 0, 0, 40, 34, '#7a5a42'); oval(c, 34, 8, 22, 15, '#e8c9a0'); circle(c, 55, 5, 5, '#1b1420'); circle(c, 38, 0, 4, '#1b1420'); for (const f of [-18, 18]) oval(c, f + sin(x * 90) * 4, 33, 10, 6, '#e8c9a0'); c.restore();
         },
       };
     } },
 
-  { id: 'sternbild', name: 'Sternbild', how: 'Zieh mit dem Finger von Stern zu Stern. Der nächste Stern blinkt.', secs: [35, 30, 26, 24], goal: [9, 15, 20, 26],
+  { id: 'sternbild', name: 'Sternbild', how: 'Zieh mit dem Finger von Stern zu Stern. Der nächste Stern blinkt.', secs: [35, 30, 26, 24, 24], goal: [9, 15, 20, 26, 26],
     make(a) {
-      const L = a.lv, n = [4, 5, 7, 9][L]; let st, at, finger = null;
+      const L = a.lv, n = [4, 5, 7, 9, 11][L]; let st, at, finger = null;
       const r = rounds(a, () => { st = mix(grid(a, 12, 0.18, 0.95)).slice(0, n).map((q) => ({ x: (q.x + rnd(-0.12, 0.12) * q.s) / a.w, y: (q.y + rnd(-0.12, 0.12) * q.s) / a.h })); at = 0; });
-      const go = (p) => { finger = p; if (r.busy) return; const s = st[at]; if (hypot(s.x * a.w - p.x, s.y * a.h - p.y) < a.u * [12, 9, 7, 6][L]) { a.ok(p.x, p.y); if (++at === n) r.next(900); } };
+      const go = (p) => { finger = p; if (r.busy) return; const s = st[at]; if (hypot(s.x * a.w - p.x, s.y * a.h - p.y) < a.u * [12, 9, 7, 6, 5][L]) { a.ok(p.x, p.y); if (++at === n) r.next(900); } };
       return {
         down: go, move: go, up() { finger = null; if (L > 1 && at > 0 && at < n) { at = 0; a.say('Nicht absetzen!'); } }, step() { r.step(); },
         draw() {
           const { c, w, h, u, t } = a; const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#12205a'); g.addColorStop(1, '#5a2a78'); c.fillStyle = g; c.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) circle(c, (i * 131) % w, (i * 71) % h, 1 + (i % 3) * 0.6, 'rgba(255,255,255,.5)');
           const P = (s) => [s.x * w, s.y * h]; for (let i = 1; i < n; i++) { if (i < at) line(c, ...P(st[i - 1]), ...P(st[i]), u * 1.6, '#ffe38a'); else if (L < 2) { c.setLineDash([u, u * 3]); line(c, ...P(st[i - 1]), ...P(st[i]), u * 0.6, 'rgba(255,255,255,.4)'); c.setLineDash([]); } }
           if (finger && at > 0 && at < n) line(c, ...P(st[at - 1]), finger.x, finger.y, u, 'rgba(255,227,138,.6)');
-          st.forEach((s, i) => { const [x, y] = P(s), next = i === at, z = u * [16, 13, 11, 10][L] * (next ? 1.15 + sin(t / 130) * 0.25 : 1); if (next) circle(c, x, y, z * 0.75, 'rgba(255,227,138,.3)'); pic(c, 'Stern', x, y, z, i < at || next ? null : '#aab4e8'); });
+          st.forEach((s, i) => { const [x, y] = P(s), next = i === at, z = u * [16, 13, 11, 10, 9][L] * (next ? 1.15 + sin(t / 130) * 0.25 : 1); if (next) circle(c, x, y, z * 0.75, 'rgba(255,227,138,.3)'); pic(c, 'Stern', x, y, z, i < at || next ? null : '#aab4e8'); });
         },
       };
     } },
 
-  { id: 'murmeln', name: 'Murmelgläser', how: 'In welchem Glas sind mehr Murmeln? Tippe es an, bevor es verdeckt wird.', secs: [30, 26, 22, 20], goal: [6, 9, 11, 11],
+  { id: 'murmeln', name: 'Murmelgläser', how: 'In welchem Glas sind mehr Murmeln? Tippe es an, bevor es verdeckt wird.', secs: [30, 26, 22, 20, 20], goal: [6, 9, 11, 11, 11],
     make(a) {
       const L = a.lv; let n, dots, until;
-      const r = rounds(a, () => { const b = int(...[[1, 3], [4, 8], [8, 14], [12, 20]][L]), d = int(...[[3, 5], [3, 4], [2, 4], [2, 3]][L]); n = mix([b, b + d]); until = a.t + [9999, 4000, 1800, 1100][L]; dots = n.map((k) => mix([...Array(min(30, k + int(0, 4))).keys()]).slice(0, k).sort((x, y) => x - y).map((i) => ({ x: (i % 5) - 2 + rnd(-0.16, 0.16), y: floor(i / 5) + rnd(-0.16, 0.16), f: pick(['#d8322f', '#2f7be0', '#35a552', '#a045b5', '#f58a26']) }))); });
+      const r = rounds(a, () => { const b = int(...[[1, 3], [4, 8], [8, 14], [12, 20], [16, 24]][L]), d = int(...[[3, 5], [3, 4], [2, 4], [2, 3], [1, 2]][L]); n = mix([b, b + d]); until = a.t + [9999, 4000, 1800, 1100, 672][L]; dots = n.map((k) => mix([...Array(min(30, k + int(0, 4))).keys()]).slice(0, k).sort((x, y) => x - y).map((i) => ({ x: (i % 5) - 2 + rnd(-0.16, 0.16), y: floor(i / 5) + rnd(-0.16, 0.16), f: pick(['#d8322f', '#2f7be0', '#35a552', '#a045b5', '#f58a26']) }))); });
       const spots = () => { const s = min(a.w * 0.46, a.h * 0.72); return [-1, 1].map((d) => ({ x: a.w / 2 + d * min(a.w * 0.25, s * 0.56), y: a.h * 0.57, s })); };
       return {
         down(p) { if (r.busy) return; spots().some((q, i) => abs(p.x - q.x) < q.s * 0.5 && abs(p.y - q.y) < q.s * 0.6 && (n[i] > n[1 - i] ? a.ok(q.x, q.y) : a.bad(q.x, q.y), r.next(450), true)); },

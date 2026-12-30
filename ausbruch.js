@@ -10,15 +10,15 @@ const PLANS = ['Nachtrunde', 'Stromausfall', 'Flutlicht', 'Lasergang', 'Geheimtu
 let last = '';
 
 // Reines Pech, für das man nichts kann. Je höher die Stufe, desto mehr davon steckt im Gefängnis. „mild“ gibt es auch schon ab sieben Jahren
-const ZONKS = ['banane', 'niesen', 'schoko', 'falltuer', 'falltuer', 'aufzug', 'taube', 'kiste'], MILD = 3, MANY = [0, 1, 3, 4], DIRECTOR = [0, 0, 0.1, 0.16];
+const ZONKS = ['banane', 'niesen', 'schoko', 'falltuer', 'falltuer', 'aufzug', 'taube', 'kiste'], MILD = 3, MANY = [0, 1, 3, 4, 5], DIRECTOR = [0, 0, 0.1, 0.16, 0.22];
 const WORDS = { falltuer: ['Falltür! Und tschüss!', 'Da war doch eben noch Boden!'], banane: ['Bananenschale!', 'Wer lässt denn sowas liegen?'], aufzug: ['Der Boden war ein Aufzug!', 'Wo bin ich denn jetzt?'], schoko: ['Der Schlüssel ist aus Schokolade!', 'Lecker, aber falscher Schlüssel!'], niesen: ['Hatschi! Alle haben es gehört!', 'Emil pupst. Laut.'], taube: ['Eine Taube klaut den Schlüssel!', 'He! Das ist mein Schlüssel!'], kiste: ['In der Kiste sitzt schon ein Wärter!'], direktor: ['Hinter dem Tor steht der Direktor!', 'Falsches Tor. Hier wohnt der Wachhund!'] };
 
 export const AUSBRUCH = {
-  id: 'ausbruch', name: 'Der große Ausbruch', solo: true, unit: true, secs: [120, 100, 90, 80], goal: [1, 2, 2, 3],
+  id: 'ausbruch', name: 'Der große Ausbruch', solo: true, unit: true, secs: [120, 100, 90, 80, 80], goal: [1, 2, 2, 3, 3],
   how: 'Zieh Emil mit dem Finger durch die Gänge. Hol alle Schlüssel und lauf zum Tor. Bleib aus dem Licht, in Kisten sieht dich niemand! Jedes Mal ist das Gefängnis anders. Auf höheren Stufen brauchst du auch noch Glück!',
   make(a, plan = pick(PLANS.filter((p) => p !== last)), luck = null) {
     last = plan; let told = false;
-    const { c } = a, L = a.lv, W = a.w, H = a.h - a.top, n = [4, 5, 6, 7][L], S = min(W, H) / (n + 0.3), C = max(3, floor((W - 1) / S)), R = max(3, floor((H - 1) / S));
+    const { c } = a, L = a.lv, W = a.w, H = a.h - a.top, n = [4, 5, 6, 7, 8][L], S = min(W, H) / (n + 0.3), C = max(3, floor((W - 1) / S)), R = max(3, floor((H - 1) / S));
     const ox = (W - C * S) / 2, oy = a.top + (H - R * S) / 2, id = (x, y) => y * C + x, inside = (x, y) => x >= 0 && y >= 0 && x < C && y < R;
     const open = Array.from({ length: C * R }, () => [false, false, false, false]);
     const carve = (x, y, d) => { const [dx, dy] = DIR[d]; open[id(x, y)][d] = open[id(x + dx, y + dy)][(d + 2) % 4] = true; };
@@ -37,14 +37,14 @@ export const AUSBRUCH = {
     const start = id(0, R - 1), gate = id(C - 1, 0), far = flood(start), all = mix([...Array(C * R).keys()]).filter((k) => k !== start && k !== gate);
     const keys = []; for (const k of [...all].sort((p, q) => (far[q] > 2) - (far[p] > 2))) { if (keys.length === a.goal) break; if (keys.every((o) => hypot(mid(o)[0] - mid(k)[0], mid(o)[1] - mid(k)[1]) >= 2)) keys.push(k); }
     while (keys.length < a.goal) keys.push(all.find((k) => !keys.includes(k)));
-    const crates = all.filter((k) => !keys.includes(k)).slice(0, [3, 4, 5, 5][L]), got = new Set();
-    const REACH = [1.15, 1.5, 1.9, 2.2][L], WIDE = [0.42, 0.45, 0.48, 0.5][L], PATIENCE = [1100, 700, 430, 300][L], RUN = 3.1, WALK = [0.65, 0.95, 1.2, 1.4][L];
-    const posts = all.filter((k) => far[k] > 3), guards = Array.from({ length: max(1, [1, 2, 3, C * R > 60 ? 4 : 3][L] - (plan === 'Flutlicht' || plan === 'Lasergang' ? 1 : 0)) }, () => { const k = pick(posts.length ? posts : all), [x, y] = mid(k); return { x, y, dir: rnd(0, TAU), goal: k, rest: rnd(300, 900) }; });
-    const me = { x: mid(start)[0], y: mid(start)[1], step: 0, walk: false, face: 1 }; let aim = null, alarm = 0, lives = [3, 2, 1, 1][L], stun = 0, hidden = false, foot = 0;
-    const lamps = Array.from({ length: plan === 'Flutlicht' ? [1, 2, 2, 3][L] : 0 }, () => ({ x: C - 0.5, y: rnd(0.5, R - 0.5), tx: rnd(0.5, C - 0.5), ty: rnd(0.5, R - 0.5), r: [0.45, 0.55, 0.62, 0.7][L] }));
+    const crates = all.filter((k) => !keys.includes(k)).slice(0, [3, 4, 5, 5, 5][L]), got = new Set();
+    const REACH = [1.15, 1.5, 1.9, 2.2, 2.5][L], WIDE = [0.42, 0.45, 0.48, 0.5, 0.52][L], PATIENCE = [1100, 700, 430, 300, 209][L], RUN = 3.1, WALK = [0.65, 0.95, 1.2, 1.4, 1.6][L];
+    const posts = all.filter((k) => far[k] > 3), guards = Array.from({ length: max(1, [1, 2, 3, C * R > 60 ? 4 : 3, 5][L] - (plan === 'Flutlicht' || plan === 'Lasergang' ? 1 : 0)) }, () => { const k = pick(posts.length ? posts : all), [x, y] = mid(k); return { x, y, dir: rnd(0, TAU), goal: k, rest: rnd(300, 900) }; });
+    const me = { x: mid(start)[0], y: mid(start)[1], step: 0, walk: false, face: 1 }; let aim = null, alarm = 0, lives = [3, 2, 1, 1, 1][L], stun = 0, hidden = false, foot = 0;
+    const lamps = Array.from({ length: plan === 'Flutlicht' ? [1, 2, 2, 3, 4][L] : 0 }, () => ({ x: C - 0.5, y: rnd(0.5, R - 0.5), tx: rnd(0.5, C - 0.5), ty: rnd(0.5, R - 0.5), r: [0.45, 0.55, 0.62, 0.7, 0.78][L] }));
     // Laser: sperren offene Durchgänge im Takt. Tunnel: zwei Luken, die verbunden sind.
-    const beams = plan !== 'Lasergang' ? [] : mix([...Array(C * R).keys()].flatMap((k) => [0, 1].filter((d) => open[k][d]).map((d) => ({ k, d, off: rnd(0, 3600) })))).filter((b) => ![b.k, b.k + DIR[b.d][0] + DIR[b.d][1] * C].some((k) => k === start || k === gate)).slice(0, [3, 5, 8, 11][L]);
-    const phase = (b) => (a.t + b.off) % 3600, ON = [1100, 1400, 1700, 1900][L], beaming = (b) => phase(b) > 3600 - ON;
+    const beams = plan !== 'Lasergang' ? [] : mix([...Array(C * R).keys()].flatMap((k) => [0, 1].filter((d) => open[k][d]).map((d) => ({ k, d, off: rnd(0, 3600) })))).filter((b) => ![b.k, b.k + DIR[b.d][0] + DIR[b.d][1] * C].some((k) => k === start || k === gate)).slice(0, [3, 5, 8, 11, 14][L]);
+    const phase = (b) => (a.t + b.off) % 3600, ON = [1100, 1400, 1700, 1900, 2100][L], beaming = (b) => phase(b) > 3600 - ON;
     const beamEnds = (b) => { const x = b.k % C, y = floor(b.k / C); return b.d ? [x, y + 1, x + 1, y + 1] : [x + 1, y, x + 1, y + 1]; };
     const free4 = all.filter((k) => !keys.includes(k) && !crates.includes(k)), hatches = plan === 'Geheimtunnel' && free4.length > 1 ? [free4[0], [...free4].sort((p, q) => hypot(mid(q)[0] - mid(free4[0])[0], mid(q)[1] - mid(free4[0])[1]) - hypot(mid(p)[0] - mid(free4[0])[0], mid(p)[1] - mid(free4[0])[1]))[0]] : [];
     let dive = 0;
@@ -102,7 +102,7 @@ export const AUSBRUCH = {
           if (!g.next || at === g.next) g.next = toward(at, g.goal); if (at === g.goal) g.next = at; const [tx, ty] = mid(g.next); let w = atan2(ty - g.y, tx - g.x) - g.dir; w = atan2(sin(w), cos(w));
           if (hypot(tx - g.x, ty - g.y) > 0.02) g.dir += max(-3.2 * q, min(3.2 * q, w)); if (abs(w) < 0.5 || hypot(tx - g.x, ty - g.y) <= 0.02) { if (glide(g, tx, ty, WALK * (a.t < hurry ? 1.35 : 1) * q)) g.next = null; }
         }
-        for (const l of lamps) if (glide(l, l.tx, l.ty, [0.5, 0.7, 0.9, 1.1][L] * q)) { l.tx = rnd(0.5, C - 0.5); l.ty = rnd(0.5, R - 0.5); }
+        for (const l of lamps) if (glide(l, l.tx, l.ty, [0.5, 0.7, 0.9, 1.1, 1.3][L] * q)) { l.tx = rnd(0.5, C - 0.5); l.ty = rnd(0.5, R - 0.5); }
         const zap = beams.some((b) => { const [x0, y0, x1, y1] = beamEnds(b); return beaming(b) && me.x > x0 - 0.1 && me.x < x1 + 0.1 && me.y > y0 - 0.1 && me.y < y1 + 0.1; });
         const lit = guards.some(spots) || lamps.some((l) => !hidden && hypot(me.x - l.x, me.y - l.y) < l.r && hypot(me.x - mid(start)[0], me.y - mid(start)[1]) > 1);
         if (lit && !alarm) a.tone(520); alarm = lit ? alarm + dt / PATIENCE : zap ? 1 : max(0, alarm - dt / 900);
@@ -137,7 +137,7 @@ export const AUSBRUCH = {
         for (const b of beams) { const [x0, y0, x1, y1] = beamEnds(b), on = beaming(b), soon = !on && phase(b) > 3100 - ON; if (on || (soon && floor(t / 90) % 2)) { c.globalAlpha = on ? 0.35 : 0.2; line(c, X(x0), Y(y0), X(x1), Y(y1), S * 0.16, '#ff3a5a'); c.globalAlpha = on ? 1 : 0.4; line(c, X(x0), Y(y0), X(x1), Y(y1), S * 0.05, '#ffd0d8'); c.globalAlpha = 1; } for (const [x, y] of [[x0, y0], [x1, y1]]) circle(c, X(x), Y(y), S * 0.09, '#ff3a5a'); }
         const crate = (k, over) => { const [x, y] = mid(k), z = S * 0.32; c.globalAlpha = over ? 0.72 : 1; box(c, X(x) - z, Y(y) - z, z * 2, z * 2, S * 0.05, '#b5793f'); c.strokeStyle = '#6d4420'; c.lineWidth = S * 0.05; c.strokeRect(X(x) - z, Y(y) - z, z * 2, z * 2); line(c, X(x) - z, Y(y) - z, X(x) + z, Y(y) + z, S * 0.05, '#6d4420'); line(c, X(x) + z, Y(y) - z, X(x) - z, Y(y) + z, S * 0.05, '#6d4420'); c.globalAlpha = 1; };
         for (const k of crates) if (!(hidden && cell(me.x, me.y) === k)) crate(k);
-        if (plan === 'Stromausfall') { const r = [3, 2.7, 2.4, 2.1][L] * S, d = c.createRadialGradient(X(me.x), Y(me.y), r * 0.45, X(me.x), Y(me.y), r); d.addColorStop(0, 'rgba(8,6,18,0)'); d.addColorStop(1, 'rgba(8,6,18,.93)'); c.fillStyle = d; c.fillRect(0, 0, a.w, a.h); guards.forEach(cone); }
+        if (plan === 'Stromausfall') { const r = [3, 2.7, 2.4, 2.1, 1.84][L] * S, d = c.createRadialGradient(X(me.x), Y(me.y), r * 0.45, X(me.x), Y(me.y), r); d.addColorStop(0, 'rgba(8,6,18,0)'); d.addColorStop(1, 'rgba(8,6,18,.93)'); c.fillStyle = d; c.fillRect(0, 0, a.w, a.h); guards.forEach(cone); }
         for (const g of guards) {
           const x = X(g.x), y = Y(g.y), r = S * 0.2; oval(c, x, y + r * 0.9, r, r * 0.35, 'rgba(0,0,0,.35)'); circle(c, x, y, r, '#2d5aa8'); circle(c, x, y - r * 0.45, r * 0.7, '#f3c9a2'); box(c, x - r * 0.75, y - r * 1.35, r * 1.5, r * 0.55, r * 0.2, '#1c2f5c'); circle(c, x, y - r * 1.1, r * 0.16, '#ffd23e');
           circle(c, x + cos(g.dir) * r * 0.28 - r * 0.22, y - r * 0.4 + sin(g.dir) * r * 0.15, r * 0.1, '#1b1420'); circle(c, x + cos(g.dir) * r * 0.28 + r * 0.22, y - r * 0.4 + sin(g.dir) * r * 0.15, r * 0.1, '#1b1420'); line(c, x + cos(g.dir) * r * 0.6, y + sin(g.dir) * r * 0.6, x + cos(g.dir) * r * 1.2, y + sin(g.dir) * r * 1.2, r * 0.3, '#333');

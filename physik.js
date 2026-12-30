@@ -87,7 +87,7 @@ export function* invent(G, L, n, H) {
   for (let i = 0; ; i++) {
     const lv = G.level(L, n, H); yield; if (!lv) continue; lv.H = H; if (!G.dot && !G.straight) lv.sol = lv.sol.map(dense); if (lv.sol.some((s) => s.some((q) => q[0] < 1.5 || q[0] > 98.5 || q[1] < 1.5 || q[1] > H - 1.5 || (G.where && !G.where(lv, q)))) || (!G.dot && !G.straight && lv.sol.reduce((v, s) => v + length(s), 0) > (lv.ink || 90) - 3)) continue; // nur was man auch malen darf
     if (!(yield* attempt(G, lv, lv.sol))) continue; yield; if (!G.calm && (yield* attempt(G, lv, []))) continue; yield;
-    const need = G.strict ? 4 : i < 500 ? 3 : 2; let ok = 0; for (let k = 0; k < 4; k++) { ok += yield* attempt(G, lv, wobble(lv.sol, G.wob?.[L] ?? [1.6, 1.3, 1, 0.8][L])); if (ok + 3 - k < need) break; } if (ok < need) continue;
+    const need = G.strict ? 4 : i < 500 ? 3 : 2; let ok = 0; for (let k = 0; k < 4; k++) { ok += yield* attempt(G, lv, wobble(lv.sol, G.wob?.[L] ?? [1.6, 1.3, 1, 0.8, 0.64][L])); if (ok + 3 - k < need) break; } if (ok < need) continue;
     lv.tries = i + 1; return lv;
   }
 }
@@ -99,7 +99,7 @@ export function sketch(a, G) {
   const reset = () => { w = G.world(lv); strokes = []; mode = G.live ? 'run' : 'plan'; still = 0; };
   const open = () => { lv = next.shift(); tries = 0; ghost = []; tip = false; reset(); fit(); };
   const at = (p) => [clamp((p.x - ox) / k, 1, 99), clamp((p.y - oy) / k, 1, lv.H - 1)];
-  const fail = () => { ghost = strokes; tries++; a.tone(200); mode = 'lost'; late = 0.55; if (tries >= [1, 2, 3, 4][L]) tip = true; };
+  const fail = () => { if (w.why) a.say(w.why); ghost = strokes; tries++; a.tone(200); mode = 'lost'; late = 0.55; if (tries >= [1, 2, 3, 4, 5][L]) tip = true; };
   const win = () => { mode = 'won'; late = G.live ? 1 : 1.1; const [x, y] = w.end?.() || [50, lv.H / 2]; fx.burst(ox + x * k, oy + y * k, ['#ffd23e', '#ffffff', '#ff5f8f', '#28c7fa', '#39d98a'], 34, 75, 90); fx.ring(ox + x * k, oy + y * k, '#fff', 22); fx.shake(1); a.add(1, ox + x * k, max(a.top + 14, oy + y * k)); };
   return {
     state: () => ({ lv, mode, strokes, need: lv && need(), w, P: ([x, y]) => ({ x: ox + x * k, y: oy + y * k }), next }),

@@ -4,12 +4,12 @@ import { drawEmil } from './games.js';
 import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { RUFE, RUNDE, padsFor, playAll as startAll, seatsFor } from './runde.js';
-import { GAMES, CALM, ARCADE, MODERN, PHYSIK, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA, LEVELS, levelOf, play as startPlay, wide } from './play.js';
+import { GAMES, CALM, ARCADE, MODERN, PHYSIK, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA, LEVELS, levelOf, play as startPlay, wide, IMPOSSIBLE } from './play.js';
 import { ladderOf } from './stimmspiele.js';
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 37; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 38; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -575,7 +575,7 @@ async function bail() {
   turn();
 }
 // ---- Casino: erst der Einsatz, dann gibt die App ein Spiel vor. Je höher der Tisch, desto schwerer. ----
-const EASE = [0.7, 0.85, 1, 1, 1, 1], HASTE = [1, 1, 1, 1, 0.9, 0.9], DOWN = [2, 1, 1, 0, 0, 0], RUSH = 1.75, ULTRA = 5, AGES = [4, 7, 11, ADULT], CHIPS = ['#1d5fbf', '#1f7a3a', '#b8470f', '#8e2c86', '#1b1420', '#ffc93c'];
+const EASE = [0.7, 0.85, 1, 1, 1, 1], HASTE = [1, 1, 1, 1, 0.9, 0.9], DOWN = [2, 1, 1, 0, 0, 0], ULTRA = 5, AGES = [4, 7, 11, ADULT], CHIPS = ['#1d5fbf', '#1f7a3a', '#b8470f', '#8e2c86', '#1b1420', '#ffc93c'];
 function casino() {
   const p = current(game), k = B.casinoOf(p), top = k.level === B.STAKES.length;
   sheet(p.color, el('h2', {}, 'Emils Casino'), el('div', { className: 'steps', role: 'img', 'aria-label': `Level ${k.level} von ${B.STAKES.length}` }, B.STAKES.map((_, i) => el('i', { className: i < k.level ? 'on' : '' }, '★'))),
@@ -628,7 +628,7 @@ function sparkle() {
 async function gamble() {
   if ((!opt('stimme') || deaf) && SOLO.find((x) => x.id === game.bet.id)?.voice) { game.bet.id = tableGame(); save(); }
   const p = current(game), { table, id, n } = game.bet, g = SOLO.find((x) => x.id === id) || GAMES[0];
-  const r = await runGame(g, [{ ...p, age: table === ULTRA ? ADULT : AGES[Math.max(0, levelOf(p.age) - DOWN[table])] }], { ease: table === ULTRA && g.most ? 1.1 : EASE[table], haste: HASTE[table], rush: table === ULTRA ? RUSH : 1, pool: !game.bet.swapped && soloPool(), swapped: (to) => { Object.assign(game.bet, { id: to, swapped: true }); save(); } });
+  const r = await runGame(g, [{ ...p, age: table === ULTRA ? IMPOSSIBLE : AGES[Math.max(0, levelOf(p.age) - DOWN[table])] }], { ease: EASE[table], haste: table === ULTRA ? 1 : HASTE[table], pool: !game.bet.swapped && soloPool(), swapped: (to) => { Object.assign(game.bet, { id: to, swapped: true }); save(); } });
   const up = B.settleBet(game, !!r.win); save();
   if (r.win) { kaching(); beep(520, 660, 780, 1040); if (table === ULTRA) sparkle(); } else beep(300, 220);
   await tell(p.color, r.win ? (table === ULTRA ? 'Unmöglich! Gewonnen!' : 'Gewonnen!') : 'Leider verloren', el('div', { className: 'big' }, r.win ? `+${money(n)}` : `−${money(n)}`), up && P(`Level ${B.casinoOf(p).level}! Du darfst jetzt auch ${money(B.STAKES[B.casinoOf(p).level - 1])} setzen.`));
@@ -1010,7 +1010,7 @@ async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: 
       const card = (p, i) => {
         const l = levelOf(p.age), rule = g.koop ? (duel ? 'Ihr gewinnt oder verliert zusammen.' : `Emil hilft dir: ${g.roles[1 - roles[0]].name}.`) : PARTY.includes(g) ? 'Du spielst gegen Emil. Dein Knopf liegt vor dir.' : g.olympia ? 'Du spielst gegen drei Computer.' : g.shared ? (duel ? '' : 'Du spielst gegen Emil.') : !duel ? `Ziel: ${g.solo && !g.tilt ? 'das Tor' : `${Math.ceil(g.goal[l] * (more.ease ?? 1))} ${Math.ceil(g.goal[l] * (more.ease ?? 1)) === 1 ? 'Punkt' : 'Punkte'}`}` : g.most ? 'Wer am Ende mehr Punkte hat, gewinnt.' : 'Wer zuerst am Ziel ist, gewinnt.';
         const go = btn(ready.has(i) ? 'Gleich geht es los' : 'Bereit', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(upright); ready.add(i); beep(520); if (ready.size === players.length) ok(true); else draw(); }, 'main', { disabled: ready.has(i) });
-        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), more.rush > 1 && el('p', { className: 'ultra' }, 'Stufe: Unmöglich'), P(g.how), g.koop && el('p', { className: 'role' }, el('b', {}, `Deine Aufgabe: ${g.roles[roles[i]].name}`), g.roles[roles[i]].how), g.voice && duel && P('Ihr spielt nacheinander.'), tested && P('Die Probe ist vorbei. Jetzt zählt es!'), el('small', {}, `${p.name}${more.rush > 1 ? '' : `, ${LEVELS[l]}`}. ${rule}`), go, !more.back && !tried(g) && btn('Erst testen', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(upright); beep(520); ok('probe'); }, 'probe'), again && el('div', { className: 'again' }, P('Dieses Spiel war in eurer Partie schon dran.'), btn('Anderes Spiel', swap)), (duel || g.koop) && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), g.koop && btn('Aufgabe tauschen', () => { if (early()) return; roles.reverse(); ready.clear(); beep(440, 660); draw(); }), duel && btn('Text drehen', () => { r.turn(i); draw(); }))));
+        return el('div', { className: 'intro', style: paint(p.color) }, el('div', { style: `width:${Math.min(560, (r.rots[i] % 2 ? hh : hw) * 0.88)}px;transform:rotate(${r.rots[i] * 90}deg)` }, el('h2', {}, g.name), l === 4 && el('p', { className: 'ultra' }, 'Stufe: Unmöglich'), P(g.how), g.koop && el('p', { className: 'role' }, el('b', {}, `Deine Aufgabe: ${g.roles[roles[i]].name}`), g.roles[roles[i]].how), g.voice && duel && P('Ihr spielt nacheinander.'), tested && P('Die Probe ist vorbei. Jetzt zählt es!'), el('small', {}, `${p.name}${l === 4 ? '' : `, ${LEVELS[l]}`}. ${rule}`), go, !more.back && !tried(g) && btn('Erst testen', () => { if (early()) return; if (g.tilt) sensor ??= openTilt(upright); beep(520); ok('probe'); }, 'probe'), again && el('div', { className: 'again' }, P('Dieses Spiel war in eurer Partie schon dran.'), btn('Anderes Spiel', swap)), (duel || g.koop) && el('div', { className: 'row' }, more.back && btn('Zurück', () => ok(false)), g.koop && btn('Aufgabe tauschen', () => { if (early()) return; roles.reverse(); ready.clear(); beep(440, 660); draw(); }), duel && btn('Text drehen', () => { r.turn(i); draw(); }))));
       };
       show(el('section', { className: 'screen versus' + (side ? ' side' : '') }, players.map(card)));
     };
@@ -1027,8 +1027,8 @@ async function runGame(g, players, more = {}) { // skip: ohne Erklärung, back: 
 async function againstEmil(g, p, more) {
   const mic = g.voice ? await openMic().catch(() => null) : null;
   if (g.voice && !mic) { deaf = true; toast('Kein Mikrofon, darum ein anderes Spiel'); return runGame(instead(g, soloPool()), [p], { ...more, probe: false }); }
-  const seat = seatOf(p) || seatsFor(2)[0], emil = { name: 'Emil', color: p.color === 'orange' ? 'blau' : 'orange', age: more.rush > 1 ? ADULT : p.age };
-  const { places } = await playAll(app, g, [p, emil], { seats: [seat, { side: (seat.side + 2) % 4, at: 0.5 }], tone: sound, bots: [1], mic, probe: more.probe, rush: g.voice ? 1 : more.rush }).finally(() => mic?.stop());
+  const seat = seatOf(p) || seatsFor(2)[0], emil = { name: 'Emil', color: p.color === 'orange' ? 'blau' : 'orange', age: p.age };
+  const { places } = await playAll(app, g, [p, emil], { seats: [seat, { side: (seat.side + 2) % 4, at: 0.5 }], tone: sound, bots: [1], mic, probe: more.probe }).finally(() => mic?.stop());
   return { win: places[0] === 1 };
 }
 function perform(g, players, more, sensor) {
@@ -1209,10 +1209,10 @@ const ultraSwitch = (s, again) => btn('unmöglich', () => { s.ultra = !s.ultra; 
 function detail(g) {
   if (RUNDE.includes(g) || RUFE.includes(g)) return partyDetail(g);
   const s = shelf(), ages = [4, 7, 11, ADULT], duel = s.duel && !g.solo, set = (k, v) => { s[k] = v; s.ultra = false; store.set('practice', s); detail(g); };
-  const levels = (k, label) => el('div', {}, P(label), el('div', { className: 'row levels' }, LEVELS.map((n, i) => btn(n, () => set(k, i), !s.ultra && s[k] === i ? 'dark' : '', { ariaPressed: String(!s.ultra && s[k] === i) }))));
-  const ultra = ultraSwitch(s, () => detail(g)), hard = s.ultra ? { ease: g.most ? 1.1 : 1, haste: 0.9, rush: RUSH } : {};
+  const levels = (k, label) => el('div', {}, P(label), el('div', { className: 'row levels' }, LEVELS.slice(0, 4).map((n, i) => btn(n, () => set(k, i), !s.ultra && s[k] === i ? 'dark' : '', { ariaPressed: String(!s.ultra && s[k] === i) }))));
+  const ultra = ultraSwitch(s, () => detail(g));
   const run = async () => {
-    const ps = [{ name: 'Lila', color: 'lila', age: s.ultra ? ADULT : ages[s.b] }, { name: 'Orange', color: 'orange', age: s.ultra ? ADULT : ages[s.a] }], r = await practise(() => runGame(g, duel ? ps : [ps[1]], { skip: !duel && !g.koop, back: true, ...hard }));
+    const ps = [{ name: 'Lila', color: 'lila', age: s.ultra ? IMPOSSIBLE : ages[s.b] }, { name: 'Orange', color: 'orange', age: s.ultra ? IMPOSSIBLE : ages[s.a] }], r = await practise(() => runGame(g, duel ? ps : [ps[1]], { skip: !duel && !g.koop, back: true }));
     if (r && r !== QUIT) detail(g); else practice();
   };
   show(el('section', { className: 'screen page' }, el('div', { className: 'detail' }, preview(g, true), el('div', {},
@@ -1226,14 +1226,14 @@ function partyDetail(g) {
   const s = shelf(), ages = [4, 7, 11, ADULT], many = s.many ?? 1, lv = s.lv ??= [3, 3, 3, 3], put = () => { store.set('practice', s); partyDetail(g); }, C = ['orange', 'lila', 'gruen', 'blau'];
   const run = async () => {
     const mic = g.voice ? await openMic().catch(() => null) : null; if (g.voice && !mic) return toast('Dieses Spiel braucht das Mikrofon');
-    const ps = Array.from({ length: Math.max(2, many) }, (_, i) => ({ name: many === 1 && i ? 'Emil' : COLORS[C[i]].name, color: C[i], age: s.ultra ? ADULT : ages[lv[many === 1 ? 0 : i]] })); show();
-    const r = await practise(() => playAll(app, g, ps, { tone: sound, bots: many === 1 ? [1] : [], mic, rush: s.ultra && !g.voice ? RUSH : 1 }).finally(() => mic?.stop()));
+    const ps = Array.from({ length: Math.max(2, many) }, (_, i) => ({ name: many === 1 && i ? 'Emil' : COLORS[C[i]].name, color: C[i], age: s.ultra ? IMPOSSIBLE : ages[lv[many === 1 ? 0 : i]] })); show();
+    const r = await practise(() => playAll(app, g, ps, { tone: sound, bots: many === 1 ? [1] : [], mic }).finally(() => mic?.stop()));
     if (r === QUIT) practice(); else detail(g);
   };
   show(el('section', { className: 'screen page' }, el('div', { className: 'detail' }, preview(g, true), el('div', {},
     el('h2', {}, g.name), P(g.how), P(g.voice ? 'Ein Mikrofon hört alle, darum ist immer nur einer dran. Die anderen sind leise.' : 'Jeder drückt nur den Knopf in seiner Farbe am Rand.'),
     el('div', { className: 'row levels' }, ['Gegen Emil', 'Zu zweit', 'Zu dritt', 'Zu viert'].map((t, i) => btn(t, () => { s.many = i + 1; put(); }, many === i + 1 ? 'dark' : '', { ariaPressed: String(many === i + 1) }))),
-    Array.from({ length: many }, (_, i) => el('div', { className: 'row levels who', style: `--c:${COLORS[C[i]].bg}` }, LEVELS.map((n, k) => btn(n, () => { lv[i] = k; s.ultra = false; put(); }, !s.ultra && lv[i] === k ? 'dark' : '', { ariaPressed: String(!s.ultra && lv[i] === k), ariaLabel: `${COLORS[C[i]].name}: ${n}` })))), ultraSwitch(s, () => partyDetail(g)),
+    Array.from({ length: many }, (_, i) => el('div', { className: 'row levels who', style: `--c:${COLORS[C[i]].bg}` }, LEVELS.slice(0, 4).map((n, k) => btn(n, () => { lv[i] = k; s.ultra = false; put(); }, !s.ultra && lv[i] === k ? 'dark' : '', { ariaPressed: String(!s.ultra && lv[i] === k), ariaLabel: `${COLORS[C[i]].name}: ${n}` })))), ultraSwitch(s, () => partyDetail(g)),
     el('div', { className: 'row' }, btn('Zurück', practice, 'ghost'), btn('Starten', run, 'main'))))));
 }
 

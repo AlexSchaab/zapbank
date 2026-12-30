@@ -83,15 +83,15 @@ export function koopView(me) {
 }
 // Emil denkt nur alle paar Zehntelsekunden neu, je nach Stufe
 const think = (s, r, every, f) => { const m = s.mem[r]; if ((m.next ?? 0) > s.t) return; m.next = s.t + every * rnd(0.7, 1.3); f(m); };
-const LAG = [420, 320, 240, 180];
+const LAG = [420, 320, 240, 180, 135];
 const speedLines = (c, v, k, f = 'rgba(255,255,255,.5)') => { if (k <= 0) return; c.globalAlpha = min(0.8, k); for (let i = 0; i < 16; i++) { const x = v.l + random() * v.w, y = v.t + random() * v.h; if (abs(x - FW / 2) > 9) line(c, x, y, x, y + 6 + k * 12, 0.25, f); } c.globalAlpha = 1; };
 
 export const KOOP = [
-  { id: 'gipfel', name: 'Gipfelstürmer', how: 'Rast zusammen die Felswand hoch, bis über die Wolken! Je schneller ihr wischt, desto schneller klettert Emil. Kristalle geben Turbo.', secs: [60, 58, 56, 55], goal: [420, 620, 800, 960], count: (s) => `${floor(s.score)} von ${s.goal} m`,
+  { id: 'gipfel', name: 'Gipfelstürmer', how: 'Rast zusammen die Felswand hoch, bis über die Wolken! Je schneller ihr wischt, desto schneller klettert Emil. Kristalle geben Turbo.', secs: [60, 58, 56, 55, 55], goal: [420, 620, 800, 960, 960], count: (s) => `${floor(s.score)} von ${s.goal} m`,
     roles: [{ name: 'Klettern', ctrl: 'wisch', how: 'Wische so schnell du kannst. Es gibt kein Höchsttempo!' }, { name: 'Lenken', ctrl: 'lr', how: 'Halte links oder rechts. Lenk Emil durch die Lücken, zu den Kristallen und weg von den Steinen.' }],
     make(s) {
-      const [A, B] = s.lv, { fx } = s, GAP = [27, 23, 20, 18][B], RATE = [55, 85, 115, 135][A], VM = [13, 18, 23, 27][A], ledges = [], stones = [], gems = [], ghosts = [], b = { x: FW / 2, y: 0, e: 0, v: 0, hurt: 0, step: 0, lean: 0, turbo: 0, stuck: false }; let next = 5000, look = 0, bonk = 0;
-      for (let y = 34, x = FW / 2; y < s.goal - 14; y += rnd(32, 42)) { const was = x; x = clamp(x + pick([-1, 1]) * rnd(8, [20, 26, 32, 36][B]), GAP / 2 + 3, FW - GAP / 2 - 3); ledges.push({ y, x }); if (random() < 0.45) for (let i = 1; i < 4; i++) gems.push({ x: was + (x - was) * (i / 4), y: y - 26 + i * 6 }); }
+      const [A, B] = s.lv, { fx } = s, GAP = [27, 23, 20, 18, 16][B], RATE = [55, 85, 115, 135, 155][A], VM = [13, 18, 23, 27, 31][A], ledges = [], stones = [], gems = [], ghosts = [], b = { x: FW / 2, y: 0, e: 0, v: 0, hurt: 0, step: 0, lean: 0, turbo: 0, stuck: false }; let next = 5000, look = 0, bonk = 0;
+      for (let y = 34, x = FW / 2; y < s.goal - 14; y += rnd(32, 42)) { const was = x; x = clamp(x + pick([-1, 1]) * rnd(8, [20, 26, 32, 36, 40][B]), GAP / 2 + 3, FW - GAP / 2 - 3); ledges.push({ y, x }); if (random() < 0.45) for (let i = 1; i < 4; i++) gems.push({ x: was + (x - was) * (i / 4), y: y - 26 + i * 6 }); }
       const Y = (y) => FH * 0.68 + look - (y - b.y), free = (o) => abs(b.x - o.x) < GAP / 2 - 2.5, SKY = [['#7cc4ee', '#6aa8e8', '#8f7be0', '#3c2f86', '#0d0a2c'], ['#d9f2e2', '#e4f0fb', '#ffc9b0', '#a45cb0', '#241a5c']], ROCK = ['#6f8f5a', '#8a7f72', '#8fa3bd', '#7b6cb0', '#41367c'];
       return { b, ledges, stones, gems, GAP, RATE,
         step(q) {
@@ -99,8 +99,8 @@ export const KOOP = [
           const want = pow < 0.06 ? -3 : VM * (pow < 1 ? pow : pow ** 0.8) + (s.t < b.turbo ? VM * 0.8 : 0), old = b.y; b.v += (want - b.v) * min(1, q * 9); const push = s.in[1].dir * (30 + max(0, b.v) * 0.85); b.x = clamp(b.x + push * q, 4, FW - 4); b.lean += (s.in[1].dir * 0.4 - b.lean) * min(1, q * 10); b.y = max(0, b.y + b.v * q); b.step += abs(b.v) * q; look += (clamp(b.v - 12, 0, 40) * 0.17 - look) * min(1, q * 2); b.stuck = false;
           for (const o of ledges) if (!free(o)) { if (old <= o.y - 7 && b.y > o.y - 7) { b.y = o.y - 7; b.stuck = true; if (b.v > 11 && s.t > bonk) { bonk = s.t + 500; s.tone(130); fx.shake(1.5 + b.v * 0.04); fx.burst(b.x, Y(o.y), ['#fff', '#d8c8b0'], 10, 40); if (A || B) b.hurt = s.t + 220; } b.v = min(b.v, 2); } else if (old >= o.y + 4 && b.y < o.y + 4) b.y = o.y + 4; else if (b.y > o.y - 7 && b.y < o.y + 4) b.x = clamp(b.x, o.x - GAP / 2 + 2.6, o.x + GAP / 2 - 2.6); }
           for (const o of gems) if (!o.got && abs(o.y - b.y - 2) < 4 && abs(o.x - b.x) < 6) { o.got = true; b.turbo = max(b.turbo, s.t) + 450; s.tone(900 + ((b.turbo - s.t) / 450) * 90); fx.burst(o.x, Y(o.y), ['#8ff6ff', '#fff'], 8, 36); }
-          if (s.t > next) { next = s.t + [5200, 3800, 2900, 2300][B] * rnd(0.8, 1.2); stones.push({ x: clamp(b.x + rnd(-14, 14), 4, FW - 4), y: b.y + 60 + b.v, r: rnd(2.6, 4), a: 0 }); }
-          for (let i = stones.length; i--;) { const o = stones[i]; o.y -= [15, 19, 23, 27][B] * q; o.a += q * 5; if (hypot(o.x - b.x, o.y - b.y) < o.r + 3) { stones.splice(i, 1); b.hurt = s.t + [450, 550, 650, 700][B]; b.v = -8; b.y = max(0, b.y - 4); b.turbo = 0; s.bad(b.x, Y(b.y) - 6, 'Autsch!'); fx.shake(3); fx.burst(o.x, Y(o.y), ['#c9b8a0', '#8d8094', '#fff'], 22, 60); } else if (o.y < b.y - 40) stones.splice(i, 1); }
+          if (s.t > next) { next = s.t + [5200, 3800, 2900, 2300, 1824][B] * rnd(0.8, 1.2); stones.push({ x: clamp(b.x + rnd(-14, 14), 4, FW - 4), y: b.y + 60 + b.v, r: rnd(2.6, 4), a: 0 }); }
+          for (let i = stones.length; i--;) { const o = stones[i]; o.y -= [15, 19, 23, 27, 31][B] * q; o.a += q * 5; if (hypot(o.x - b.x, o.y - b.y) < o.r + 3) { stones.splice(i, 1); b.hurt = s.t + [450, 550, 650, 700, 750][B]; b.v = -8; b.y = max(0, b.y - 4); b.turbo = 0; s.bad(b.x, Y(b.y) - 6, 'Autsch!'); fx.shake(3); fx.burst(o.x, Y(o.y), ['#c9b8a0', '#8d8094', '#fff'], 22, 60); } else if (o.y < b.y - 40) stones.splice(i, 1); }
           if (b.v > 26 || s.t < b.turbo) { if (!ghosts[0] || s.t - ghosts[0].t > 45) ghosts.unshift({ x: b.x, y: b.y, t: s.t }); } while (ghosts.length > 6 || (ghosts.length && s.t - ghosts[ghosts.length - 1].t > 300)) ghosts.pop();
           s.score = b.y; if (b.y >= s.goal) { s.score = s.goal; s.tone(990); s.win('Gipfel erreicht!'); }
         },
@@ -120,24 +120,27 @@ export const KOOP = [
         } };
     },
     bot(s, g, r, q) {
-      if (r === 0) { const k = s.in[0]; k.hold = true; k.swipe += g.RATE * [0.95, 1.05, 1.15, 1.25][s.lv[0]] * q; return; }
+      if (r === 0) { const k = s.in[0]; k.hold = true; k.swipe += g.RATE * [0.95, 1.05, 1.15, 1.25, 1.35][s.lv[0]] * q; return; }
       think(s, 1, LAG[s.lv[1]] * 0.6, () => { const { b } = g, o = g.ledges.find((l) => l.y > b.y - 4), st = g.stones.find((k) => k.y > b.y && k.y - b.y < 30 + b.v * 0.4 && abs(k.x - b.x) < k.r + 5); let to = o ? o.x : FW / 2; if (st && !(o && o.y - b.y < 9)) to = b.x + (b.x < st.x ? -9 : 9); s.mem[1].to = to; });
       const d = (s.mem[1].to ?? FW / 2) - g.b.x; s.in[1].dir = abs(d) < 2 ? 0 : sign(d);
     } },
 
-  { id: 'floss', name: 'Wildwasser', how: 'Paddelt das Boot durch die Felsen! Je schneller ihr paddelt, desto wilder die Fahrt. Die leuchtenden Pfeile geben Schwung.', secs: [58, 56, 55, 55], goal: [400, 580, 700, 820], count: (s) => `${floor(s.score)} von ${s.goal} m`,
+  { id: 'floss', name: 'Wildwasser', how: 'Paddelt das Boot durch die Felsen! Je schneller ihr paddelt, desto wilder die Fahrt. Die leuchtenden Pfeile geben Schwung.', secs: [58, 56, 55, 55, 55], goal: [400, 580, 700, 820, 820], count: (s) => `${floor(s.score)} von ${s.goal} m`,
     roles: [{ name: 'Linkes Paddel', ctrl: 'knopf', how: 'Tippen paddelt links, dann dreht das Boot nach rechts. Paddelt ihr beide, fährt es geradeaus.' }, { name: 'Rechtes Paddel', ctrl: 'knopf', how: 'Tippen paddelt rechts, dann dreht das Boot nach links. Paddelt ihr beide, fährt es geradeaus.' }],
     make(s) {
-      const { fx } = s, b = { x: FW / 2, y: 0, v: 6, a: 0, w: 0, z: 0, hit: 0, pad: [-1e9, -1e9] }, rocks = [], boosts = [], wake = [], GAP = [32, 28, 25, 23][s.low]; let mid = FW / 2, look = 0;
-      for (let y = 40; y < s.goal - 12; y += [40, 40, 39, 38][s.low]) { mid = clamp(mid + rnd(-1, 1) * [12, 18, 22, 25][s.low], GAP / 2 + 8, FW - GAP / 2 - 8); for (const d of [-1, 1]) for (const e of [5, 15]) { const x = mid + d * (GAP / 2 + e); if (x > 6 && x < FW - 6) rocks.push({ x, y: y + rnd(-3, 3), r: rnd(4.2, 6), n: random() }); } rocks.push({ gate: true, x: mid, y, r: 0 }); if (random() < 0.5) boosts.push({ x: mid, y: y + 8 }); }
+      const { fx } = s, b = { x: FW / 2, y: 0, v: 6, a: 0, w: 0, z: 0, hit: 0, bumps: 0, back: 0, side: 0, pad: [-1e9, -1e9] }, rocks = [], boosts = [], wake = [], GAP = [32, 28, 25, 23, 21][s.low]; let mid = FW / 2, look = 0;
+      for (let y = 40; y < s.goal - 12; y += [40, 40, 39, 38, 37][s.low]) { mid = clamp(mid + rnd(-1, 1) * [12, 18, 22, 25, 28][s.low], GAP / 2 + 8, FW - GAP / 2 - 8); for (const d of [-1, 1]) for (const e of [5, 15]) { const x = mid + d * (GAP / 2 + e); if (x > 6 && x < FW - 6) rocks.push({ x, y: y + rnd(-3, 3), r: rnd(4.2, 6), n: random(), mid }); } rocks.push({ gate: true, x: mid, y, r: 0 }); if (random() < 0.5) boosts.push({ x: mid, y: y + 8 }); }
       const Y = (y) => FH * 0.74 + look - (y - b.y), bank = (y) => 5 + sin(y / 17) * 2.5;
       return { b, rocks, GAP,
         step(q) {
-          for (const r of [0, 1]) { const k = s.in[r]; if (k.taps) { const n = min(k.taps, 3); k.taps = 0; b.v += [4.6, 4.2, 3.8, 3.6][s.low] * n; b.w += (r ? -1 : 1) * 0.62 * n; b.pad[r] = s.t; s.tone(r ? 330 : 290); fx.burst(b.x + (r ? 7 : -7), Y(b.y) + 2, ['#fff', '#bfeaff'], 5, 22); } }
+          for (const r of [0, 1]) { const k = s.in[r]; if (k.taps) { const n = min(k.taps, 3); k.taps = 0; b.v += [4.6, 4.2, 3.8, 3.6, 3.41][s.low] * n; b.w += (r ? -1 : 1) * 0.62 * n; b.pad[r] = s.t; s.tone(r ? 330 : 290); fx.burst(b.x + (r ? 7 : -7), Y(b.y) + 2, ['#fff', '#bfeaff'], 5, 22); } }
           b.v += (6 - b.v) * min(1, 0.85 * q); b.w *= exp(-q / 0.24); b.a = clamp(b.a + b.w * q * 2.4, -1, 1); b.a *= exp(-q / 1.5); b.x += sin(b.a) * (14 + b.v * 0.8) * q; b.y += cos(b.a) * b.v * q; look += (clamp(b.v - 12, 0, 40) * 0.2 - look) * min(1, q * 2); b.z = max(0, b.z - q * 1.6);
           for (const o of boosts) if (!o.got && abs(o.y - b.y) < 5 && abs(o.x - b.x) < 8) { o.got = true; b.v += 16; b.z = 1; s.tone(980); s.say(b.x, Y(b.y) - 8, 'Wuuusch!'); fx.ring(b.x, Y(b.y), '#fff', 16); }
+          b.y = max(0, b.y - b.back * q); b.x += b.side * q; b.back *= exp(-q / 0.3); b.side *= exp(-q / 0.45);
           const e = bank(b.y) + 3; if (b.x < e || b.x > FW - e) { b.x = clamp(b.x, e, FW - e); b.a *= 0.6; b.v *= 0.97; }
-          for (const o of rocks) if (!o.gate) { const dx = b.x - o.x, dy = b.y - o.y, d = hypot(dx, dy) || 0.1, over = o.r + 3 - d; if (over > 0) { b.x += (dx / d) * over; b.y += (dy / d) * over; if (s.t > b.hit) { b.hit = s.t + 700; fx.shake(1.5 + b.v * 0.06); b.v = 3; b.a = clamp(-b.a * 0.4 + sign(dx) * 0.35, -1, 1); b.y = max(0, b.y - 3); s.bad(b.x, Y(b.y) - 6, 'Rums!'); fx.burst(b.x, Y(b.y) - 4, ['#fff', '#bfeaff', '#8d8094'], 22, 55); } } }
+          for (const o of rocks) if (!o.gate) { const dx = b.x - o.x, dy = b.y - o.y, d = hypot(dx, dy) || 0.1, over = o.r + 3 - d; if (over > 0) { b.x += (dx / d) * over; b.y += (dy / d) * over; if (s.t > b.hit) { b.hit = s.t + 700; fx.shake(1.5 + b.v * 0.06); b.v = 3; const way = sign(o.mid - b.x) || 1;
+            // Wer an derselben Felsreihe hängen bleibt, wird mit jedem Rums weiter zurück und zur Lücke gespült
+            b.bumps = o.mid === b.at ? b.bumps + 1 : 1; b.at = o.mid; b.back = 16 + 4 * min(b.bumps, 3); b.side = way * (4 + 14 * min(b.bumps - 1, 3)); b.w = 0; b.a = way * (b.bumps > 1 ? 0.45 : 0.3); s.bad(b.x, Y(b.y) - 6, 'Rums!'); fx.burst(b.x, Y(b.y) - 4, ['#fff', '#bfeaff', '#8d8094'], 22, 55); } } }
           if (!wake[0] || b.y - wake[0].y > 2.2) wake.unshift({ x: b.x, y: b.y }); if (wake.length > 16) wake.pop(); s.power = b.v / 30; s.score = b.y; if (b.y >= s.goal) { s.score = s.goal; s.tone(990); s.win('Ziel erreicht!'); }
         },
         draw(c, v) {
@@ -153,21 +156,21 @@ export const KOOP = [
         } };
     },
     bot(s, g, r) {
-      const { b } = g, o = g.rocks.find((k) => k.gate && k.y > b.y + 3), tx = o ? o.x : FW / 2, dy = max(9, (o?.y ?? b.y + 30) - b.y), want = clamp(((tx - b.x) / dy) * 1.3, -0.8, 0.8), err = want - b.a - b.w * 0.25;
-      think(s, r, [300, 240, 200, 170][s.lv[r]], () => { const my = r ? -err : err; if (my > 0.08 || (abs(err) <= 0.12 && b.v < [12, 17, 22, 26][s.low])) s.in[r].taps++; });
+      const { b } = g, o = g.rocks.find((k) => k.gate && k.y > b.y + (abs(b.x - k.x) > g.GAP / 2 - 3 ? -7 : 3)), tx = o ? o.x : FW / 2, dy = max(9, (o?.y ?? b.y + 30) - b.y), want = clamp(((tx - b.x) / dy) * 1.3, -0.8, 0.8), err = want - b.a - b.w * 0.25;
+      think(s, r, [300, 240, 200, 170, 144][s.lv[r]], () => { const my = r ? -err : err, free = o && abs(tx - b.x) > g.GAP / 2 - 3 && s.t < b.hit + 2500; if (free) { if (my > 0.08 && (r ? tx < b.x : tx > b.x)) s.in[r].taps++; return; } if (my > 0.08 || (abs(err) <= 0.12 && b.v < [12, 17, 22, 26, 30][s.low])) s.in[r].taps++; });
     } },
 
-  { id: 'waage', name: 'Kugelbalken', how: 'Hebt die Kugel zusammen ins leuchtende Loch. Alle anderen Löcher sind Fallen!', secs: [80, 75, 75, 75], goal: [2, 3, 3, 4],
+  { id: 'waage', name: 'Kugelbalken', how: 'Hebt die Kugel zusammen ins leuchtende Loch. Alle anderen Löcher sind Fallen!', secs: [80, 75, 75, 75, 75], goal: [2, 3, 3, 4, 4],
     roles: [{ name: 'Linkes Ende', ctrl: 'ud', how: 'Halte hoch oder runter und bewege das linke Ende. Je länger du hältst, desto schneller wird es.' }, { name: 'Rechtes Ende', ctrl: 'ud', how: 'Halte hoch oder runter und bewege das rechte Ende. Je länger du hältst, desto schneller wird es.' }],
     make(s) {
-      const { fx } = s, X0 = 5, X1 = 65, HR = [4.4, 3.9, 3.6, 3.4][s.low], R = 2.2, e = [54, 54], hold = [0, 0], b = { x: FW / 2, v: 0, a: 0 }, trail = []; let holes = [], goal = 0, fall = 0, dead = null, streak = 0;
-      const lay = () => { holes = []; const n = [3, 4, 6, 8][s.low]; for (let k = 0; k < 400 && holes.length < n; k++) { const h = { x: rnd(10, 60), y: rnd(9, 42), born: s.t + holes.length * 60 }; if (holes.every((o) => hypot(o.x - h.x, o.y - h.y) > HR * 2 + 7)) holes.push(h); } const up = holes.map((h, i) => [h.y, i]).sort((p, q) => p[0] - q[0]); goal = up[floor(random() * min(3, up.length))][1]; }, home = () => { e[0] = e[1] = 54; b.x = FW / 2; b.v = 0; trail.length = 0; }; lay();
+      const { fx } = s, X0 = 5, X1 = 65, HR = [4.4, 3.9, 3.6, 3.4, 3.21][s.low], R = 2.2, e = [54, 54], hold = [0, 0], b = { x: FW / 2, v: 0, a: 0 }, trail = []; let holes = [], goal = 0, fall = 0, dead = null, streak = 0;
+      const lay = () => { holes = []; const n = [3, 4, 6, 8, 10][s.low]; for (let k = 0; k < 400 && holes.length < n; k++) { const h = { x: rnd(10, 60), y: rnd(9, 42), born: s.t + holes.length * 60 }; if (holes.every((o) => hypot(o.x - h.x, o.y - h.y) > HR * 2 + 7)) holes.push(h); } const up = holes.map((h, i) => [h.y, i]).sort((p, q) => p[0] - q[0]); goal = up[floor(random() * min(3, up.length))][1]; }, home = () => { e[0] = e[1] = 54; b.x = FW / 2; b.v = 0; trail.length = 0; }; lay();
       const at = (x) => e[0] + ((e[1] - e[0]) * (x - X0)) / (X1 - X0);
       return { b, e, at, HR, get holes() { return holes; }, get goal() { return goal; }, get fall() { return fall; },
         step(q) {
           if (fall) { if (s.t > fall) { fall = 0; if (dead === goal) lay(); home(); } return; }
-          for (const r of [0, 1]) { hold[r] = s.in[r].dir ? hold[r] + q : 0; const to = clamp(e[r] + s.in[r].dir * [14, 17, 19, 21][s.lv[r]] * (1 + min(1.3, hold[r] * 1.1)) * q, 5, 55); if (abs(to - e[1 - r]) <= 17 || abs(to - e[1 - r]) < abs(e[r] - e[1 - r])) e[r] = to; }
-          const tilt = (e[1] - e[0]) / (X1 - X0); b.v += tilt * [85, 100, 115, 125][s.low] * q; b.v *= 1 - 0.7 * q; b.x += b.v * q; b.a += (b.v * q) / R; if (b.x < X0 + R || b.x > X1 - R) { b.x = clamp(b.x, X0 + R, X1 - R); if (abs(b.v) > 8) { s.tone(260); fx.shake(0.6); } b.v *= -0.45; }
+          for (const r of [0, 1]) { hold[r] = s.in[r].dir ? hold[r] + q : 0; const to = clamp(e[r] + s.in[r].dir * [14, 17, 19, 21, 23][s.lv[r]] * (1 + min(1.3, hold[r] * 1.1)) * q, 5, 55); if (abs(to - e[1 - r]) <= 17 || abs(to - e[1 - r]) < abs(e[r] - e[1 - r])) e[r] = to; }
+          const tilt = (e[1] - e[0]) / (X1 - X0); b.v += tilt * [85, 100, 115, 125, 135][s.low] * q; b.v *= 1 - 0.7 * q; b.x += b.v * q; b.a += (b.v * q) / R; if (b.x < X0 + R || b.x > X1 - R) { b.x = clamp(b.x, X0 + R, X1 - R); if (abs(b.v) > 8) { s.tone(260); fx.shake(0.6); } b.v *= -0.45; }
           const y = at(b.x) - R - 0.8; trail.unshift([b.x, y]); if (trail.length > 9) trail.pop(); const i = holes.findIndex((h, n) => hypot(h.x - b.x, h.y - y) < HR * (n === goal ? 0.95 : 0.55)); if (i >= 0) { const h = holes[i]; dead = i; b.x = h.x; fall = s.t + (i === goal ? 650 : 800); if (i === goal) { streak++; fx.burst(h.x, h.y, ['#ffd23e', '#5ff0ff', '#ff5fb0', '#fff'], 40, 70); fx.ring(h.x, h.y, '#fff', 26); fx.shake(1.5); s.add(h.x, h.y, streak > 1 ? `${streak} in Folge!` : 'Drin!'); } else { streak = 0; s.bad(h.x, h.y, 'Falsches Loch!'); } }
         },
         draw(c, v) { // Flipperautomat mit Neonrand
@@ -180,7 +183,7 @@ export const KOOP = [
         } };
     },
     bot(s, g, r) {
-      think(s, r, [200, 160, 130, 110][s.lv[r]], () => {
+      think(s, r, [200, 160, 130, 110, 93][s.lv[r]], () => {
         const { b, e, holes, HR } = g, h = holes[g.goal], y = g.at(b.x) - 2.6, N = 5, block = (x, v) => holes.some((o, i) => i !== g.goal && hypot(o.x - x, o.y - v) < HR + 2.6);
         // kurzer Weg über ein Raster an den Fallen vorbei
         const key = (i, j) => j * 13 + i, sx = clamp(Math.round((b.x - 5) / N), 0, 12), sy = clamp(Math.round(y / N), 0, 11), gx = clamp(Math.round((h.x - 5) / N), 0, 12), gy = clamp(Math.round(h.y / N), 0, 11), from = { [key(gx, gy)]: -1 }, q = [[gx, gy]];
@@ -189,17 +192,17 @@ export const KOOP = [
       });
     } },
 
-  { id: 'geister', name: 'Geisterlicht', how: 'Findet die Geister im Spukschloss und fangt sie. Goldene zählen dreifach. Die Kätzchen bitte nicht!', secs: [55, 52, 50, 48], goal: [28, 38, 42, 44],
+  { id: 'geister', name: 'Geisterlicht', how: 'Findet die Geister im Spukschloss und fangt sie. Goldene zählen dreifach. Die Kätzchen bitte nicht!', secs: [55, 52, 50, 48, 48], goal: [28, 38, 42, 44, 44],
     roles: [{ name: 'Lampe', ctrl: 'zug', how: 'Zieh nach links und rechts und leuchte die Geister an. Ihre Augen blitzen im Dunkeln.' }, { name: 'Netz', ctrl: 'knopf', how: 'Tippe, wenn ein Geist im Licht ist. Mehrere auf einmal bringen Extrapunkte. Ist ein Kätzchen im Licht, warte!' }],
     make(s) {
-      const [A, B] = s.lv, { fx } = s, W = [11, 9.5, 8.5, 7.5][A], list = [], net = { at: -1e9, ready: 0, hit: false }; let x = FW / 2, next = 0, still = 0, combo = 0, last = 0, bolt = 3000;
-      const spawn = () => { const cat = random() < [0.12, 0.2, 0.26, 0.3][B] && list.some((o) => !o.cat), gold = !cat && random() < 0.1; let u = rnd(8, 62); for (let k = 0; k < 20 && abs(u - x) < W + 5; k++) u = rnd(8, 62); list.push({ cat, gold, x: u, y: rnd(14, 46), v: rnd(4, [8, 13, 18, 22][A]) * pick([-1, 1]) * (gold ? 1.5 : 1), p: rnd(0, TAU), born: s.t, life: cat ? 6000 : 11000 }); };
+      const [A, B] = s.lv, { fx } = s, W = [11, 9.5, 8.5, 7.5, 6.8][A], list = [], net = { at: -1e9, ready: 0, hit: false }; let x = FW / 2, next = 0, still = 0, combo = 0, last = 0, bolt = 3000;
+      const spawn = () => { const cat = random() < [0.12, 0.2, 0.26, 0.3, 0.34][B] && list.some((o) => !o.cat), gold = !cat && random() < 0.1; let u = rnd(8, 62); for (let k = 0; k < 20 && abs(u - x) < W + 5; k++) u = rnd(8, 62); list.push({ cat, gold, x: u, y: rnd(14, 46), v: rnd(4, [8, 13, 18, 22, 26][A]) * pick([-1, 1]) * (gold ? 1.5 : 1), p: rnd(0, TAU), born: s.t, life: cat ? 6000 : 11000 }); };
       // Vor einer stehenden Lampe drehen Geister um, sie muss also wirklich suchen
       return { list, net, W, get x() { return x; },
         step(q) {
-          const go = (6 + s.in[0].x * (FW - 12) - x) * min(1, 22 * q); x += go; still = abs(go) > 0.05 ? 0 : still + q; if (s.t > next && list.length < 6) { next = s.t + [900, 750, 620, 520][s.low]; spawn(); } if (s.t > bolt + 500) bolt = s.t + rnd(5000, 9000);
+          const go = (6 + s.in[0].x * (FW - 12) - x) * min(1, 22 * q); x += go; still = abs(go) > 0.05 ? 0 : still + q; if (s.t > next && list.length < 6) { next = s.t + [900, 750, 620, 520, 436][s.low]; spawn(); } if (s.t > bolt + 500) bolt = s.t + rnd(5000, 9000);
           for (let i = list.length; i--;) { const o = list[i], lit = abs(o.x - x) < W; if (still > 0.4 && !o.cat && !lit && abs(o.x - x) < W + 3 && sign(o.v) === sign(x - o.x)) o.v *= -1; o.x += o.v * q * (lit && !o.cat ? 0.35 : 1); if (o.x < 6 || o.x > FW - 6) { o.x = clamp(o.x, 6, FW - 6); o.v *= -1; } if (s.t - o.born > o.life) list.splice(i, 1); }
-          const k = s.in[1]; if (k.taps) { k.taps = 0; if (s.t > net.ready) { net.at = s.t; net.ready = s.t + [220, 280, 330, 360][B]; const got = list.filter((o) => abs(o.x - x) < W); if (!got.length) { s.tone(220); combo = 0; } else if (got.some((o) => o.cat)) { const o = got.find((v) => v.cat); if (B) s.score = max(0, s.score - 1); combo = 0; s.bad(o.x, o.y, B ? 'Miau! −1' : 'Miau!'); net.ready = s.t + 800; list.splice(list.indexOf(o), 1); } else { combo = s.t - last < 2500 ? combo + 1 : 1; last = s.t; fx.shake(0.6 + got.length * 0.5); got.forEach((o, i) => { const n = (o.gold ? 3 : 1) + (i ? 1 : 0); fx.burst(o.x, o.y, o.gold ? ['#ffd23e', '#fff'] : ['#bfe9ff', '#7fd8ff', '#fff'], 20, 55, -20); fx.ring(o.x, o.y, '#fff', 12); s.add(o.x, o.y, got.length > 1 && i ? `Doppelt! +${n}` : `+${n}`, n); list.splice(list.indexOf(o), 1); }); if (combo > 2) s.say(x, 12, `${combo}er-Serie!`); } } }
+          const k = s.in[1]; if (k.taps) { k.taps = 0; if (s.t > net.ready) { net.at = s.t; net.ready = s.t + [220, 280, 330, 360, 390][B]; const got = list.filter((o) => abs(o.x - x) < W); if (!got.length) { s.tone(220); combo = 0; } else if (got.some((o) => o.cat)) { const o = got.find((v) => v.cat); if (B) s.score = max(0, s.score - 1); combo = 0; s.bad(o.x, o.y, B ? 'Miau! −1' : 'Miau!'); net.ready = s.t + 800; list.splice(list.indexOf(o), 1); } else { combo = s.t - last < 2500 ? combo + 1 : 1; last = s.t; fx.shake(0.6 + got.length * 0.5); got.forEach((o, i) => { const n = (o.gold ? 3 : 1) + (i ? 1 : 0); fx.burst(o.x, o.y, o.gold ? ['#ffd23e', '#fff'] : ['#bfe9ff', '#7fd8ff', '#fff'], 20, 55, -20); fx.ring(o.x, o.y, '#fff', 12); s.add(o.x, o.y, got.length > 1 && i ? `Doppelt! +${n}` : `+${n}`, n); list.splice(list.indexOf(o), 1); }); if (combo > 2) s.say(x, 12, `${combo}er-Serie!`); } } }
         },
         draw(c, v) {
           const fl = s.t > bolt && s.t < bolt + 420 && floor((s.t - bolt) / 70) % 2 === 0; fill(c, v, fl ? '#6d6bb8' : '#0e0a2a', fl ? '#8f7fd0' : '#2a1550'); circle(c, v.l + v.w * 0.8, 9, 6, '#f4edc4'); circle(c, v.l + v.w * 0.8 + 2, 8, 5, fl ? '#6d6bb8' : '#120d30'); const F1 = fl ? '#2d2468' : '#19123c', F2 = fl ? '#3a2f7c' : '#231a4e';
@@ -216,14 +219,14 @@ export const KOOP = [
       think(s, 1, LAG[s.lv[1]], () => { const got = list.filter((o) => abs(o.x - x) < W); if (got.length && !got.some((o) => o.cat) && s.t > net.ready) s.in[1].taps++; });
     } },
 
-  { id: 'kran', name: 'Turmbau', how: 'Baut mit dem Kran einen Turm bis über die Wolken. Wer genau trifft, bekommt Extrapunkte!', secs: [66, 62, 60, 58], goal: [8, 13, 19, 22],
+  { id: 'kran', name: 'Turmbau', how: 'Baut mit dem Kran einen Turm bis über die Wolken. Wer genau trifft, bekommt Extrapunkte!', secs: [66, 62, 60, 58, 58], goal: [8, 13, 19, 22, 22],
     roles: [{ name: 'Kran', ctrl: 'lr', how: 'Halte links oder rechts und fahr das Stockwerk über den Turm.' }, { name: 'Loslassen', ctrl: 'knopf', how: 'Tippe, wenn das Stockwerk genau über dem Turm schaukelt.' }],
     make(s) {
-      const [A, B] = s.lv, { fx } = s, BW = [19, 17, 15.5, 14.5][s.low], BH = 8, tower = [], SW = [5, 7, 8.5, 10][B], F = ['#ff5f6d', '#3f8cff', '#ffc93c', '#2fc985', '#9a6cff', '#ff8c3a']; let tx = 12, tv = 0, box1 = null, ready = 0, cam = 0, base = rnd(26, 44), col = 0, swing = 0, streak = 0, wob = 0;
-      const topY = () => FH - 5 - tower.length * BH, hang = () => { const a = sin(s.t / [780, 620, 520, 450][B]) * SW + swing; return { x: tx + a, y: 16 + cam, a }; }, aim = () => (tower.length ? tower[tower.length - 1].x : base);
+      const [A, B] = s.lv, { fx } = s, BW = [19, 17, 15.5, 14.5, 13.56][s.low], BH = 8, tower = [], SW = [5, 7, 8.5, 10, 11.5][B], F = ['#ff5f6d', '#3f8cff', '#ffc93c', '#2fc985', '#9a6cff', '#ff8c3a']; let tx = 12, tv = 0, box1 = null, ready = 0, cam = 0, base = rnd(26, 44), col = 0, swing = 0, streak = 0, wob = 0;
+      const topY = () => FH - 5 - tower.length * BH, hang = () => { const a = sin(s.t / [780, 620, 520, 450, 389][B]) * SW + swing; return { x: tx + a, y: 16 + cam, a }; }, aim = () => (tower.length ? tower[tower.length - 1].x : base);
       return { hang, aim, BW, SW, get tx() { return tx; }, get tv() { return tv; }, get free() { return !box1 && s.t > ready; }, get drop() { return (topY() - BH - (16 + cam)) || 0; },
         step(q) {
-          tv += (s.in[0].dir * [28, 34, 40, 44][A] - tv) * min(1, 6 * q); swing += (-tv * 0.1 - swing) * min(1, 4 * q); tx = clamp(tx + tv * q, 8, FW - 8); cam += (min(0, topY() - 40) - cam) * min(1, 5 * q); wob *= exp(-q * 2.5);
+          tv += (s.in[0].dir * [28, 34, 40, 44, 48][A] - tv) * min(1, 6 * q); swing += (-tv * 0.1 - swing) * min(1, 4 * q); tx = clamp(tx + tv * q, 8, FW - 8); cam += (min(0, topY() - 40) - cam) * min(1, 5 * q); wob *= exp(-q * 2.5);
           const k = s.in[1]; if (k.taps) { k.taps = 0; if (!box1 && s.t > ready) { const h = hang(); box1 = { x: h.x, y: h.y, v: 20, f: F[col % F.length], a: 0 }; s.tone(420); } }
           if (box1) { const o = box1; o.v += 260 * q; o.y += o.v * q; if (o.out) { o.x += o.out * 22 * q; o.a += o.out * 5 * q; if (o.y > topY() + 60) { box1 = null; ready = s.t + 100; } return; }
             const y = topY() - BH / 2; if (o.y >= y) { const d = o.x - aim(), room = tower.length ? BW * 0.62 : BW * 0.7; if (abs(d) < room) { const close = abs(d) < BW * 0.13; if (close && tower.length) o.x = aim(); o.y = y; tower.push({ x: o.x, f: o.f, at: s.t, n: col }); streak = close ? streak + 1 : 0; wob = close ? 0.5 : 1.6; fx.burst(o.x - BW / 2, y + BH / 2 - cam, '#fff', 7, 34); fx.burst(o.x + BW / 2, y + BH / 2 - cam, '#fff', 7, 34); fx.shake(close ? 0.8 : 1.4); if (close) { fx.ring(o.x, y - cam, '#ffd23e', 22); s.tone(700 + streak * 70); } box1 = null; col++; ready = s.t + 140; s.add(o.x, y - cam - 6, close ? (streak > 1 ? `Perfekt x${streak}! +2` : 'Perfekt! +2') : '+1', close ? 2 : 1); } else { o.out = sign(d); o.v = 10; streak = 0; s.bad(o.x, y - cam - 4, 'Daneben!'); } } }
@@ -240,6 +243,6 @@ export const KOOP = [
     },
     bot(s, g, r) {
       if (r === 0) return think(s, 0, LAG[s.lv[0]] * 0.6, () => { const d = g.aim() - g.tx - g.tv * 0.22; s.in[0].dir = abs(d) < 1.6 ? 0 : sign(d); });
-      think(s, 1, [90, 70, 55, 45][s.lv[1]], (m) => { const x = g.hang().x + (random() - 0.5) * [6, 5, 4, 3.5][s.lv[1]]; if (g.free && abs(x - g.aim()) < g.BW * 0.24 && abs(g.tv) < 12 && s.t > (m.wait ?? 0)) { s.in[1].taps++; m.wait = s.t + 500; } });
+      think(s, 1, [90, 70, 55, 45, 37][s.lv[1]], (m) => { const x = g.hang().x + (random() - 0.5) * [6, 5, 4, 3.5, 3.06][s.lv[1]]; if (g.free && abs(x - g.aim()) < g.BW * 0.24 && abs(g.tv) < 12 && s.t > (m.wait ?? 0)) { s.in[1].taps++; m.wait = s.t + 500; } });
     } },
 ].map((g) => ({ ...g, koop: true }));
