@@ -14,6 +14,7 @@ Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit H
 - `modern.js`: zehn moderne Minispiele mit 3D-Grafik
 - `games.js`, `arcade.js`: je 20 Minispiele (`secs` und `goal` je Spiel, `shared` = gemeinsames Feld, `most` = mehr Punkte gewinnt)
 - `ausbruch.js`: Ausbruch aus dem Gefängnis mit zufälligem Grundriss und fünf Varianten
+- `laute.js`: Geräusche wie das Niesen beim Ausbruch
 - `stimme.js`, `stimmspiele.js`: Mikrofon, Lautstärke und die Wörter „links“ und „rechts“, alles auf dem Gerät, und die Spiele damit
 - `runde.js`, `runde2.js`: 20 Spiele für zwei bis vier Personen gleichzeitig und zwei Stimmspiele reihum (`playAll`)
 - `koop.js`: fünf Koop-Spiele, zwei Personen mit verschiedenen Aufgaben und einem Ziel (`koopView`), allein übernimmt Emil die andere Aufgabe

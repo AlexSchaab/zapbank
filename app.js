@@ -4,12 +4,13 @@ import { drawEmil } from './games.js';
 import { along, drawEdge, geometry, turned } from './rand.js';
 import { guess, openMic } from './stimme.js';
 import { RUFE, RUNDE, padsFor, playAll as startAll, seatsFor } from './runde.js';
+import { sneeze, toot } from './laute.js';
 import { GAMES, CALM, ARCADE, MODERN, PHYSIK, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA, LEVELS, levelOf, play as startPlay, wide, IMPOSSIBLE } from './play.js';
 import { ladderOf } from './stimmspiele.js';
 import { opening } from './auftakt.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 41; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 42; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -95,7 +96,8 @@ function croak(f) {
 function speak(text) {
   try { const s = new SpeechSynthesisUtterance(text); s.lang = 'de-DE'; s.rate = 0.95; speechSynthesis.cancel(); speechSynthesis.speak(s); } catch { /* ohne Stimme weiter */ }
 }
-const sound = (v, kind) => (kind === 'quak' ? croak(v) : kind === 'say' ? speak(v) : beep(v));
+const noise = (make) => { try { wakeSound(); const g = audio.createGain(); g.gain.value = 0.8; g.connect(audio.destination); make(audio, g, audio.currentTime + 0.02); } catch { /* ohne Ton weiter */ } };
+const sound = (v, kind) => (kind === 'quak' ? croak(v) : kind === 'hatschi' ? noise(sneeze) : kind === 'pups' ? noise(toot) : kind === 'say' ? speak(v) : beep(v));
 // Während der Partie bleibt der Bildschirm an, er ist aber der größte Verbraucher. Fasst fünf Minuten lang niemand das Gerät an, darf es einschlafen.
 let lock = null, idle, asking = false;
 async function stayAwake() {

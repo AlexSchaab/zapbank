@@ -55,7 +55,7 @@ export const AUSBRUCH = {
     const floorTraps = bag.filter((z) => ['falltuer', 'banane', 'aufzug'].includes(z)).map((z, i) => ({ z, k: spot[i], used: false })).filter((o) => o.k !== undefined);
     const badKey = has('schoko') ? pick(keys) : -1, badCrate = has('kiste') ? pick(crates) : -1, sneeze = has('niesen') ? rnd(9000, 26000) : 1e9; let sneezed = false, thief = has('taube') ? 0 : 1e9, eaten = false, boxed = false, zonk = null, slip = null, hurry = 0; const jingle = [];
     // Dö, dö, dö, döööö
-    const bad = (z, more = {}) => { zonk = { z, text: pick(WORDS[z]), at: a.t, x: me.x, y: me.y, ...more }; stun = a.t + (more.ms ?? 1700); aim = null; if (z !== 'banane') fresh = false; [[0, 311], [230, 294], [460, 277], [690, 262], [820, 247], [950, 233]].forEach(([w, f]) => jingle.push([a.t + w, f])); };
+    const bad = (z, more = {}) => { zonk = { z, text: pick(WORDS[z]), at: a.t, x: me.x, y: me.y, ...more }; stun = a.t + (more.ms ?? 1700); aim = null; if (z !== 'banane') fresh = false; [[0, 311], [230, 294], [460, 277], [690, 262], [820, 247], [950, 233]].forEach(([w, f]) => jingle.push([a.t + w + (more.wait || 0), f])); };
     const elsewhere = (o) => { const d = flood(cell(me.x, me.y)), l = blank.filter((k) => !keys.includes(k) && !floorTraps.some((f) => f.k === k && !f.used)), m = pick(l.filter((k) => d[k] > 2)) ?? pick(l); if (m === undefined) return false; keys[keys.indexOf(o)] = m; got.delete(o); a.score = got.size; return true; };
     const caught = (text) => { alarm = 0; if (lives-- <= 0) return a.lose(text); stun = a.t + 1300; aim = null; fresh = false; slip = null; [me.x, me.y] = mid(start); a.tone(180); a.say(`${text} Zurück in die Zelle`); };
     // Nach dem Erwischen oder einem Sturz zählt erst ein neuer Fingertipp, sonst läuft Emil gleich wieder an dieselbe Stelle
@@ -93,7 +93,7 @@ export const AUSBRUCH = {
           const runs = DIR.map(([dx, dy], d) => { const l = []; for (let m = k; l.length < 4 && open[m][d]; ) { m += dx + dy * C; l.push(m); } return l; }).sort((p, q) => q.length - p.length).slice(0, 2); slip = pick(runs.filter((l) => l.length)); return bad('banane', { ms: 900 });
         }
         if (hidden && k === badCrate && !boxed) { boxed = true; return bad('kiste', { then: () => caught('Erwischt!') }); }
-        if (!sneezed && a.t > sneeze) { sneezed = true; hurry = a.t + 1700 + 4500; for (const g of guards) Object.assign(g, { goal: k, rest: 0, next: null }); return bad('niesen'); }
+        if (!sneezed && a.t > sneeze) { sneezed = true; hurry = a.t + 1700 + 4500; for (const g of guards) Object.assign(g, { goal: k, rest: 0, next: null }); const loud = pick([0, 0, 1]); a.tone(0, loud ? 'pups' : 'hatschi'); return bad('niesen', { text: WORDS.niesen[loud], wait: 1400 }); }
         if (got.size && !thief) thief = a.t + rnd(1500, 5500);
         if (got.size && a.t > thief) { thief = 1e9; if (elsewhere(pick([...got]))) return bad('taube'); }
         for (const g of guards) {
