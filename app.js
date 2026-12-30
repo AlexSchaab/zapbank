@@ -8,10 +8,10 @@ import { sneeze, toot } from './laute.js';
 import { GAMES, CALM, ARCADE, MODERN, PHYSIK, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA, LEVELS, levelOf, play as startPlay, wide, IMPOSSIBLE } from './play.js';
 import { ladderOf } from './stimmspiele.js';
 import { opening } from './auftakt.js';
-import { drawSig, enough, flyAway, matches, signPad, valid } from './scheck.js';
+import { LIMIT, distance, drawSig, enough, flyAway, matches, signPad, valid } from './scheck.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 44; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 45; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, CARDS, EXTRA, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -119,7 +119,7 @@ function start() {
     game && btn('Weiterspielen', table, 'dark'),
     btn('Neues Spiel', setup, game ? '' : 'dark'),
     btn('119 Minispiele üben', practice),
-    btn('Karten testen', cardTest), fresh && fits() && btn(`Version ${fresh.version} laden`, () => update(false)), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
+    btn('Karten und Unterschrift testen', cardTest), fresh && fits() && btn(`Version ${fresh.version} laden`, () => update(false)), el('small', { className: 'about' }, 'Fanprojekt, nicht mit Hasbro verbunden · ', el('b', {}, `Version ${VERSION}`)), !fresh && search && btn('Nach Updates suchen', search, 'small'))));
   const q = Math.min(devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d');
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
   const k = h / 130;
@@ -468,9 +468,10 @@ function askSignature(name, color) {
     const close = (v) => { box.remove(); ok(v); }; document.body.append(box);
   });
 }
+const YOUNG = 1.35; // so viel großzügiger ist der Vergleich bei Kindern
 function askCheque({ expect, title, cost }) {
   return new Promise((ok) => {
-    const p = player(game, expect), young = levelOf(p.age) < 2 ? 1.35 : 1; let tries = 0, busy = false;
+    const p = player(game, expect), young = levelOf(p.age) < 2 ? YOUNG : 1; let tries = 0, busy = false;
     const say = el('p', { role: 'status' }, 'Unterschreib wie beim Einrichten. Es muss nur grob passen.'), pad = signPad({ turn: seatOf(p)?.side ?? 0, onChange: (s) => { give.disabled = busy || !enough(s); } });
     const paid = async () => { if (busy) return; busy = true; pad.lock(); box.classList.add('sent'); beep(330, 440); setTimeout(() => beep(520, 660, 780, 1040), 700); await flyAway(paper); ok(true); };
     const give = btn('Scheck abgeben', () => {
@@ -518,6 +519,7 @@ function cardTest() {
       const t = `ZapBank-Kartentest, ${innerWidth}x${innerHeight} @${devicePixelRatio}, ${scale.toFixed(2)} px/mm\n${score.textContent}\n${last.join('\n')}`;
       try { await navigator.clipboard.writeText(t); toast('Kopiert'); } catch { toast('Kopieren ging nicht'); }
     }),
+    btn('Unterschrift testen', () => leave(signTest)),
     btn('Fertig', () => leave(start)));
   const note = (t) => { last.push(t + ': ' + best.map((p) => `${Math.round(p.x)}/${Math.round(p.y)}`).join(' ')); last = last.slice(-30); draw(); };
   reader = new CardReader({
@@ -526,6 +528,27 @@ function cardTest() {
     onCard: (card) => { seen[card]++; beep(520, 780); ui.hint.textContent = `Erkannt: ${COLORS[card].name}`; note(COLORS[card].name); },
   });
   draw();
+}
+
+// Unterschrift testen: einmal hinterlegen, dann so oft wie gewünscht vergleichen. Berührt keine Partie und speichert nichts.
+function signTest() {
+  let stored = null, last = null, good = 0, all = 0, busy = false;
+  const title = el('h2'), say = el('p', { role: 'status' }), score = P(''), model = el('canvas', { className: 'model', ariaLabel: 'Hinterlegte Unterschrift' });
+  const pad = signPad({ onChange: (s) => { go.disabled = busy || !enough(s); } }), paper = cheque('rot', pad, 'Nur ein Test, es wird nichts bezahlt', 1000);
+  const go = btn('', () => {
+    if (busy) return; const sig = pad.sig;
+    if (!stored) { stored = sig; pad.clear(); beep(520); return draw('Gespeichert. Jetzt unterschreib noch einmal, so wie später beim Bezahlen.'); }
+    const d = distance(stored, sig), like = Math.max(0, Math.round(100 - (d / LIMIT) * 50)), ok = d < LIMIT, child = d < LIMIT * YOUNG; all++; last = sig; if (ok) good++; // 50 Prozent sind genau die Grenze
+    pad.clear(); beep(...(ok ? [520, 780] : [200, 150])); draw(`${ok ? 'Passt!' : 'Passt nicht.'} Ähnlichkeit ${like} Prozent, nötig sind mehr als 50.${!ok && child ? ' Bei einem Kind bis 8 Jahre hätte es gereicht.' : ''}`, ok ? 'good' : 'wrong');
+  }, 'main', { disabled: true });
+  const fly = btn('Scheck fliegen lassen', async () => { if (busy) return; busy = true; pad.lock(); app.firstChild.classList.add('sent'); beep(330, 440, 520, 660); await flyAway(paper); if (paper.isConnected) signTest(); }, '');
+  const anew = btn('Andere Unterschrift', () => { if (!busy) signTest(); }, 'ghost');
+  const draw = (text, cls = '') => {
+    title.textContent = stored ? 'Unterschreib noch einmal' : 'Unterschrift testen'; go.textContent = stored ? 'Vergleichen' : 'Als Vorlage speichern'; say.textContent = text; say.className = cls; model.hidden = anew.hidden = fly.hidden = !stored; score.textContent = all ? `${good} von ${all} haben gepasst. Unten: blau die Vorlage, pink dein letzter Versuch.` : ''; score.hidden = !all;
+    if (stored) { model.width = 360; model.height = 120; const c = model.getContext('2d'); drawSig(c, stored, 360, '#1b2a6b', 5); if (last) drawSig(c, last, 360, '#e0559b', 4); } // Blau die Vorlage, pink der letzte Versuch
+  };
+  show(el('section', { className: 'screen sheet', style: paint('rot') }, el('div', {}, title, paper, say, score, go, el('div', { className: 'pair' }, btn('Noch einmal', () => { if (!busy) pad.clear(); }, 'ghost'), btn('Zurück', () => { if (!busy) cardTest(); }, 'ghost')), el('div', { className: 'pair' }, anew, fly), model)));
+  draw('So unterschreiben Rot und Türkis im 6-Spieler-Modus. Schreib zuerst deine Vorlage.');
 }
 
 // ---- Zug ----
