@@ -131,7 +131,7 @@ export const CALM = [
       };
     } },
 
-  { id: 'pilzkorb', name: 'Pilzkorb', how: 'Schiebe den Korb und fang die roten Pilze. Die grünen sind faul!', secs: [30, 26, 24, 22, 22], goal: [8, 11, 14, 15, 20],
+  { id: 'pilzkorb', name: 'Pilzkorb', how: 'Schiebe den Korb und fang die roten Pilze. Die grünen sind faul!', secs: [30, 26, 24, 22, 22], goal: [8, 11, 14, 15, 22],
     make(a) {
       const L = a.lv, half = [17, 13, 10, 8, 6][L]; let x = 0.5, next = 0; const items = [];
       return {
@@ -288,7 +288,7 @@ export const CALM = [
       };
     } },
 
-  { id: 'maulwurf', name: 'Maulwurfpost', how: 'Tippe die Maulwürfe mit Brief an. Wer schläft, will nicht geweckt werden!', secs: [30, 26, 22, 20, 20], goal: [8, 12, 15, 19, 24],
+  { id: 'maulwurf', name: 'Maulwurfpost', how: 'Tippe die Maulwürfe mit Brief an. Wer schläft, will nicht geweckt werden!', secs: [30, 26, 22, 20, 20], goal: [8, 12, 15, 19, 28],
     make(a) {
       const L = a.lv, n = [4, 6, 6, 9, 12][L], holes = [...Array(n)].map(() => ({ end: 0 })); let next = 300;
       const spots = () => grid(a, n, 0.2, 0.96);

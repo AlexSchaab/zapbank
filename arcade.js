@@ -201,34 +201,34 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'asteroiden', name: 'Asteroidensturm', unit: true, most: true, secs: 45, goal: [14, 22, 32, 42, 52], how: 'Steuere dein Raumschiff mit dem Finger, es schießt von selbst. Große Brocken zerfallen in kleine. Grüne Kapseln geben Dreifachfeuer. Vorsicht, das Ufo wirft Bomben!',
+  { id: 'asteroiden', name: 'Asteroidensturm', unit: true, most: true, secs: 45, goal: [14, 24, 40, 58, 75], how: 'Steuere dein Raumschiff mit dem Finger, es schießt von selbst. Große Brocken zerfallen in kleine. Grüne Kapseln geben Dreifachfeuer. Vorsicht, das Ufo wirft Bomben! Und lass nichts auf die Erde fallen.',
     make(a) {
-      const { c } = a, L = a.lv, fx = sparks(c), rocks = [], shots = []; let ufo = null, ufoAt = L > 1 ? rnd(4000, 7000) : 1e9; const bombs = []; let x = a.w / 2, tx = x, next = 300, fire = 0, triple = 0, hurt = 0, gift = null, giftAt = rnd(7000, 11000); const Y = () => a.h - 12, R = [0, 3.6, 6, 9];
-      const rock = (px, py, z, vx = rnd(-6, 6)) => rocks.push({ x: px, y: py, z, vx, vy: rnd(0.75, 1.25) * [15, 21, 26, 31, 36][L], g: rnd(0, 6), s: rnd(-2, 2), shape: [...Array(9)].map(() => rnd(0.78, 1.12)) });
+      const { c } = a, L = a.lv, fx = sparks(c), rocks = [], shots = [], CITY = [0, 0, 0, 1, 1][L]; let quake = 0; let ufo = null, ufoAt = L > 1 ? rnd(4000, 7000) : 1e9; const bombs = []; let x = a.w / 2, tx = x, next = 300, fire = 0, triple = 0, hurt = 0, gift = null, giftAt = rnd(7000, 11000); const Y = () => a.h - 12, R = [0, 3.6, 6, 9];
+      const rock = (px, py, z, vx = rnd(-6, 6)) => rocks.push({ x: px, y: py, z, vx, vy: rnd(0.75, 1.25) * [15, 21, 26, 31, 36][L], g: rnd(0, 6), s: rnd(-2, 2), hp: z > 1 && random() < [0, 0, 0, 0.14, 0.22][L] ? 2 : 1, shape: [...Array(9)].map(() => rnd(0.78, 1.12)) });
       const steer = (p) => { tx = p.x; };
       return {
-        down: steer, move: steer,
+        state: () => ({ rocks, bombs, shots, ufo, gift, x, y: Y(), R, go: (v) => { tx = v; } }), down: steer, move: steer,
         step(dt) {
           const q = dt / 1000, y = Y(); fx.step(dt); x = clamp(x + clamp(tx - x, -170 * q, 170 * q), 5, a.w - 5);
-          if (a.t > next) { rock(rnd(8, a.w - 8), a.top - 8, L ? int(1, 3) : int(2, 3)); next = a.t + ([1100, 850, 620, 460, 341][L] * 100) / max(100, a.w); }
+          if (a.t > next) { rock(rnd(8, a.w - 8), a.top - 8, L ? int(1, 3) : int(2, 3)); next = a.t + ([1100, 850, 620, 560, 480][L] * 100) / max(100, a.w); }
           if (a.t > fire) { for (const vx of a.t < triple ? [-26, 0, 26] : [0]) shots.push({ x, y: y - 5, vx }); fire = a.t + [210, 230, 240, 240, 240][L]; }
           if (a.t > giftAt) { gift = { x: rnd(10, a.w - 10), y: a.top }; giftAt = a.t + rnd(12000, 17000); }
           if (gift) { gift.y += 22 * q; if (hypot(gift.x - x, gift.y - y) < 8) { triple = a.t + 6000; gift = null; a.tone(980); } else if (gift.y > a.h + 5) gift = null; }
           if (a.t > ufoAt) { const s = pick([-1, 1]); ufo = { x: s > 0 ? -8 : a.w + 8, y: a.top + rnd(8, 18), s, hp: [0, 0, 2, 3, 4][L], drop: a.t + 700 }; ufoAt = 1e9; a.tone(360); }
           if (ufo) { ufo.x += ufo.s * [0, 0, 20, 24, 28][L] * q; if (a.t > ufo.drop) { bombs.push({ x: ufo.x, y: ufo.y + 3, vx: clamp((x - ufo.x) * 0.5, -22, 22) }); ufo.drop = a.t + [0, 0, 1100, 850, 650][L]; } if (ufo.x < -12 || ufo.x > a.w + 12) { ufo = null; ufoAt = a.t + rnd(...[[0, 0], [0, 0], [6000, 9000], [4000, 6500], [2500, 4500]][L]); } }
-          for (let i = bombs.length; i--;) { const b = bombs[i]; b.x += b.vx * q; b.y += 40 * q; if (b.y > a.h + 4) bombs.splice(i, 1); else if (a.t > hurt && hypot(b.x - x, b.y - y) < 5.5) { bombs.splice(i, 1); hurt = a.t + 1600; fx.burst(x, y, '#ff5a3c', 26, 60); a.add(-2, x, y - 8); } }
-          for (let i = shots.length; i--;) { const b = shots[i]; b.y -= 130 * q; b.x += b.vx * q; if (b.y < a.top) { shots.splice(i, 1); continue; } if (ufo && hypot(ufo.x - b.x, (ufo.y - b.y) * 1.6) < 8) { shots.splice(i, 1); fx.burst(b.x, b.y, '#5ee08a', 6); if (--ufo.hp <= 0) { a.add(3, clamp(ufo.x, 10, a.w - 10), ufo.y + 6); fx.burst(ufo.x, ufo.y, '#5ee08a', 30, 60); ufo = null; ufoAt = a.t + rnd(5000, 8000); } continue; } const k = rocks.findIndex((o) => hypot(o.x - b.x, o.y - b.y) < R[o.z] + (L ? 1 : 2.5)); if (k < 0) continue; const o = rocks[k]; rocks.splice(k, 1); shots.splice(i, 1); fx.burst(o.x, o.y, '#ffb36b', 6 + o.z * 4); a.ok(o.x, o.y, true); a.tone(200 + o.z * 40); if (o.z > 1 && L) for (const d of [-1, 1]) rock(o.x + d * 3, o.y, o.z - 1, d * rnd(8, 18)); }
-          for (let i = rocks.length; i--;) { const o = rocks[i]; o.x += o.vx * q; o.y += o.vy * q; o.g += o.s * q; if (o.x < 2 || o.x > a.w - 2) { o.vx *= -1; o.x = clamp(o.x, 2, a.w - 2); } if (o.y > a.h + 10) rocks.splice(i, 1); else if (a.t > hurt && hypot(o.x - x, o.y - y) < R[o.z] + 3) { rocks.splice(i, 1); hurt = a.t + 1600; fx.burst(x, y, '#ff5a3c', 26, 60); a.add(-2, x, y - 8); } }
+          for (let i = bombs.length; i--;) { const b = bombs[i]; if (L > 3) b.vx += clamp((x - b.x) * 1.4, -24, 24) * q; b.x += b.vx * q; b.y += 40 * q; if (b.y > a.h + 4) bombs.splice(i, 1); else if (a.t > hurt && hypot(b.x - x, b.y - y) < 5.5) { bombs.splice(i, 1); hurt = a.t + 1600; fx.burst(x, y, '#ff5a3c', 26, 60); a.add(-2, x, y - 8); } }
+          for (let i = shots.length; i--;) { const b = shots[i]; b.y -= 130 * q; b.x += b.vx * q; if (b.y < a.top) { shots.splice(i, 1); continue; } if (ufo && hypot(ufo.x - b.x, (ufo.y - b.y) * 1.6) < 8) { shots.splice(i, 1); fx.burst(b.x, b.y, '#5ee08a', 6); if (--ufo.hp <= 0) { a.add(3, clamp(ufo.x, 10, a.w - 10), ufo.y + 6); fx.burst(ufo.x, ufo.y, '#5ee08a', 30, 60); ufo = null; ufoAt = a.t + rnd(5000, 8000); } continue; } const k = rocks.findIndex((o) => hypot(o.x - b.x, o.y - b.y) < R[o.z] + (L ? 1 : 2.5)); if (k < 0) continue; const o = rocks[k]; shots.splice(i, 1); if (--o.hp > 0) { fx.burst(b.x, b.y, '#dfe6f2', 4); a.tone(880); continue; } rocks.splice(k, 1); fx.burst(o.x, o.y, '#ffb36b', 6 + o.z * 4); a.ok(o.x, o.y, true); a.tone(200 + o.z * 40); if (o.z > 1 && L) for (const d of [-1, 1]) rock(o.x + d * 3, o.y, o.z - 1, d * rnd(8, 18)); }
+          for (let i = rocks.length; i--;) { const o = rocks[i]; o.x += o.vx * q; o.y += o.vy * q; o.g += o.s * q; if (o.x < 2 || o.x > a.w - 2) { o.vx *= -1; o.x = clamp(o.x, 2, a.w - 2); } if (o.y > a.h + (CITY ? 1 : 10)) { rocks.splice(i, 1); if (CITY && o.z >= 2) { a.add(-CITY, clamp(o.x, 10, a.w - 10), a.h - 16); quake = a.t + 300; fx.burst(o.x, a.h - 3, '#ff8a3c', 22, 55); } } else if (a.t > hurt && hypot(o.x - x, o.y - y) < R[o.z] + 3) { rocks.splice(i, 1); hurt = a.t + 1600; fx.burst(x, y, '#ff5a3c', 26, 60); a.add(-2, x, y - 8); } }
         },
         draw() {
-          night(a, '#070718', '#1c1240'); stars(a, 6); for (const b of shots) glow(c, b.x, b.y, b.x - b.vx * 0.02, b.y + 3, 0.9, a.neon);
-          for (const o of rocks) { c.save(); c.translate(o.x, o.y); c.rotate(o.g); poly(c, o.shape.map((k, i) => [cos((i * TAU) / 9) * R[o.z] * k, sin((i * TAU) / 9) * R[o.z] * k]), '#8b7f96'); circle(c, -R[o.z] * 0.3, -R[o.z] * 0.2, R[o.z] * 0.25, '#6c6178'); circle(c, R[o.z] * 0.35, R[o.z] * 0.3, R[o.z] * 0.18, '#6c6178'); c.restore(); }
+          night(a, '#070718', '#1c1240'); stars(a, 6); if (CITY) { const sh = a.t < quake ? sin(a.t / 14) * 0.8 : 0; oval(c, a.w / 2, a.h + 13 + sh, a.w * 0.66, 18, a.t < quake ? '#a8485a' : '#2f7be0'); for (let i = 0; i < 6; i++) oval(c, a.w * (0.1 + i * 0.165), a.h + 1.5 + abs(i - 2.5) * 1.1 + sh, 7, 1.8, '#4fbf6a'); } for (const b of shots) glow(c, b.x, b.y, b.x - b.vx * 0.02, b.y + 3, 0.9, a.neon);
+          for (const o of rocks) { c.save(); c.translate(o.x, o.y); c.rotate(o.g); poly(c, o.shape.map((k, i) => [cos((i * TAU) / 9) * R[o.z] * k, sin((i * TAU) / 9) * R[o.z] * k]), o.hp > 1 ? '#7f97ad' : '#8b7f96'); circle(c, -R[o.z] * 0.3, -R[o.z] * 0.2, R[o.z] * 0.25, '#6c6178'); circle(c, R[o.z] * 0.35, R[o.z] * 0.3, R[o.z] * 0.18, '#6c6178'); c.restore(); }
           if (ufo) { oval(c, ufo.x, ufo.y - 1.6, 4, 3.4, '#bfeaff'); oval(c, ufo.x, ufo.y, 8.5, 2.7, '#5ee08a'); for (const d of [-5, 0, 5]) circle(c, ufo.x + d, ufo.y + 0.4, 0.8, floor(a.t / 150 + d) % 2 ? '#fff' : '#ff5a6e'); } for (const b of bombs) orb(c, b.x, b.y, 1.7, '#ff5a6e'); if (gift) { orb(c, gift.x, gift.y, 3, '#4be07a'); } fx.draw(); if (a.t < hurt && floor(a.t / 90) % 2) return; const y = Y(); c.globalAlpha = 0.8; poly(c, [[x - 1.8, y + 4], [x + 1.8, y + 4], [x, y + 8 + sin(a.t / 40) * 2]], '#ffb03c'); c.globalAlpha = 1; poly(c, [[x, y - 6], [x + 5.5, y + 5], [x, y + 2.5], [x - 5.5, y + 5]], '#fff'); poly(c, [[x, y - 4], [x + 3, y + 3], [x, y + 1.6], [x - 3, y + 3]], a.neon);
         },
       };
     } },
 
-  { id: 'mauer', name: 'Mauerbrecher', unit: true, most: true, secs: 50, goal: [14, 22, 26, 30, 32], how: 'Halte den Ball mit deinem Brett im Spiel und brich die Mauer. Graue Steine brauchen zwei Treffer, Stahl hält ewig. Sterne bringen einen zweiten Ball, Bomben sprengen die Nachbarn.',
+  { id: 'mauer', name: 'Mauerbrecher', unit: true, most: true, secs: 50, goal: [14, 22, 26, 30, 38], how: 'Halte den Ball mit deinem Brett im Spiel und brich die Mauer. Graue Steine brauchen zwei Treffer, Stahl hält ewig. Sterne bringen einen zweiten Ball, Bomben sprengen die Nachbarn.',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), half = [17, 13, 10, 8, 6][L], N = max(6, Math.round(a.w / 13)), ROWS = 5, K = ['#ff6b6b', '#ffb03c', '#ffe14a', '#5ee08a', '#5ab4ff']; let x = a.w / 2, tx = x, wall, balls, again = 0;
       const build = () => { wall = [...Array(N * ROWS)].map((_, i) => ({ on: true, f: K[floor(i / N)], kind: random() < 0.07 ? 'star' : random() < 0.09 ? 'bomb' : random() < [0, 0.12, 0.25, 0.34, 0.42][L] ? 'stein' : random() < [0, 0, 0.05, 0.09, 0.13][L] ? 'stahl' : '' })); down = 0; }; let down = 0; build();
@@ -236,7 +236,7 @@ export const ARCADE = [
       const cell = () => ({ w: a.w / N, h: min(5.5, (a.h * 0.32) / ROWS), y: a.top + 5 + down }), steer = (p) => { tx = p.x; };
       const crack = (i) => { const o = wall[i]; if (!o?.on) return; if (o.kind === 'stahl') { a.tone(900); return; } if (o.kind === 'stein') { o.kind = 'riss'; a.tone(200); return; } o.on = false; const q = cell(), bx = (i % N + 0.5) * q.w, by = q.y + (floor(i / N) + 0.5) * q.h; fx.burst(bx, by, o.f, 10); a.ok(bx, by, true); if (o.kind === 'star' && balls.length < 4) balls.push({ ...ball(), x: bx, y: by + 6, vy: speed * 0.8, w: 0 }); if (o.kind === 'bomb') { a.tone(120); for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) { const nx = (i % N) + dx, ny = floor(i / N) + dy; if (nx >= 0 && nx < N && ny >= 0 && ny < ROWS) crack(ny * N + nx); } } };
       return {
-        down: steer, move: steer,
+        state: () => ({ balls, half, py: a.h - 8, go: (v) => { tx = v; } }), down: steer, move: steer,
         step(dt) {
           const q = dt / 1000, g = cell(), py = a.h - 8; fx.step(dt); down = min(a.h * 0.28, down + [0, 0, 0.5, 0.8, 1.1][L] * q); x = clamp(x + clamp(tx - x, -260 * q, 260 * q), half, a.w - half);
           for (let i = balls.length; i--;) { const b = balls[i]; if (a.t < b.w) continue; b.x += b.vx * q; b.y += b.vy * q; if (b.x < 2 || b.x > a.w - 2) { b.x = clamp(b.x, 2, a.w - 2); b.vx *= -1; } if (b.y < a.top + 2) { b.y = a.top + 2; b.vy = abs(b.vy); }
@@ -252,49 +252,50 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'mond', name: 'Mondlandung', unit: true, most: true, secs: 60, goal: [3, 4, 5, 6, 6], how: 'Halte gedrückt, dann zündet das Triebwerk und zieht zum Finger hin. Setz sanft auf der gelben Plattform auf!',
+  { id: 'mond', name: 'Mondlandung', unit: true, most: true, secs: 60, goal: [3, 4, 5, 4, 3], how: 'Halte gedrückt, dann zündet das Triebwerk und zieht zum Finger hin. Setz sanft auf der gelben Plattform auf! Oben fährt sie davon, und der Wind schiebt.',
     make(a) {
-      const { c } = a, L = a.lv, fx = sparks(c), G = [11, 15, 19, 23, 27][L], lim = [30, 22, 17, 13, 10][L], pw = [15, 12, 9.5, 8, 6.74][L]; let s, pad, touch = null, wait = 0; const ground = () => a.h - 9;
-      const hills = [...Array(14)].map(() => rnd(1, 9)), start = () => { s = { x: rnd(15, a.w - 15), y: a.top + 8, vx: 0, vy: 0 }; }, move = () => { const o = pad?.x; do pad = { x: rnd(pw + 3, a.w - pw - 3) }; while (o && abs(pad.x - o) < 15); }; move(); start();
+      const { c } = a, L = a.lv, fx = sparks(c), G = [11, 15, 19, 21, 23][L], lim = [30, 22, 17, 13, 10][L], pw = [15, 12, 9.5, 8.5, 7.5][L]; let s, pad, touch = null, wait = 0; const ground = () => a.h - 9;
+      let wind = 0, gust = 0; const hills = [...Array(14)].map(() => rnd(1, 9)), start = () => { s = { x: rnd(15, a.w - 15), y: a.top + 8, vx: 0, vy: 0 }; }, move = () => { const o = pad?.x; do pad = { x: rnd(pw + 3, a.w - pw - 3) }; while (o && abs(pad.x - o) < 15); }; move(); start();
       const hold = (p) => { touch = p; };
       return {
-        down: hold, move(p) { if (touch) touch = p; }, up() { touch = null; },
+        state: () => ({ s, pad, G, lim, pw, wind, g: ground(), wait }), down: hold, move(p) { if (touch) touch = p; }, up() { touch = null; },
         step(dt) {
-          const q = dt / 1000; fx.step(dt); if (wait) { if (a.t > wait) { wait = 0; start(); } return; } s.vy += G * q;
+          const q = dt / 1000; fx.step(dt); if (wait) { if (a.t > wait) { wait = 0; start(); } return; } s.vy += G * q; if (L > 2) { if (a.t > gust) { gust = a.t + rnd(2500, 4500); wind = rnd(-1, 1) * [0, 0, 0, 6, 9][L]; } s.vx += wind * q; pad.v ??= pick([-1, 1]) * [0, 0, 0, 4, 7][L]; pad.x += pad.v * q; if (pad.x < pw + 3 || pad.x > a.w - pw - 3) { pad.x = clamp(pad.x, pw + 3, a.w - pw - 3); pad.v *= -1; } }
           if (touch) { s.vy -= G * 2.3 * q; s.vx += clamp((touch.x - s.x) / 18, -1, 1) * 34 * q; if (random() < 0.5) fx.burst(s.x, s.y + 6, '#ffb03c', 1, 18); } s.vx *= 0.75 ** q; s.x += s.vx * q; s.y += s.vy * q; s.x = clamp(s.x, 4, a.w - 4); if (s.y < a.top + 4) { s.y = a.top + 4; s.vy = max(0, s.vy); }
           if (s.y > ground() - 5) { s.y = ground() - 5; const soft = s.vy < lim && abs(s.vx) < lim, on = abs(s.x - pad.x) < pw; if (soft && on) { a.ok(s.x, s.y - 8); fx.burst(s.x, s.y, '#4be07a', 24); move(); wait = a.t + 700; } else { fx.burst(s.x, s.y, '#ff5a3c', 34, 60); a.say(on ? 'Zu schnell!' : 'Daneben!'); a.tone(150); wait = a.t + 900; s.y = -99; } }
         },
         draw() {
-          night(a, '#05060f', '#232a4d'); stars(a); circle(c, a.w * 0.82, a.top + 14, 7, '#5ab4ff'); circle(c, a.w * 0.82 + 2, a.top + 12, 3, '#5ee08a'); const g = ground(); poly(c, [[0, a.h], [0, g], ...hills.map((h, i) => [((i + 0.5) * a.w) / 14, g + 4 - h]), [a.w, g], [a.w, a.h]], '#5b5f7c'); c.fillStyle = '#8f93ad'; c.fillRect(0, g, a.w, 20); for (let i = 0; i < 9; i++) oval(c, ((i + 0.4) * a.w) / 9, g + 4 + (i % 2) * 3, 3, 1, '#74789a');
+          night(a, '#05060f', '#232a4d'); stars(a); circle(c, a.w * 0.82, a.top + 14, 7, '#5ab4ff'); circle(c, a.w * 0.82 + 2, a.top + 12, 3, '#5ee08a'); if (abs(wind) > 1) for (let i = 0; i < 14; i++) { const u = ((((i * 37 + (a.t / 1000) * wind * 4) % a.w) + a.w) % a.w), v = a.top + 8 + ((i * 23) % (a.h - a.top - 30)); line(c, u, v, u - wind * 0.7, v, 0.5, 'rgba(180,220,255,.35)'); } const g = ground(); poly(c, [[0, a.h], [0, g], ...hills.map((h, i) => [((i + 0.5) * a.w) / 14, g + 4 - h]), [a.w, g], [a.w, a.h]], '#5b5f7c'); c.fillStyle = '#8f93ad'; c.fillRect(0, g, a.w, 20); for (let i = 0; i < 9; i++) oval(c, ((i + 0.4) * a.w) / 9, g + 4 + (i % 2) * 3, 3, 1, '#74789a');
           box(c, pad.x - pw, g - 1.2, pw * 2, 2.4, 1, '#ffd23e'); for (const d of [-1, 1]) circle(c, pad.x + d * pw, g - 1.5, 1, floor(a.t / 300) % 2 ? '#ff5a3c' : '#fff');
           if (s.y > 0) { c.save(); c.translate(s.x, s.y); c.rotate(clamp(s.vx / 90, -0.4, 0.4)); if (touch) poly(c, [[-2, 3], [2, 3], [0, 9 + sin(a.t / 30) * 2]], '#ffb03c'); for (const d of [-1, 1]) line(c, d * 2.5, 2, d * 4.5, 5, 0.8, '#d9d3e0'); box(c, -3.6, -4, 7.2, 7, 2.4, '#fff'); circle(c, 0, -1, 1.8, a.neon); c.restore(); const ok = s.vy < lim && abs(s.vx) < lim; box(c, s.x + 6, s.y - 4, 1.6, 8, 0.6, 'rgba(255,255,255,.2)'); const f = clamp(s.vy / lim / 1.6, 0, 1) * 8; box(c, s.x + 6, s.y + 4 - f, 1.6, f, 0.6, ok ? '#4be07a' : '#ff5a3c'); } fx.draw();
         },
       };
     } },
 
-  { id: 'schlange', name: 'Neonschlange', unit: true, most: true, secs: 50, goal: [6, 9, 13, 17, 21], how: 'Lenk die Schlange mit den Pfeiltasten. Friss die Leuchtperlen und beiß dich nicht selbst!',
+  { id: 'schlange', name: 'Neonschlange', unit: true, most: true, secs: 50, goal: [6, 9, 14, 20, 28], how: 'Lenk die Schlange mit den Pfeiltasten. Friss die Leuchtperlen und beiß dich nicht selbst! Vorsicht bei Felsen, nach dem Fressen kommen neue dazu.',
     make(a) {
-      const { c } = a, L = a.lv, fx = sparks(c), Z = [9, 7.5, 6, 5.2, 4.51][L], H = a.h - a.top, side = a.w > H * 1.15, KEYS = side ? min(50, a.w * 0.36) : min(46, H * 0.4), FW = a.w - (side ? KEYS : 0), FH = H - (side ? 0 : KEYS), NX = floor((FW - 2) / Z), NY = floor((FH - 2) / Z), ox = (FW - NX * Z) / 2, oy = a.top + (FH - NY * Z) / 2, turns = [], pad = side ? keypad(c, FW + KEYS / 2 - 1, a.top + H * 0.56, KEYS / 2 - 1, a.neon) : keypad(c, a.w / 2, a.top + FH + KEYS / 2 - 0.5, KEYS / 2 - 1, a.neon); let body, d, food, next = 0, dead = 0;
-      const put = () => { do food = [int(0, NX - 1), int(0, NY - 1)]; while (body.some(([x, y]) => x === food[0] && y === food[1])); }, reset = () => { const y = floor(NY / 2); body = [[3, y], [2, y], [1, y]]; d = [1, 0]; turns.length = 0; put(); }; reset();
+      const { c } = a, L = a.lv, fx = sparks(c), Z = [9, 7.5, 6, 5.2, 4.51][L], H = a.h - a.top, side = a.w > H * 1.15, KEYS = side ? min(50, a.w * 0.36) : min(46, H * 0.4), FW = a.w - (side ? KEYS : 0), FH = H - (side ? 0 : KEYS), NX = floor((FW - 2) / Z), NY = floor((FH - 2) / Z), ox = (FW - NX * Z) / 2, oy = a.top + (FH - NY * Z) / 2, turns = [], pad = side ? keypad(c, FW + KEYS / 2 - 1, a.top + H * 0.56, KEYS / 2 - 1, a.neon) : keypad(c, a.w / 2, a.top + FH + KEYS / 2 - 0.5, KEYS / 2 - 1, a.neon); const stones = []; let body, d, food, next = 0, dead = 0; const free = (x, y) => !stones.some(([p, q]) => p === x && q === y), stone = () => { for (let i = 0; i < 40; i++) { const p = [int(1, NX - 2), int(1, NY - 2)], [hx, hy] = body[0]; if (free(...p) && abs(p[0] - hx) + abs(p[1] - hy) > 6 && abs(p[1] - floor(NY / 2)) > 1 && !body.some(([x, y]) => x === p[0] && y === p[1]) && (p[0] !== food[0] || p[1] !== food[1]) && !stones.some(([x, y]) => abs(x - p[0]) < 2 && abs(y - p[1]) < 2)) { stones.push(p); return; } } };
+      const put = () => { do food = [int(0, NX - 1), int(0, NY - 1)]; while (!free(...food) || body.some(([x, y]) => x === food[0] && y === food[1])); }, reset = () => { const y = floor(NY / 2); body = [[3, y], [2, y], [1, y]]; d = [1, 0]; turns.length = 0; put(); stones.length = 0; for (let i = 0; i < [0, 0, 0, 6, 10][L]; i++) stone(); }; reset();
       return {
+        state: () => ({ body, d, food, free, NX, NY, dead, turn: (n) => turns.push(n) }),
         // Schnelle Folgen werden gemerkt, zum Beispiel links und gleich runter für eine enge Kehre
         down(p) { const n = pad.hit(p, a.t), l = turns[turns.length - 1] || d; if (n && !dead && turns.length < 3 && (n[0] !== -l[0] || n[1] !== -l[1]) && (n[0] !== l[0] || n[1] !== l[1])) turns.push(n); },
         step(dt) {
           fx.step(dt); if (dead) { if (a.t > dead) { dead = 0; reset(); } return; } if (a.t < next) return; next = a.t + max(60, [250, 185, 140, 112, 90][L] - body.length * 1.2); d = turns.shift() || d; let x = body[0][0] + d[0], y = body[0][1] + d[1];
           if (L < 2) { x = (x + NX) % NX; y = (y + NY) % NY; } const at = [ox + (x + 0.5) * Z, oy + (y + 0.5) * Z];
-          if (x < 0 || y < 0 || x >= NX || y >= NY || (L > 0 && body.some(([p, q], i) => i < body.length - 1 && p === x && q === y))) { for (const [p, q] of body) fx.burst(ox + (p + 0.5) * Z, oy + (q + 0.5) * Z, a.neon, 4); a.bad(clamp(at[0], 10, a.w - 10), at[1], 'Autsch!'); dead = a.t + 900; return; }
-          body.unshift([x, y]); if (x === food[0] && y === food[1]) { a.ok(...at); fx.burst(...at, '#ffe14a', 16); put(); } else body.pop();
+          if (x < 0 || y < 0 || x >= NX || y >= NY || !free(x, y) || (L > 0 && body.some(([p, q], i) => i < body.length - 1 && p === x && q === y))) { for (const [p, q] of body) fx.burst(ox + (p + 0.5) * Z, oy + (q + 0.5) * Z, a.neon, 4); a.bad(clamp(at[0], 10, a.w - 10), at[1], 'Autsch!'); dead = a.t + 900; return; }
+          body.unshift([x, y]); if (x === food[0] && y === food[1]) { a.ok(...at); fx.burst(...at, '#ffe14a', 16); put(); if (L > 2 && stones.length < 26) stone(); } else body.pop();
         },
         draw() {
-          night(a, '#07151c', '#0e2f33'); for (let i = 0; i < NX; i++) for (let k = i % 2; k < NY; k += 2) { c.fillStyle = 'rgba(255,255,255,.035)'; c.fillRect(ox + i * Z, oy + k * Z, Z, Z); } c.strokeStyle = L < 2 ? 'rgba(120,255,220,.2)' : '#5ee0c8'; c.lineWidth = 0.8; c.strokeRect(ox, oy, NX * Z, NY * Z); pad.draw(a.t);
+          night(a, '#07151c', '#0e2f33'); for (let i = 0; i < NX; i++) for (let k = i % 2; k < NY; k += 2) { c.fillStyle = 'rgba(255,255,255,.035)'; c.fillRect(ox + i * Z, oy + k * Z, Z, Z); } c.strokeStyle = L < 2 ? 'rgba(120,255,220,.2)' : '#5ee0c8'; c.lineWidth = 0.8; c.strokeRect(ox, oy, NX * Z, NY * Z); pad.draw(a.t); for (const [x, y] of stones) { box(c, ox + x * Z + 0.3, oy + y * Z + 0.3, Z - 0.6, Z - 0.6, Z * 0.25, '#5b5470'); box(c, ox + x * Z + 0.7, oy + y * Z + 0.6, Z - 1.8, Z * 0.35, Z * 0.15, '#837a9c'); }
           orb(c, ox + (food[0] + 0.5) * Z, oy + (food[1] + 0.5) * Z, Z * (0.3 + sin(a.t / 160) * 0.05), '#ffe14a'); if (!dead) { for (let i = body.length; i--;) { const [x, y] = body[i]; c.globalAlpha = i ? 0.95 - (0.45 * i) / body.length : 1; box(c, ox + x * Z + 0.3, oy + y * Z + 0.3, Z - 0.6, Z - 0.6, Z * 0.35, a.neon); } c.globalAlpha = 1; const [x, y] = body[0]; for (const e of [-1, 1]) { const ex = ox + (x + 0.5 + d[0] * 0.15 - d[1] * e * 0.22) * Z, ey = oy + (y + 0.5 + d[1] * 0.15 + d[0] * e * 0.22) * Z; circle(c, ex, ey, Z * 0.14, '#fff'); circle(c, ex + d[0] * 0.3, ey + d[1] * 0.3, Z * 0.07, '#1b1420'); } } fx.draw();
         },
       };
     } },
 
-  { id: 'kristall', name: 'Kristallmine', unit: true, most: true, secs: 50, goal: [18, 24, 34, 44, 44], how: 'Tippe Gruppen aus mindestens drei gleichen Kristallen an. Je größer die Gruppe, desto mehr Punkte!',
+  { id: 'kristall', name: 'Kristallmine', unit: true, most: true, secs: 50, goal: [18, 24, 34, 44, 40], how: 'Tippe Gruppen aus mindestens drei gleichen Kristallen an. Je größer die Gruppe, desto mehr Punkte!',
     make(a) {
-      const { c } = a, L = a.lv, fx = sparks(c), need = L ? 3 : 2, Z0 = [15, 12.5, 11, 10, 9.09][L], NX = floor((a.w - 2) / Z0), NY = floor((a.h - a.top - 3) / Z0), Z = Z0, ox = (a.w - NX * Z) / 2, oy = a.top + (a.h - a.top - NY * Z) / 2, F = ['#ff5a6e', '#4aa3ff', '#ffd23e', '#5ee08a', '#c678ff'].slice(0, [3, 4, 4, 5, 5][L]);
+      const { c } = a, L = a.lv, fx = sparks(c), need = L ? 3 : 2, Z0 = [15, 12.5, 11, 10, 9.09][L], NX = floor((a.w - 2) / Z0), NY = floor((a.h - a.top - 3) / Z0), Z = Z0, ox = (a.w - NX * Z) / 2, oy = a.top + (a.h - a.top - NY * Z) / 2, F = ['#ff5a6e', '#4aa3ff', '#ffd23e', '#5ee08a', '#c678ff', '#ff9f43'].slice(0, [3, 4, 4, 5, 6][L]);
       const g = [...Array(NX * NY)].map(() => ({ k: int(0, F.length - 1), dy: 0 })), group = (i) => { const out = [i], seen = new Set(out); for (const n of out) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = (n % NX) + dx, y = floor(n / NX) + dy, m = y * NX + x; if (x >= 0 && y >= 0 && x < NX && y < NY && !seen.has(m) && g[m].k === g[i].k) { seen.add(m); out.push(m); } } return out; };
       const alive = () => { while (!g.some((_, i) => group(i).length >= need)) for (const o of g) o.k = int(0, F.length - 1); }; alive(); let shake = -1, until = 0;
       return {
@@ -305,7 +306,7 @@ export const ARCADE = [
         },
         step(dt) { fx.step(dt); for (const o of g) if (o.dy < 0) o.dy = min(0, o.dy + dt * 0.11); },
         draw() {
-          night(a, '#1d1430', '#3b2440'); c.save(); c.beginPath(); c.rect(ox, oy, NX * Z, NY * Z); c.clip(); g.forEach((o, i) => { const x = ox + ((i % NX) + 0.5) * Z + (i === shake && a.t < until ? sin(a.t / 18) * 0.9 : 0), y = oy + (floor(i / NX) + 0.5) * Z + o.dy, r = Z * 0.43, n = [4, 6, 3, 8, 5][o.k], pts = [...Array(n)].map((_, k) => [x + cos((k * TAU) / n - PI / 2) * r, y + sin((k * TAU) / n - PI / 2) * r]); poly(c, pts, F[o.k]); poly(c, [pts[0], pts[1], [x, y]], 'rgba(255,255,255,.45)'); poly(c, [pts[n - 1], pts[0], [x, y]], 'rgba(255,255,255,.2)'); }); c.restore(); fx.draw();
+          night(a, '#1d1430', '#3b2440'); c.save(); c.beginPath(); c.rect(ox, oy, NX * Z, NY * Z); c.clip(); g.forEach((o, i) => { const x = ox + ((i % NX) + 0.5) * Z + (i === shake && a.t < until ? sin(a.t / 18) * 0.9 : 0), y = oy + (floor(i / NX) + 0.5) * Z + o.dy, r = Z * 0.43, n = [4, 6, 3, 8, 5, 10][o.k], pts = [...Array(n)].map((_, k) => [x + cos((k * TAU) / n - PI / 2) * r, y + sin((k * TAU) / n - PI / 2) * r]); poly(c, pts, F[o.k]); poly(c, [pts[0], pts[1], [x, y]], 'rgba(255,255,255,.45)'); poly(c, [pts[n - 1], pts[0], [x, y]], 'rgba(255,255,255,.2)'); }); c.restore(); fx.draw();
         },
       };
     } },
@@ -358,12 +359,12 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'hyper', name: 'Hyperraum', unit: true, most: true, secs: 45, goal: [12, 18, 21, 25, 29], how: 'Rase durch den Tunnel und lenk dein Schiff mit dem Finger durch die Ringe. Rote Ringe kosten zwei Punkte!',
+  { id: 'hyper', name: 'Hyperraum', unit: true, most: true, secs: 45, goal: [12, 18, 22, 28, 42], how: 'Rase durch den Tunnel und lenk dein Schiff mit dem Finger durch die Ringe. Rote Ringe kosten zwei Punkte!',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), R = [30, 23, 18, 14, 11][L], pace = [1500, 1150, 860, 700, 600][L], gates = []; let x = 0, y = 0, tx = 0, ty = 0, next = 0, roll = 0; const cx = () => a.w / 2, cy = () => (a.h + a.top) / 2, span = () => [a.w / 2 - 12, (a.h - a.top) / 2 - 12];
       const steer = (p) => { const [sx, sy] = span(); tx = clamp(p.x - cx(), -sx, sx); ty = clamp(p.y - cy(), -sy, sy); }; let last = [0, 0];
       return {
-        down: steer, move: steer,
+        state: () => ({ gates, x, y, go: (u, v) => { tx = u; ty = v; } }), down: steer, move: steer,
         step(dt) {
           const q = dt / 1000, [sx, sy] = span(); fx.step(dt); const f = 1 - 0.0008 ** q; roll += (clamp((tx - x) / 30, -1, 1) - roll) * min(1, q * 8); x += (tx - x) * f; y += (ty - y) * f;
           if (a.t > next) { const g = rnd(0, TAU), d = rnd(0.3, 1); last = [clamp(last[0] + cos(g) * d * sx * 1.1, -sx * 0.85, sx * 0.85), clamp(last[1] + sin(g) * d * sy * 1.1, -sy * 0.8, sy * 0.8)]; gates.push({ x: last[0], y: last[1], z: 9, bad: random() < [0, 0, 0.2, 0.28, 0.35][L], bx: last[0], by: last[1], go: [0, 0, 0, 0.3, 0.45][L] * rnd(0.5, 1), s: rnd(0, TAU) }); next = a.t + pace; }
@@ -377,41 +378,42 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'wolken', name: 'Wolkenhüpfer', unit: true, most: true, secs: 50, goal: [14, 22, 30, 38, 38], how: 'Dein Hüpfer springt von selbst. Lenk ihn mit dem Finger von Plattform zu Plattform, immer höher!',
+  { id: 'wolken', name: 'Wolkenhüpfer', unit: true, most: true, secs: 50, goal: [14, 22, 30, 36, 40], how: 'Dein Hüpfer springt von selbst. Lenk ihn mit dem Finger von Plattform zu Plattform, immer höher! Rosa Wolken zerbrechen, und den Krähen gehst du besser aus dem Weg.',
     make(a) {
-      const { c } = a, L = a.lv, fx = sparks(c), G = 150, V = 88, pw = [15, 11.5, 9, 7.5, 6.25][L], gap = [13, 16, 18.5, 20.5, 22.5][L], pads = []; let p, tx, cam = 0, top = 0, made, fell = 0;
-      const more = () => { while (made * gap < cam + a.h + 30) { made++; const near = pads[pads.length - 1], far = near.wide ? a.w : 62; /* immer in einem Sprung erreichbar */ pads.push({ n: made, y: made * gap, x: rnd(max(pw, near.x - far), min(a.w - pw, near.x + far)), v: L && random() < [0, 0.12, 0.28, 0.42, 0.56][L] ? rnd(9, 20) * pick([1, -1]) : 0, once: L > 1 && made > 4 && random() < 0.15 }); } }, reset = () => { made = -1; pads.length = 0; pads.push({ n: 0, y: 0, x: a.w / 2, v: 0, wide: true }); made = 0; more(); p = { x: a.w / 2, y: 2, vy: V }; tx = p.x; }; reset();
+      const { c } = a, L = a.lv, fx = sparks(c), G = 150, V = 88, pw = [15, 11.5, 9, 7.5, 6.25][L], gap = [13, 16, 18.5, 20.5, 22.5][L], pads = []; const birds = []; let crow = 90, ouch = 0; let p, tx, cam = 0, top = 0, made, fell = 0;
+      const more = () => { while (made * gap < cam + a.h + 30) { made++; const near = pads[pads.length - 1], far = near.wide ? a.w : 62; /* immer in einem Sprung erreichbar */ pads.push({ n: made, y: made * gap, x: rnd(max(pw, near.x - far), min(a.w - pw, near.x + far)), v: L && random() < [0, 0.12, 0.28, 0.42, 0.56][L] ? rnd(9, 20) * pick([1, -1]) : 0, once: L > 1 && made > 4 && random() < [0, 0, 0.15, 0.32, 0.55][L] }); } }, reset = () => { made = -1; pads.length = 0; pads.push({ n: 0, y: 0, x: a.w / 2, v: 0, wide: true }); made = 0; more(); p = { x: a.w / 2, y: 2, vy: V }; tx = p.x; }; reset();
       const steer = (q) => { tx = q.x; };
       return {
-        down: steer, move: steer,
+        state: () => ({ pads, birds, p, fell, pw, go: (v) => { tx = v; } }), down: steer, move: steer,
         step(dt) {
           const q = dt / 1000; fx.step(dt); if (fell) { if (a.t > fell) { fell = 0; const o = pads.filter((k) => k.y > cam + 8).sort((m, n) => m.y - n.y)[0]; o.once = false; o.v = 0; p = { x: o.x, y: o.y + 2, vy: V }; tx = o.x; } return; }
           p.x = clamp(p.x + clamp(tx - p.x, -120 * q, 120 * q), 3, a.w - 3); const oy = p.y; p.vy -= G * q; p.y += p.vy * q; for (const o of pads) { if (o.gone && a.t > o.gone) o.gone = 0; /* zerbrochene wachsen nach, sonst sitzt man unten fest */ o.x += o.v * q; if (o.v) { o.home ??= o.x; const lo = max(pw, o.home - 25), hi = min(a.w - pw, o.home + 25); if (o.x < lo || o.x > hi) { o.x = clamp(o.x, lo, hi); o.v *= -1; } } }
           if (p.vy < 0) for (const o of pads) if (!o.gone && oy >= o.y && p.y <= o.y && abs(p.x - o.x) < (o.wide ? a.w : pw + 2)) { p.y = o.y; p.vy = V; a.tone(300 + (o.n % 12) * 25); fx.burst(p.x, a.h - 6 - (o.y - cam), '#fff', 5, 20); if (o.once) o.gone = a.t + 1800; if (o.n > top) { const n = o.n - top; top = o.n; a.add(n, p.x, a.h - 14 - (o.y - cam), true); } break; }
+          if (L > 2 && cam + a.h > crow) { birds.push({ x: rnd(10, a.w - 10), y: crow, v: pick([-1, 1]) * rnd(16, 26) }); crow += [0, 0, 0, 80, 48][L] * rnd(0.8, 1.3); } for (let i = birds.length; i--;) { const b = birds[i]; b.x += b.v * q; if (b.x < 5 || b.x > a.w - 5) { b.x = clamp(b.x, 5, a.w - 5); b.v *= -1; } if (b.y < cam - 10) birds.splice(i, 1); else if (a.t > ouch && hypot(b.x - p.x, (b.y - p.y - 4) * 1.1) < 7) { ouch = a.t + 1500; p.vy = min(p.vy, -15); a.add(-2, p.x, a.h - 16 - (p.y - cam)); a.tone(200); fx.burst(p.x, a.h - 6 - (p.y - cam), '#3a3346', 14, 40); } }
           cam = max(cam, p.y - (a.h - a.top) * 0.5); more(); for (let i = pads.length; i--;) if (pads[i].y < cam - 12) pads.splice(i, 1); if (p.y < cam - 8) { a.add(-2, a.w / 2, a.h * 0.6); fell = a.t + 700; }
         },
         draw() {
           const h = min(1, cam / 600), g = c.createLinearGradient(0, 0, 0, a.h); g.addColorStop(0, h < 0.5 ? '#4aa8e8' : '#1d2a6b'); g.addColorStop(1, h < 0.5 ? '#c9efff' : '#6a5ab8'); c.fillStyle = g; c.fillRect(0, 0, a.w, a.h); if (h > 0.5) stars(a); for (let i = 0; i < 7; i++) { const y = ((i * 31 + cam * 0.35) % (a.h + 20)) - 10; oval(c, (i * 47) % a.w, y, 13, 4, 'rgba(255,255,255,.35)'); }
-          const Y = (y) => a.h - 6 - (y - cam); for (const o of pads) { if (o.gone && a.t < o.gone - 500) continue; c.globalAlpha = o.gone ? 0.35 : 1; const w = o.wide ? a.w : pw; box(c, o.x - w, Y(o.y), w * 2, 3.4, 1.7, o.once ? '#ffb3c1' : o.v ? '#ffd23e' : '#5ee08a'); box(c, o.x - w, Y(o.y), w * 2, 1.3, 0.7, 'rgba(255,255,255,.5)'); } c.globalAlpha = 1; fx.draw(); if (fell) return;
+          const Y = (y) => a.h - 6 - (y - cam); for (const o of pads) { if (o.gone && a.t < o.gone - 500) continue; c.globalAlpha = o.gone ? 0.35 : 1; const w = o.wide ? a.w : pw; box(c, o.x - w, Y(o.y), w * 2, 3.4, 1.7, o.once ? '#ffb3c1' : o.v ? '#ffd23e' : '#5ee08a'); box(c, o.x - w, Y(o.y), w * 2, 1.3, 0.7, 'rgba(255,255,255,.5)'); } c.globalAlpha = 1; for (const b of birds) { const y = Y(b.y), w = sin(a.t / 70 + b.x) * 3.4, s = b.v > 0 ? 1 : -1; poly(c, [[b.x - 1, y], [b.x - s * 5, y - 2 - w], [b.x + s * 2, y - 1]], '#2a2438'); oval(c, b.x, y, 4.2, 2.5, '#1b1626'); circle(c, b.x + s * 3.4, y - 1.6, 1.9, '#1b1626'); poly(c, [[b.x + s * 5, y - 2.3], [b.x + s * 7.6, y - 1.3], [b.x + s * 5, y - 0.7]], '#ffb03c'); circle(c, b.x + s * 3.8, y - 2, 0.6, '#fff'); poly(c, [[b.x + 1, y - 1], [b.x + s * 1, y - 6 + w], [b.x - s * 3.5, y - 0.5]], '#3f3754'); } fx.draw(); if (fell) return;
           const s = clamp(p.vy / V, -1, 1) * 0.14; c.save(); c.translate(p.x, Y(p.y)); c.scale(1 - s, 1 + s); oval(c, 0, -4.4, 4.2, 4.6, a.neon); for (const d of [-1, 1]) { circle(c, d * 1.6, -5.6, 1.3, '#fff'); circle(c, d * 1.6 + clamp((tx - p.x) / 20, -0.5, 0.5), -5.8, 0.65, '#1b1420'); oval(c, d * 2, -0.4, 1.6, 0.8, '#1b1420'); } c.restore();
         },
       };
     } },
 
-  { id: 'takt', name: 'Taktgefühl', unit: true, most: true, secs: 45, goal: [14, 24, 36, 50, 60], how: 'Die Töne fallen herunter. Tippe die Bahn genau dann an, wenn der Ton die Linie erreicht!',
+  { id: 'takt', name: 'Taktgefühl', unit: true, most: true, secs: 45, goal: [14, 24, 42, 66, 95], how: 'Die Töne fallen herunter. Tippe die Bahn genau dann an, wenn der Ton die Linie erreicht! Totenköpfe darfst du nicht antippen.',
     make(a) {
       const { c } = a, L = a.lv, n = [2, 3, 3, 4, 4][L], beat = 60000 / [76, 92, 112, 128, 144][L], fall = [2600, 2100, 1700, 1400, 1153][L], win = [330, 210, 150, 110, 81][L], F = ['#ff5a6e', '#ffd23e', '#5ee08a', '#4aa3ff'], S = [392, 440, 523, 587, 659, 784], fx = sparks(c), notes = [], lit = Array(n).fill(0); let next = fall, step = 2, combo = 0; const Y = () => a.h - 17, W = () => min(a.w, 130) / n, X = (i) => a.w / 2 + (i - (n - 1) / 2) * W();
       return {
-        down(p) { let i = clamp(floor((p.x - (a.w / 2 - (W() * n) / 2)) / W()), 0, n - 1); lit[i] = a.t + 130; const o = notes.filter((k) => k.i === i && !k.hit && abs(k.t - a.t) < win).sort((p1, p2) => abs(p1.t - a.t) - abs(p2.t - a.t))[0]; if (o) { o.hit = true; combo++; a.tone(o.f); fx.burst(X(i), Y(), F[i], 14); a.add(combo % 10 ? 1 : 3, X(i), Y() - 8, true); } else { combo = 0; if (L > 2) a.bad(X(i), Y() - 8, 'Daneben'); } },
-        step(dt) { fx.step(dt); while (next < a.t + fall) { if (random() < [0.8, 0.85, 0.92, 0.95, 0.98][L]) { step = clamp(step + int(-2, 2), 0, 5); notes.push({ t: next, i: int(0, n - 1), f: S[step] }); } next += beat * (random() < [0, 0.1, 0.25, 0.4, 0.55][L] ? 0.5 : 1); } for (let i = notes.length; i--;) if (notes[i].t < a.t - win - 60) { if (!notes[i].hit) combo = 0; notes.splice(i, 1); } },
+        state: () => ({ notes, X, win }), down(p) { let i = clamp(floor((p.x - (a.w / 2 - (W() * n) / 2)) / W()), 0, n - 1); lit[i] = a.t + 130; const o = notes.filter((k) => k.i === i && !k.hit && abs(k.t - a.t) < win).sort((p1, p2) => abs(p1.t - a.t) - abs(p2.t - a.t))[0]; if (o?.bad) { o.hit = true; combo = 0; a.add(-3, X(i), Y() - 8); a.tone(120); fx.burst(X(i), Y(), '#8d86a0', 16); } else if (o) { o.hit = true; combo++; a.tone(o.f); fx.burst(X(i), Y(), F[i], 14); a.add(combo % 10 ? 1 : 3, X(i), Y() - 8, true); } else { combo = 0; if (L > 2) a.bad(X(i), Y() - 8, 'Daneben'); } },
+        step(dt) { fx.step(dt); while (next < a.t + fall) { if (random() < [0.8, 0.85, 0.92, 0.95, 0.98][L]) { step = clamp(step + int(-2, 2), 0, 5); notes.push({ t: next, i: int(0, n - 1), f: S[step], bad: random() < [0, 0, 0, 0.12, 0.2][L] }); } next += beat * (random() < [0, 0.1, 0.25, 0.4, 0.55][L] ? 0.5 : 1); } for (let i = notes.length; i--;) if (notes[i].t < a.t - win - 60) { if (!notes[i].hit && !notes[i].bad) combo = 0; notes.splice(i, 1); } },
         draw() {
           night(a, '#1a0b2e', '#4a1550'); const y = Y(), w = W(), pulse = 1 - ((a.t % beat) / beat); for (let i = 0; i < n; i++) { const x = X(i), on = lit[i] > a.t; c.globalAlpha = on ? 0.4 : 0.12; box(c, x - w * 0.46, a.top, w * 0.92, a.h, 0, F[i]); c.globalAlpha = 1; ring(c, x, y, min(w * 0.36, 9) + pulse, 1.4, F[i]); if (on) circle(c, x, y, min(w * 0.36, 9), F[i]); }
-          for (const o of notes) { if (o.hit) continue; const q = 1 - (o.t - a.t) / fall, ny = a.top + q * (y - a.top), r = min(w * 0.32, 7.5); orb(c, X(o.i), ny, r, F[o.i]); box(c, X(o.i) + r * 0.1, ny - r * 0.6, r * 0.16, r * 0.9, 0.2, '#fff'); oval(c, X(o.i) - r * 0.1, ny + r * 0.3, r * 0.3, r * 0.22, '#fff', -0.3); } fx.draw(); if (combo > 4) a.text(`${combo} am Stück`, a.w / 2, a.top + 9, 7, '#ffe14a');
+          for (const o of notes) { if (o.hit) continue; const q = 1 - (o.t - a.t) / fall, ny = a.top + q * (y - a.top), r = min(w * 0.32, 7.5); if (o.bad) { orb(c, X(o.i), ny, r, '#4a4458'); for (const d of [-1, 1]) circle(c, X(o.i) + d * r * 0.36, ny - r * 0.1, r * 0.24, '#fff'); box(c, X(o.i) - r * 0.3, ny + r * 0.35, r * 0.6, r * 0.22, 0.3, '#fff'); continue; } orb(c, X(o.i), ny, r, F[o.i]); box(c, X(o.i) + r * 0.1, ny - r * 0.6, r * 0.16, r * 0.9, 0.2, '#fff'); oval(c, X(o.i) - r * 0.1, ny + r * 0.3, r * 0.3, r * 0.22, '#fff', -0.3); } fx.draw(); if (combo > 4) a.text(`${combo} am Stück`, a.w / 2, a.top + 9, 7, '#ffe14a');
         },
       };
     } },
 
-  { id: 'stadt', name: 'Stadtwächter', unit: true, most: true, secs: 45, goal: [12, 18, 26, 34, 44], how: 'Tippe dorthin, wo deine Rakete explodieren soll. Fang die Meteore ab, bevor sie die Häuser treffen! Violette teilen sich unterwegs.',
+  { id: 'stadt', name: 'Stadtwächter', unit: true, most: true, secs: 45, goal: [12, 18, 28, 40, 60], how: 'Tippe dorthin, wo deine Rakete explodieren soll. Fang die Meteore ab, bevor sie die Häuser treffen! Violette teilen sich unterwegs.',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), rocks = [], shots = [], booms = [], homes = [...Array(5)].map((_, i) => ({ q: (i + 0.5) / 5, h: rnd(7, 12), down: 0 })); let next = 300; const g = () => a.h - 7, big = [17, 13, 10.5, 9, 7.71][L];
       return {
@@ -451,15 +453,15 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'obst', name: 'Obstsalat', unit: true, most: true, secs: 42, goal: [14, 22, 32, 42, 49], how: 'Wische mit dem Finger durch das fliegende Obst. Finger weg von den Stachelkugeln!',
+  { id: 'obst', name: 'Obstsalat', unit: true, most: true, secs: 42, goal: [14, 22, 36, 52, 78], how: 'Wische mit dem Finger durch das fliegende Obst. Finger weg von den Stachelkugeln! Auf „unmöglich“ darf auch nichts herunterfallen.',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), KIND = [['#3f9a3a', '#ff5a5a', 8], ['#f08a24', '#ffc56b', 6.5], ['#7a5a2c', '#9be05a', 6], ['#e8c62c', '#fff2a8', 6.5], ['#c8322f', '#fff3dc', 6.5]], items = [], bits = [], big = [1.45, 1.2, 1, 0.9, 0.81][L]; let next = 200, trail = [], old = null; const G = 70;
       const cut = (p) => { if (old) for (let i = items.length; i--;) { const o = items[i], dx = p.x - old.x, dy = p.y - old.y, l = dx * dx + dy * dy || 1, q = clamp(((o.x - old.x) * dx + (o.y - old.y) * dy) / l, 0, 1); if (hypot(old.x + dx * q - o.x, old.y + dy * q - o.y) > o.r + (L ? 0 : 2)) continue; items.splice(i, 1); if (o.bad) { fx.burst(o.x, o.y, '#ff5a3c', 34, 70); a.add(-3, o.x, o.y); } else { const g = atan2(dy, dx); for (const d of [-1, 1]) bits.push({ ...o, g, d, vx: o.vx - sin(g) * 14 * d, vy: o.vy + cos(g) * 14 * d }); fx.burst(o.x, o.y, o.k[1], 14); a.ok(o.x, o.y, true); a.tone(rnd(500, 800)); } } old = p; trail.push({ ...p, at: a.t }); };
       return {
-        down(p) { old = null; trail = []; cut(p); }, move: cut, up() { old = null; },
+        state: () => ({ items }), down(p) { old = null; trail = []; cut(p); }, move: cut, up() { old = null; },
         step(dt) {
           const q = dt / 1000; fx.step(dt); if (a.t > next) { for (let n = L ? int(1, L + 1) : 1; n--;) { const k = pick(KIND), h = (a.h - a.top) * rnd(0.6, 0.9), x = rnd(a.w * 0.12, a.w * 0.88); items.push({ x, y: a.h + 8, vx: ((a.w / 2 - x) / a.w) * rnd(10, 40), vy: -Math.sqrt(2 * G * (h + 8)), k, r: k[2] * big, bad: random() < [0, 0.1, 0.18, 0.25, 0.32][L], g: 0, s: rnd(-3, 3) }); } next = a.t + [1000, 1150, 1100, 950, 820][L] * rnd(0.7, 1.2); }
-          for (const l of [items, bits]) for (let i = l.length; i--;) { const o = l[i]; o.vy += G * q; o.x += o.vx * q; o.y += o.vy * q; o.g += l === items ? o.s * q : 0; if (o.y > a.h + 12 && o.vy > 0) l.splice(i, 1); } trail = trail.filter((p) => a.t - p.at < 150);
+          for (const l of [items, bits]) for (let i = l.length; i--;) { const o = l[i]; o.vy += G * q; o.x += o.vx * q; o.y += o.vy * q; o.g += l === items ? o.s * q : 0; if (o.y > a.h + 12 && o.vy > 0) { l.splice(i, 1); if (L > 3 && l === items && !o.bad) a.add(-1, clamp(o.x, 10, a.w - 10), a.h - 12); } } trail = trail.filter((p) => a.t - p.at < 150);
         },
         draw() {
           c.fillStyle = '#c98f56'; c.fillRect(0, 0, a.w, a.h); for (let i = 0; i < 9; i++) { c.fillStyle = i % 2 ? 'rgba(90,45,15,.12)' : 'rgba(255,220,170,.1)'; c.fillRect(0, (i * a.h) / 9, a.w, a.h / 9); }
@@ -470,20 +472,20 @@ export const ARCADE = [
       };
     } },
 
-  { id: 'kopfueber', name: 'Kopfüber', unit: true, most: true, secs: 45, goal: [12, 18, 26, 34, 42], how: 'Tippe, um die Schwerkraft umzudrehen. Weich den Zacken aus und sammle Sterne!',
+  { id: 'kopfueber', name: 'Kopfüber', unit: true, most: true, secs: 45, goal: [12, 18, 28, 40, 56], how: 'Tippe, um die Schwerkraft umzudrehen. Weich den Zacken aus und sammle Sterne! Sägen fahren auf und ab.',
     make(a) {
       const { c } = a, L = a.lv, fx = sparks(c), things = []; let up = 0, y = 1, vy = 0, dist = 30, hurt = 0, run = 0; const lo = () => a.h - 9, hi = () => a.top + 7, X = () => a.w * 0.22, speed = () => [32, 44, 56, 68, 80][L] * (1 + min(0.5, a.t / 90000));
       return {
-        down() { up = 1 - up; a.tone(up ? 520 : 390); },
+        state: () => ({ things, X: X(), v: speed(), up, y, lo: lo(), hi: hi() }), down() { up = 1 - up; a.tone(up ? 520 : 390); },
         step(dt) {
           const q = dt / 1000, v = speed(); fx.step(dt); run += v * q; vy += (up ? -1 : 1) * 7.5 * q; y = clamp(y + vy * q, 0, 1); if ((y === 0 && vy < 0) || (y === 1 && vy > 0)) vy = 0; dist -= v * q;
-          if (dist <= 0) { const side = int(0, 1), n = L > 1 ? int(1, L) : 1; for (let i = 0; i < n; i++) things.push({ x: a.w + 6 + i * 6, side, spike: true }); things.push({ x: a.w + 6 + (n * 6) / 2 - 3, side: 1 - side }); dist = [58, 50, 46, 44, 42][L] + n * 5 + rnd(0, 18); }
-          const py = hi() + 4 + y * (lo() - hi() - 8); for (let i = things.length; i--;) { const o = things[i]; o.x -= v * q; const oy = o.side ? lo() - 4 : hi() + 4; if (o.x < -6) things.splice(i, 1); else if (o.spike ? a.t > hurt && abs(o.x - X()) < [3, 4, 5, 5, 5][L] && abs(oy - py) < 6 : hypot(o.x - X(), oy - py) < 8) { if (o.spike) { hurt = a.t + 1100; fx.burst(X(), py, '#ff5a3c', 24, 55); a.add(-1, X() + 8, py); } else { things.splice(i, 1); fx.burst(o.x, oy, '#ffe14a', 12); a.ok(o.x, oy); } } }
+          if (dist <= 0) { const side = int(0, 1), n = L > 1 ? int(1, L) : 1; for (let i = 0; i < n; i++) things.push({ x: a.w + 6 + i * 6, side, spike: true }); things.push({ x: a.w + 6 + (n * 6) / 2 - 3, side: 1 - side }); if (random() < [0, 0, 0, 0.35, 0.6][L]) things.push({ x: a.w + 6 + n * 6 + 22, saw: true, ph: rnd(0, TAU), side: 0 }); dist = [58, 50, 46, 44, 42][L] + n * 5 + rnd(0, 18) + (things.at(-1).saw ? 22 : 0); }
+          const py = hi() + 4 + y * (lo() - hi() - 8); for (let i = things.length; i--;) { const o = things[i]; o.x -= v * q; const oy = o.saw ? (lo() + hi()) / 2 + sin(a.t / 420 + o.ph) * (lo() - hi() - 12) / 2 : o.side ? lo() - 4 : hi() + 4; if (o.x < -6) things.splice(i, 1); else if (o.saw || o.spike ? a.t > hurt && abs(o.x - X()) < [3, 4, 5, 5, 5][L] && abs(oy - py) < 6 : hypot(o.x - X(), oy - py) < 8) { if (o.spike) { hurt = a.t + 1100; fx.burst(X(), py, '#ff5a3c', 24, 55); a.add(-1, X() + 8, py); } else { things.splice(i, 1); fx.burst(o.x, oy, '#ffe14a', 12); a.ok(o.x, oy); } } }
         },
         draw() {
           night(a, '#0f2a4a', '#3a1f5e'); for (let i = 0; i < 12; i++) { const w = 9 + (i % 3) * 5, x = ((((i * 23 - run * 0.3) % (a.w + 30)) + a.w + 30) % (a.w + 30)) - 15, h = 14 + (i % 4) * 7; c.fillStyle = 'rgba(255,255,255,.06)'; c.fillRect(x, lo() - h, w, h); c.fillRect(x + 6, hi(), w, h * 0.7); }
           c.fillStyle = '#12183a'; c.fillRect(0, lo(), a.w, 20); c.fillRect(0, 0, a.w, hi()); glow(c, 0, lo(), a.w, lo(), 0.8, '#5ee0c8'); glow(c, 0, hi(), a.w, hi(), 0.8, '#5ee0c8'); for (let i = 0; i < a.w / 10 + 2; i++) { const x = i * 10 - (run % 10); line(c, x, lo() + 3, x - 4, lo() + 7, 0.5, 'rgba(94,224,200,.4)'); }
-          for (const o of things) { const b = o.side ? lo() : hi(), d = o.side ? -1 : 1; if (o.spike) { poly(c, [[o.x - 3, b], [o.x, b + d * 8], [o.x + 3, b]], '#ff5a6e'); } else { const sy = b + d * 4.5; poly(c, [...Array(10)].map((_, i) => { const r = i % 2 ? 1.5 : 3.4, g = (i * TAU) / 10 - TAU / 4; return [o.x + cos(g) * r, sy + sin(g) * r]; }), '#ffe14a'); } }
+          for (const o of things) { if (o.saw) { const y = (lo() + hi()) / 2 + sin(a.t / 420 + o.ph) * (lo() - hi() - 12) / 2; line(c, o.x, hi(), o.x, lo(), 0.5, 'rgba(255,255,255,.18)'); c.save(); c.translate(o.x, y); c.rotate(a.t / 90); for (let i = 0; i < 8; i++) { c.rotate(TAU / 8); poly(c, [[-1.4, -3.4], [1.8, -5.6], [1.6, -3.2]], '#dfe6f2'); } circle(c, 0, 0, 4, '#aab4c8'); circle(c, 0, 0, 1.3, '#ff5a6e'); c.restore(); continue; } const b = o.side ? lo() : hi(), d = o.side ? -1 : 1; if (o.spike) { poly(c, [[o.x - 3, b], [o.x, b + d * 8], [o.x + 3, b]], '#ff5a6e'); } else { const sy = b + d * 4.5; poly(c, [...Array(10)].map((_, i) => { const r = i % 2 ? 1.5 : 3.4, g = (i * TAU) / 10 - TAU / 4; return [o.x + cos(g) * r, sy + sin(g) * r]; }), '#ffe14a'); } }
           const py = hi() + 4 + y * (lo() - hi() - 8); if (!(a.t < hurt && floor(a.t / 80) % 2)) { c.save(); c.translate(X(), py); c.scale(1, up ? -1 : 1); if (y > 0 && y < 1) c.rotate((y - (up ? 1 : 0)) * 3.1 * (up ? 1 : -1) * 0.3); box(c, -3.6, -4, 7.2, 7, 2.2, a.neon); circle(c, 1.4, -1.4, 1.2, '#fff'); circle(c, 1.8, -1.4, 0.6, '#1b1420'); for (const d of [-1.7, 1.7]) line(c, d, 2.6, d + sin(run / 2 + d) * 1.4, 4, 1.1, '#fff'); c.restore(); } fx.draw();
         },
       };

@@ -7,7 +7,7 @@ import { wrap, near } from './modern2.js';
 const { PI, sign, sqrt, exp, atan2 } = Math, HUES = ['#ff5f6d', '#28c7fa', '#ffd23e', '#39d98a', '#b06bff', '#ff9f43', '#ff8fc7'];
 
 // ---- Hügelgleiter ----
-const huegel = { id: 'huegel', name: 'Hügelgleiter', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [80, 88, 85, 88, 92],
+const huegel = { id: 'huegel', name: 'Hügelgleiter', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [80, 88, 85, 88, 96],
   how: 'Halte den Finger, wenn es bergab geht, dann wirst du schwer und schnell. Lass vor der Kuppe los und flieg! Sammle die Sterne und spring über die Felsen.',
   make(a) {
     const { c } = a, L = a.lv, fx = juice(c), P = rnd(0, 99), stars = [], rocks = [], K = [0.85, 1, 1.12, 1.24, 1.36][L]; let hurt = 0, stone = 170, x = 20, y = 0, vx = 30, vy = 0, hold = false, air = false, up = 0, far = 40, paid = 20, zoom = 1, spin = 0;
@@ -30,7 +30,7 @@ const huegel = { id: 'huegel', name: 'Hügelgleiter', unit: true, most: true, se
 
 // ---- Blockrausch ----
 const PIECES = [[[0, 0]], [[0, 0], [1, 0]], [[0, 0], [0, 1]], [[0, 0], [1, 0], [2, 0]], [[0, 0], [0, 1], [0, 2]], [[0, 0], [1, 0], [0, 1]], [[0, 0], [1, 0], [1, 1]], [[0, 0], [1, 0], [0, 1], [1, 1]], [[0, 0], [0, 1], [1, 1]], [[1, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [3, 0]], [[0, 0], [0, 1], [0, 2], [0, 3]], [[0, 0], [1, 0], [2, 0], [1, 1]], [[0, 0], [0, 1], [0, 2], [1, 2]], [[0, 0], [1, 0], [2, 0], [2, 1]], [[1, 0], [2, 0], [0, 1], [1, 1]], [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]]];
-const bloecke = { id: 'bloecke', name: 'Blockrausch', unit: true, most: true, secs: [65, 65, 65, 65, 65], goal: [12, 11, 12, 12, 15],
+const bloecke = { id: 'bloecke', name: 'Blockrausch', unit: true, most: true, secs: [65, 65, 65, 65, 65], goal: [12, 11, 12, 12, 18],
   how: 'Zieh die Steine ins Feld. Volle Reihen und Spalten verschwinden und geben Punkte. Mehrere auf einmal geben noch mehr!',
   make(a) {
     const { c } = a, L = a.lv, N = [5, 6, 7, 8, 9][L], pool = PIECES.slice(0, [8, 10, 15, 17, 19][L]), fx = juice(c); let g = Array(N * N).fill(0), tray, drag = null, pops = [], stuck = 0; const wide = () => a.w > (a.h - a.top) * 1.15;
@@ -56,7 +56,7 @@ const bloecke = { id: 'bloecke', name: 'Blockrausch', unit: true, most: true, se
 
 // ---- Kabelsalat ----
 const crossing = (p, q, r, s) => { const o = (a, b, d) => (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]); return o(p, q, r) * o(p, q, s) < -1e-6 && o(r, s, p) * o(r, s, q) < -1e-6; };
-const kabel = { id: 'kabel', name: 'Kabelsalat', unit: true, most: true, secs: [70, 70, 70, 70, 70], goal: [6, 6, 6, 6, 7],
+const kabel = { id: 'kabel', name: 'Kabelsalat', unit: true, most: true, secs: [70, 70, 70, 70, 70], goal: [6, 6, 6, 6, 8],
   how: 'Alles verheddert! Zieh die Lampen auseinander, bis sich kein Kabel mehr kreuzt. Dann gehen alle Lichter an.',
   make(a) {
     const { c } = a, L = a.lv, fx = juice(c); let n = 0, P, E, home, bad = new Set(), drag = new Map(), won = 0; const pad = 8, X = (u) => pad + u * (a.w - 2 * pad), Y = (v) => a.top + pad + v * (a.h - a.top - 2 * pad);
@@ -80,7 +80,7 @@ export function weave(N, K) {
   for (let k = 0; k < N * N * 12; k++) { if (random() < 0.5) p.reverse(); const [x, y] = p[0], o = pick([[1, 0], [-1, 0], [0, 1], [0, -1]].map(([u, v]) => [x + u, y + v]).filter(([u, v]) => u >= 0 && v >= 0 && u < N && v < N)), j = p.findIndex((q) => q[0] === o[0] && q[1] === o[1]); if (j > 1) p = [...p.slice(0, j).reverse(), ...p.slice(j)]; }
   for (;;) { const cuts = [0, ...mix(Array.from({ length: N * N - 1 }, (_, i) => i + 1)).slice(0, K - 1).sort((u, v) => u - v), N * N], l = cuts.slice(1).map((e, i) => p.slice(cuts[i], e)); if (l.every((s) => s.length > 2 && abs(s[0][0] - s.at(-1)[0]) + abs(s[0][1] - s.at(-1)[1]) > 1)) return l; }
 }
-const leitung = { id: 'leitung', name: 'Farbleitungen', unit: true, most: true, secs: [70, 70, 70, 70, 70], goal: [12, 14, 14, 14, 21],
+const leitung = { id: 'leitung', name: 'Farbleitungen', unit: true, most: true, secs: [70, 70, 70, 70, 70], goal: [12, 14, 14, 14, 27],
   how: 'Verbinde gleiche Farben mit dem Finger. Die Leitungen dürfen sich nicht kreuzen!',
   make(a) {
     const { c } = a, L = a.lv, fx = juice(c); let n = 0, N, sol, way, cur = -1, id = null, won = 0; const deal = () => { N = [4, 5, 5, 6, 7][L] + (n > 1 && L ? 1 : 0); sol = weave(N, min(7, [3, 4, 5, 5, 5][L] + (n > 1 ? 1 : 0))); way = sol.map(() => []); n++; cur = -1; }; deal();
@@ -98,7 +98,7 @@ const leitung = { id: 'leitung', name: 'Farbleitungen', unit: true, most: true, 
   } };
 
 // ---- Nadelrad ----
-const nadel = { id: 'nadel', name: 'Nadelrad', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [34, 38, 38, 34, 38],
+const nadel = { id: 'nadel', name: 'Nadelrad', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [34, 38, 38, 34, 44],
   how: 'Tippe, um eine Nadel ins Rad zu schießen. Triff nie eine andere Nadel! Goldene Punkte am Rand zählen doppelt.',
   make(a) {
     const { c } = a, L = a.lv, fx = juice(c); let n = 0, rot = 0, pins, gems, left, v, shot = null, kick = 0, out = 0, flip = 0; const M = () => [a.w / 2, a.top + (a.h - a.top) * 0.38], R = 13, LEN = 13, GAP = [0.17, 0.19, 0.21, 0.23, 0.25][L];
@@ -119,7 +119,7 @@ const nadel = { id: 'nadel', name: 'Nadelrad', unit: true, most: true, secs: [50
   } };
 
 // ---- Umlaufsprung ----
-const orbit = { id: 'orbit', name: 'Umlaufsprung', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [12, 15, 17, 19, 27],
+const orbit = { id: 'orbit', name: 'Umlaufsprung', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [12, 15, 17, 19, 32],
   how: 'Die Rakete kreist um den Planeten. Tippe im richtigen Moment, dann saust sie geradeaus los. Lande beim nächsten Planeten! Auf höheren Stufen wandern die Planeten.',
   make(a) {
     const { c } = a, L = a.lv, fx = juice(c), P = [], tail = []; let cur = 0, w = PI / 2, dir = 1, fly = null, cam = 0, made = 0, combo = 0, since = 0; const OM = [2.1, 2.5, 2.7, 2.9, 3.1][L], V = [62, 70, 78, 86, 94][L];
@@ -140,7 +140,7 @@ const orbit = { id: 'orbit', name: 'Umlaufsprung', unit: true, most: true, secs:
   } };
 
 // ---- Neonklavier ----
-const klavier = { id: 'klavier', name: 'Neonklavier', unit: true, most: true, secs: [45, 45, 44, 42, 42], goal: [32, 54, 76, 100, 145],
+const klavier = { id: 'klavier', name: 'Neonklavier', unit: true, most: true, secs: [45, 45, 44, 42, 42], goal: [32, 54, 76, 100, 185],
   how: 'Tippe die leuchtenden Tasten, bevor sie unten ankommen. Dann spielst du eine Melodie. Tasten mit Totenkopf darfst du nicht berühren!',
   make(a) {
     const { c } = a, L = a.lv, N = [3, 4, 4, 4, 4][L], H = [30, 26, 24, 22, 20][L], fx = juice(c), tiles = [], SCALE = [262, 294, 330, 392, 440, 523, 587, 659], mel = (() => { const m = []; let k = 3; for (let i = 0; i < 8; i++) { m.push(k); k = clamp(k + pick([-2, -1, -1, 1, 1, 2]), 0, 7); } return [...m, ...m.slice(0, 6), 2, 0, ...m.map((v) => min(7, v + 2)), ...m.slice(0, 6), 1, 0]; })(); let y = 0, made = 0, last = -1, n = 0, run = 0, glowAt = Array(4).fill(-1e9), stop = 0;

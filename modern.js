@@ -29,7 +29,7 @@ export function juice(c) {
 export const ball = (c, x, y, r, f) => { circle(c, x, y, r, shade(f, 0.72)); circle(c, x - r * 0.1, y - r * 0.12, r * 0.84, f); oval(c, x - r * 0.32, y - r * 0.4, r * 0.34, r * 0.24, 'rgba(255,255,255,.75)', -0.6); };
 const turnTo = (d) => ((((d + PI) % TAU) + TAU) % TAU) - PI;
 
-const spirale = { id: 'spirale', name: 'Spiraltaucher', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [20, 26, 30, 34, 34],
+const spirale = { id: 'spirale', name: 'Spiraltaucher', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [20, 26, 30, 34, 36],
   how: 'Wische zur Seite, um den Turm zu drehen. Lass die Kugel durch die Lücken fallen! Rote Stücke tun weh. Drei Etagen am Stück machen sie zum Feuerball.',
   make(a) {
     const { c } = a, L = a.lv, N = 12, D = 19, K = 0.36, T = 3.2, fx = juice(c), HUES = ['#ff5f8f', '#ff9f43', '#ffd23e', '#39d98a', '#28c7fa', '#8e6cff'], floors = []; let made = 0, rot = 0, spin = 0, y = -12, v = 0, cam = -12, run = 0, squash = 0, grab = null, lastBad = 0;
@@ -66,7 +66,7 @@ const spirale = { id: 'spirale', name: 'Spiraltaucher', unit: true, most: true, 
     };
   } };
 
-const grat = { id: 'grat', name: 'Zickzackgrat', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [16, 34, 48, 58, 85],
+const grat = { id: 'grat', name: 'Zickzackgrat', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [16, 34, 48, 58, 106],
   how: 'Die Kugel rollt von selbst über den schwebenden Weg. Tippe, um die Richtung zu wechseln. Sammle die Kristalle und fall nicht herunter!',
   make(a) {
     const { c } = a, L = a.lv, U = [8.6, 7.6, 6.8, 6.2, 5.65][L], V = [2.3, 3, 3.7, 4.3, 4.9][L], fx = juice(c), cells = []; let x = 0.5, y = 0.5, dir = 0, end = [0, 0], go = 0, cam = 1, fall = 0, z = 0, roll = 0, safe = a.t + 600, count = 0;
@@ -102,7 +102,7 @@ const grat = { id: 'grat', name: 'Zickzackgrat', unit: true, most: true, secs: [
     };
   } };
 
-const staub = { id: 'staub', name: 'Sternenstaub', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [16, 19, 19, 17, 17],
+const staub = { id: 'staub', name: 'Sternenstaub', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [16, 19, 19, 17, 21],
   how: 'Dein Finger zieht den Sternenstaub an. Führ den Schwarm in den leuchtenden Ring, bis er voll ist. Rote Wirbel verschlucken ihn!',
   make(a) {
     const { c } = a, L = a.lv, N = 110, NEED = [26, 30, 34, 38, 42][L], fx = juice(c), dust = [], traps = [], F = ['#fff3b0', '#ffd23e', '#ff8fd0', '#7fd8ff']; let gate = null, last = null; const fingers = new Map();
@@ -132,7 +132,7 @@ const staub = { id: 'staub', name: 'Sternenstaub', unit: true, most: true, secs:
     };
   } };
 
-const roehre = { id: 'roehre', name: 'Röhrenrausch', unit: true, most: true, secs: [48, 46, 45, 44, 44], goal: [80, 100, 100, 100, 150],
+const roehre = { id: 'roehre', name: 'Röhrenrausch', unit: true, most: true, secs: [48, 46, 45, 44, 44], goal: [80, 100, 100, 100, 200],
   how: 'Du rast durch eine riesige Röhre. Zieh den Finger nach links und rechts, dann fährst du die Wände hoch. Sammle die Kugeln und weich den Sperren aus!',
   make(a) {
     const { c } = a, L = a.lv, V = [17, 21, 25, 29, 33][L], FAR = 46, fx = juice(c), things = []; let z = 0, phi = 0, want = 0, lean = 0, next = 14, path = 0, slow = 0, flash = 0, boost = 0;
@@ -165,7 +165,7 @@ function sphere() {
   return [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]].flatMap((t) => { const [p, q, r] = t.map((i) => V[i]), m = (u, v) => unit([u[0] + v[0], u[1] + v[1], u[2] + v[2]]), x = m(p, q), y = m(q, r), z = m(r, p); return [[p, x, z], [q, y, x], [r, z, y], [x, y, z]]; });
 }
 const unit = (v) => { const l = hypot(...v); return v.map((x) => x / l); };
-const kanone = { id: 'kanone', name: 'Farbkanone', unit: true, most: true, secs: [45, 45, 44, 42, 42], goal: [240, 190, 190, 180, 180],
+const kanone = { id: 'kanone', name: 'Farbkanone', unit: true, most: true, secs: [45, 45, 44, 42, 42], goal: [240, 190, 190, 180, 205],
   how: 'Tippe auf die Figur und beschieß sie mit Farbe. Mal alle Flächen an! Die schwarzen Flächen mit Blitz darfst du nicht treffen.',
   make(a) {
     const { c } = a, L = a.lv, fx = juice(c), INKS = [['#ff5f8f', '#ffd23e', '#5fd0ff'], ['#39d98a', '#ffd23e', '#ff7a3a'], ['#8e6cff', '#5ff0d0', '#ff8fd0']], SHAPES = [() => 1, (p) => 1 + 0.32 * abs(p[1]) ** 3 - 0.1, (p) => 0.86 + 0.24 * cos(p[0] * 5) * cos(p[1] * 5), (p) => (abs(p[0]) ** 4 + abs(p[1]) ** 4 + abs(p[2]) ** 4) ** -0.25 * 0.84, (p) => 0.8 + 0.42 * max(0, abs(p[0]), abs(p[1]), abs(p[2])) ** 9]; let tris = [], round = 0, w = 0, tilt = 0.35, shots = [], ready = 0, ink = 0, born = 0, over = 0, kick = 0;
@@ -191,7 +191,7 @@ const kanone = { id: 'kanone', name: 'Farbkanone', unit: true, most: true, secs:
     };
   } };
 
-const kette = { id: 'kette', name: 'Kettenblitz', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [45, 50, 52, 52, 60],
+const kette = { id: 'kette', name: 'Kettenblitz', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [45, 50, 52, 52, 66],
   how: 'Du hast pro Runde nur einen Blitz. Tippe dort, wo viele Leuchtkugeln zusammenkommen. Jede getroffene Kugel zündet die nächsten!',
   make(a) {
     const { c } = a, L = a.lv, N = [22, 24, 25, 26, 27][L], BIG = [15, 13, 12, 11.2, 10.45][L] * clamp(sqrt((a.w * (a.h - a.top)) / 12700), 0.7, 1.3), fx = juice(c), F = ['#5ff0ff', '#7f9bff', '#c77dff', '#ff7ac0', '#ff9f5a', '#ffe15a']; let orbs = [], blasts = [], used = false, rest = 0, n = 0, round = 0;
@@ -212,7 +212,7 @@ const kette = { id: 'kette', name: 'Kettenblitz', unit: true, most: true, secs: 
     };
   } };
 
-const schwinger = { id: 'schwinger', name: 'Seilschwinger', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [32, 38, 40, 40, 49],
+const schwinger = { id: 'schwinger', name: 'Seilschwinger', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [32, 38, 40, 40, 54],
   how: 'Halte den Finger auf dem Bildschirm, dann greift Emil mit dem Seil den nächsten Haken und schwingt. Lass los, wenn er nach vorn oben fliegt!',
   make(a) {
     const { c } = a, L = a.lv, GAP = [30, 33, 36, 39, 42][L], G = 95, fx = juice(c), hooks = [], X = () => a.w * 0.34; let x = 0, y = 0, vx = 16, vy = 0, rope = null, hold = false, auto = true, cam = 0, best = 0, coil = 0, dead = 0, trail = []; const mid = () => (a.top + a.h) / 2, floorY = () => a.h - 5, H = () => a.h - a.top;
@@ -284,7 +284,7 @@ const FIGURES = [
   ['Stern', Array.from({ length: 5 }, (_, i) => { const w = (i * TAU) / 5 - PI / 2, p = (k, r) => [cos(w + (k * TAU) / 10) * r, sin(w + (k * TAU) / 10) * r]; return [p(0, 1), p(-1, 0.42), p(1, 0.42)]; }).concat([[[0, 0.42], [-0.4, 0.13], [0.4, 0.13]], [[-0.4, 0.13], [0.4, 0.13], [-0.25, -0.34]], [[0.4, 0.13], [0.25, -0.34], [-0.25, -0.34]]]), ['#ffd23e', '#ffc21a', '#ffdf70']],
   ['Schiff', [[[-0.95, 0.35], [0.95, 0.35], [0.6, 0.85]], [[-0.95, 0.35], [0.6, 0.85], [-0.6, 0.85]], [[-0.05, 0.25], [-0.05, -0.95], [-0.75, 0.25]], [[0.08, 0.25], [0.08, -0.7], [0.7, 0.25]]], ['#a5633a', '#8a4f2c', '#ffffff', '#ff6a6a']],
 ];
-const blick = { id: 'blick', name: 'Blickwinkel', unit: true, most: true, secs: [60, 58, 55, 52, 52], goal: [6, 8, 9, 10, 14],
+const blick = { id: 'blick', name: 'Blickwinkel', unit: true, most: true, secs: [60, 58, 55, 52, 52], goal: [6, 8, 9, 10, 17],
   how: 'Die Scherben schweben kreuz und quer im Raum. Zieh mit dem Finger und dreh sie, bis aus dem richtigen Blickwinkel ein Bild entsteht!',
   make(a) {
     const { c } = a, L = a.lv, NEAR = [0.36, 0.28, 0.22, 0.17, 0.131][L], fx = juice(c); let bag = [], fig, parts, M, grab = null, done = 0, born = 0, vel = [0, 0], warm = 0;
@@ -309,7 +309,7 @@ const blick = { id: 'blick', name: 'Blickwinkel', unit: true, most: true, secs: 
     };
   } };
 
-const parken = { id: 'parken', name: 'Parkplatz-Chaos', unit: true, most: true, secs: [55, 52, 50, 48, 48], goal: [14, 20, 30, 46, 54],
+const parken = { id: 'parken', name: 'Parkplatz-Chaos', unit: true, most: true, secs: [55, 52, 50, 48, 48], goal: [14, 20, 30, 46, 58],
   how: 'Alle wollen raus! Tippe ein Auto an, dann fährt es in Pfeilrichtung los. Ist der Weg versperrt, muss erst ein anderes weg. Pass auf die Polizei auf der Straße auf, und hilf zuerst dem, der es eilig hat.',
   make(a) {
     const { c } = a, L = a.lv, N = [5, 5, 6, 6, 7][L], CARS = [5, 7, 10, 13, 19][L], D = [[1, 0], [0, 1], [-1, 0], [0, -1]], F = ['#ff5f5f', '#ffb03c', '#39c98a', '#3aa0ff', '#a06cff', '#ff7ac0', '#ffe15a'], fx = juice(c); let cars = [], born = 0, rest = 0, hurry = null, nextHurry = 5000;

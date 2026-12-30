@@ -94,7 +94,7 @@ const topOf = (t) => { let n = 0; const f = t.at(-1); while (n < t.length && t[t
 export function solveTubes(tubes, C, cap = 3000) { // Tiefensuche, liefert die Züge oder null
   const done = (T) => T.every((t) => !t.length || (t.length === C && topOf(t)[1] === C)), seen = new Set(), go = (T, way) => { if (done(T)) return way; const key = T.map((t) => t.join('')).sort().join('|'); if (seen.has(key) || seen.size > cap || way.length > 60) return null; seen.add(key); for (let i = 0; i < T.length; i++) { if (!T[i].length) continue; const [, n] = topOf(T[i]); if (n === C || (n === T[i].length && T.some((t, j) => j < i && !t.length))) { if (n === C) continue; } for (let j = 0; j < T.length; j++) { if (!fits(T[i], T[j], C) || (!T[j].length && n === T[i].length)) continue; const X = T.map((t) => [...t]), m = min(n, C - X[j].length); for (let k = 0; k < m; k++) X[j].push(X[i].pop()); const r = go(X, [...way, [i, j]]); if (r) return r; } } return null; }; return go(tubes, []);
 }
-const labor = { id: 'labor', name: 'Zauberlabor', unit: true, most: true, secs: [70, 70, 70, 70, 70], goal: [9, 6, 6, 6, 9],
+const labor = { id: 'labor', name: 'Zauberlabor', unit: true, most: true, secs: [70, 70, 70, 70, 70], goal: [9, 6, 6, 6, 12],
   how: 'Tippe ein Glas an und dann das nächste, um umzugießen. Es geht nur auf die gleiche Farbe oder in ein leeres Glas. Sortiere alle Farben!',
   make(a) {
     const { c } = a, L = a.lv, K = [2, 3, 4, 5, 6][L], C = L ? 4 : 3, fx = juice(c); let T, up = -1, pour = null, first, done = new Set(), late = 0;
@@ -116,7 +116,7 @@ const labor = { id: 'labor', name: 'Zauberlabor', unit: true, most: true, secs: 
   } };
 
 // ---- Stangenspringer ----
-const stange = { id: 'stange', name: 'Stangenbrücke', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [12, 15, 17, 17, 24],
+const stange = { id: 'stange', name: 'Stangenbrücke', unit: true, most: true, secs: [50, 48, 46, 45, 45], goal: [12, 15, 17, 17, 27],
   how: 'Halte den Finger, dann wächst die Stange. Lass los, wenn sie genau bis zur nächsten Säule reicht! Die Mitte zählt doppelt.',
   make(a) {
     const { c } = a, L = a.lv, fx = juice(c), G = [30, 38, 44, 50, 56][L]; let from = { x: 14, w: 12 }, to, len = 0, mode = 'wait', q = 0, cam = 0, x = 0, drop = 0, hue = 0; const base = () => a.top + (a.h - a.top) * 0.66;
@@ -138,7 +138,7 @@ const stange = { id: 'stange', name: 'Stangenbrücke', unit: true, most: true, s
 
 // ---- Kugelfusion: Gleiche Kugeln verschmelzen ----
 const BALLS = [[2.7, '#ff5f6d'], [3.6, '#ff9f43'], [4.7, '#ffd23e'], [6, '#39d98a'], [7.6, '#28c7fa'], [9.6, '#5b7cff'], [12, '#b06bff'], [15, '#ff5fd2']];
-const fusion = { id: 'fusion', name: 'Kugelfusion', unit: true, most: true, secs: [60, 58, 56, 55, 55], goal: [70, 85, 110, 120, 160],
+const fusion = { id: 'fusion', name: 'Kugelfusion', unit: true, most: true, secs: [60, 58, 56, 55, 55], goal: [70, 85, 110, 120, 215],
   how: 'Lass Kugeln in den Topf fallen. Zwei gleiche verschmelzen zu einer größeren! Je größer, desto mehr Punkte. Der Topf darf nicht überlaufen.',
   make(a) {
     const { c } = a, L = a.lv, fx = juice(c), W = clamp(a.w * 0.62, 46, 62) - L * 2, left = (a.w - W) / 2, w = world({ g: 130 }), MAX = [2, 2, 3, 3, 3][L]; let x = a.w / 2, cool = 0, cur = int(0, 1), nx = int(0, MAX), hold = null, sum = 0, over = 0, joins = [];
