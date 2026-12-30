@@ -34,7 +34,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
     const cv = document.createElement('canvas'); cv.className = 'stage'; root.append(cv);
     const c = cv.getContext('2d'), duel = players.length === 2, lvs = players.map((p) => levelOf(p.age)), TIME = max(...lvs.map((l) => secsOf(game, l))) * 1000 * haste;
     const LIMIT = TIME * (probe ? 0.5 : 1); // Proberunde: gleiches Spiel, halb so lang
-    const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, LIMIT, probe, ease, mic, tilt, open, roles, bots, face, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
+    const me = { W: 0, H: 0, t: -3000, end: null, tone, c, game, duel, lvs, players, rots, TIME, LIMIT, probe, ease, rush, mic, tilt, open, roles, bots, face, finish(e) { if (!me.end) { me.end = { at: me.t, ...e }; tone(e.win === false ? 150 : 880); } } };
     const view = game.koop ? koopView(me) : game.shared ? sharedView(me) : splitView(me);
     let last = 0, raf, beat = 4;
     const leave = () => { cancelAnimationFrame(raf); for (const n of ['pointerup', 'pointercancel']) removeEventListener(n, up); removeEventListener('resize', fit); cv.remove(); };
@@ -53,7 +53,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
       if (stop.gone) { leave(); return resolve(null); }
       let dt = stop.paused ? 0 : min(50, last ? now - last : 16); last = now;
       if (me.t < 0) { me.t += dt; const n = Math.ceil(-me.t / 1000); if (n < beat) { beat = n; tone(440); } } else {
-        if (!me.end) dt *= rush; // Ultra Impossible: Das ganze Spiel läuft schneller, schnelle Bälle brauchen trotzdem kleine Schritte
+        if (!me.end) dt *= rush; // Stufe Unmöglich: Das ganze Spiel läuft schneller, schnelle Bälle brauchen trotzdem kleine Schritte
         for (; dt > 0; dt -= 17) { const d = min(17, dt); me.t += d; if (live()) view.step(d); }
         if (me.t >= LIMIT && !me.end) { if (probe) me.finish({ probe, winner: -1, s: 'Probe vorbei!' }); else view.timeUp(); }
       }
@@ -70,7 +70,7 @@ export function play(root, game, players, { rots = players.length === 2 ? [2, 0]
 function splitView(me) {
   const { c, game, duel, lvs, tone, TIME, LIMIT } = me;
   const arenas = me.players.map((p, i) => {
-    const a = { c, mic: me.mic, tilt: me.tilt, lv: lvs[i], p, t: 0, score: 0, fx: [], tone, rot: me.rots[i] || 0, neon: NEON[p.color], goal: duel ? Math.ceil((game.goal[lvs[i]] * TIME) / (secsOf(game, lvs[i]) * 1000)) : Math.ceil(game.goal[lvs[i]] * me.ease) };
+    const a = { c, mic: me.mic, tilt: me.tilt, lv: lvs[i], p, rush: me.rush, t: 0, score: 0, fx: [], tone, rot: me.rots[i] || 0, neon: NEON[p.color], goal: duel ? Math.ceil((game.goal[lvs[i]] * TIME) / (secsOf(game, lvs[i]) * 1000)) : Math.ceil(game.goal[lvs[i]] * me.ease) };
     if (me.open) a.goal = 1e9; // Stimmduell nacheinander: so viele Punkte wie möglich
     const pop = (x, y, s, f) => { a.fx.push({ x, y, s, f, at: me.t }); };
     a.text = (s, x, y, size, f = '#fff') => label(c, s, x, y, size, f, a.w * 0.94);

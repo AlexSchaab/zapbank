@@ -9,10 +9,14 @@ const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]], { atan2, PI } = Math;
 const PLANS = ['Nachtrunde', 'Stromausfall', 'Flutlicht', 'Lasergang', 'Geheimtunnel'];
 let last = '';
 
+// Reines Pech, für das man nichts kann. Je höher die Stufe, desto mehr davon steckt im Gefängnis. „mild“ gibt es auch schon ab sieben Jahren
+const ZONKS = ['banane', 'niesen', 'schoko', 'falltuer', 'falltuer', 'aufzug', 'taube', 'kiste'], MILD = 3, MANY = [0, 1, 3, 4], DIRECTOR = [0, 0, 0.1, 0.16];
+const WORDS = { falltuer: ['Falltür! Und tschüss!', 'Da war doch eben noch Boden!'], banane: ['Bananenschale!', 'Wer lässt denn sowas liegen?'], aufzug: ['Der Boden war ein Aufzug!', 'Wo bin ich denn jetzt?'], schoko: ['Der Schlüssel ist aus Schokolade!', 'Lecker, aber falscher Schlüssel!'], niesen: ['Hatschi! Alle haben es gehört!', 'Emil pupst. Laut.'], taube: ['Eine Taube klaut den Schlüssel!', 'He! Das ist mein Schlüssel!'], kiste: ['In der Kiste sitzt schon ein Wärter!'], direktor: ['Hinter dem Tor steht der Direktor!', 'Falsches Tor. Hier wohnt der Wachhund!'] };
+
 export const AUSBRUCH = {
   id: 'ausbruch', name: 'Der große Ausbruch', solo: true, unit: true, secs: [120, 100, 90, 80], goal: [1, 2, 2, 3],
-  how: 'Zieh Emil mit dem Finger durch die Gänge. Hol alle Schlüssel und lauf zum Tor. Bleib aus dem Licht, in Kisten sieht dich niemand! Jedes Mal ist das Gefängnis anders.',
-  make(a, plan = pick(PLANS.filter((p) => p !== last))) {
+  how: 'Zieh Emil mit dem Finger durch die Gänge. Hol alle Schlüssel und lauf zum Tor. Bleib aus dem Licht, in Kisten sieht dich niemand! Jedes Mal ist das Gefängnis anders. Auf höheren Stufen brauchst du auch noch Glück!',
+  make(a, plan = pick(PLANS.filter((p) => p !== last)), luck = null) {
     last = plan; let told = false;
     const { c } = a, L = a.lv, W = a.w, H = a.h - a.top, n = [4, 5, 6, 7][L], S = min(W, H) / (n + 0.3), C = max(3, floor((W - 1) / S)), R = max(3, floor((H - 1) / S));
     const ox = (W - C * S) / 2, oy = a.top + (H - R * S) / 2, id = (x, y) => y * C + x, inside = (x, y) => x >= 0 && y >= 0 && x < C && y < R;
@@ -44,19 +48,33 @@ export const AUSBRUCH = {
     const beamEnds = (b) => { const x = b.k % C, y = floor(b.k / C); return b.d ? [x, y + 1, x + 1, y + 1] : [x + 1, y, x + 1, y + 1]; };
     const free4 = all.filter((k) => !keys.includes(k) && !crates.includes(k)), hatches = plan === 'Geheimtunnel' && free4.length > 1 ? [free4[0], [...free4].sort((p, q) => hypot(mid(q)[0] - mid(free4[0])[0], mid(q)[1] - mid(free4[0])[1]) - hypot(mid(p)[0] - mid(free4[0])[0], mid(p)[1] - mid(free4[0])[1]))[0]] : [];
     let dive = 0;
-    const point = (p) => { aim = [min(C - 0.01, max(0, (p.x - ox) / S)), min(R - 0.01, max(0, (p.y - oy) / S))]; };
+    // Zonks: Bodenfallen liegen unsichtbar auf den Wegen, die man wahrscheinlich nimmt
+    const bag = luck ?? mix(L < 2 ? ZONKS.slice(0, MILD) : [...ZONKS]).slice(0, MANY[L]), director = luck ? luck.includes('direktor') : random() < DIRECTOR[L], has = (z) => bag.includes(z);
+    const way = new Set(); { let from = start; const todo = [...keys]; while (from !== gate) { const d = flood(from), to = todo.length ? todo.sort((p, q) => d[p] - d[q]).shift() : gate, back = flood(to); for (let k = from; k !== to;) { k += DIR.map(([dx, dy], i) => (open[k][i] && back[k + dx + dy * C] === back[k] - 1 ? dx + dy * C : 0)).find(Boolean); way.add(k); } from = to; } }
+    const blank = all.filter((k) => far[k] > 1 && !keys.includes(k) && !crates.includes(k) && !hatches.includes(k)), spot = [...blank.filter((k) => way.has(k)), ...blank.filter((k) => !way.has(k))];
+    const floorTraps = bag.filter((z) => ['falltuer', 'banane', 'aufzug'].includes(z)).map((z, i) => ({ z, k: spot[i], used: false })).filter((o) => o.k !== undefined);
+    const badKey = has('schoko') ? pick(keys) : -1, badCrate = has('kiste') ? pick(crates) : -1, sneeze = has('niesen') ? rnd(9000, 26000) : 1e9; let sneezed = false, thief = has('taube') ? 0 : 1e9, eaten = false, boxed = false, zonk = null, slip = null, hurry = 0; const jingle = [];
+    // Dö, dö, dö, döööö
+    const bad = (z, more = {}) => { zonk = { z, text: pick(WORDS[z]), at: a.t, x: me.x, y: me.y, ...more }; stun = a.t + (more.ms ?? 1700); aim = null; if (z !== 'banane') fresh = false; [[0, 311], [230, 294], [460, 277], [690, 262], [820, 247], [950, 233]].forEach(([w, f]) => jingle.push([a.t + w, f])); };
+    const elsewhere = (o) => { const d = flood(cell(me.x, me.y)), l = blank.filter((k) => !keys.includes(k) && !floorTraps.some((f) => f.k === k && !f.used)), m = pick(l.filter((k) => d[k] > 2)) ?? pick(l); if (m === undefined) return false; keys[keys.indexOf(o)] = m; got.delete(o); a.score = got.size; return true; };
+    const caught = (text) => { alarm = 0; if (lives-- <= 0) return a.lose(text); stun = a.t + 1300; aim = null; fresh = false; slip = null; [me.x, me.y] = mid(start); a.tone(180); a.say(`${text} Zurück in die Zelle`); };
+    // Nach dem Erwischen oder einem Sturz zählt erst ein neuer Fingertipp, sonst läuft Emil gleich wieder an dieselbe Stelle
+    let fresh = true; const point = (p) => { if (!fresh || a.t < stun) return; aim = [min(C - 0.01, max(0, (p.x - ox) / S)), min(R - 0.01, max(0, (p.y - oy) / S))]; };
     const glide = (o, tx, ty, v) => { const d = hypot(tx - o.x, ty - o.y); if (d <= v) { o.x = tx; o.y = ty; return true; } o.x += ((tx - o.x) / d) * v; o.y += ((ty - o.y) / d) * v; return false; };
     // Nächste Zelle auf dem kürzesten Weg
     const toward = (from, to) => { const d = flood(to), k = DIR.findIndex(([dx, dy], i) => open[from][i] && d[from + dx + dy * C] === d[from] - 1); return k < 0 ? from : from + DIR[k][0] + DIR[k][1] * C; };
     const spots = (g) => { if (hidden) return false; const dx = me.x - g.x, dy = me.y - g.y, d = hypot(dx, dy); if (d > REACH) return false; let w = atan2(dy, dx) - g.dir; w = abs(atan2(sin(w), cos(w))); return (w < WIDE || d < 0.35) && see(g.x, g.y, me.x, me.y) === 1; };
     return {
-      down: point, move: point,
-      state: { me, guards, keys, got, gate, start, crates, C, R, open, mid, cell, toward, spots, flood, go: (x, y) => { aim = [x, y]; }, view: () => ({ alarm, lives, hidden, lamps, beams: beams.filter((b) => phase(b) > 3000 - ON) }) },
+      down(p) { if (a.t >= stun) fresh = true; point(p); }, move: point,
+      state: { me, guards, keys, got, gate, start, crates, C, R, open, mid, cell, toward, spots, flood, floorTraps, bag, director, go: (x, y) => { aim = [x, y]; }, view: () => ({ zonk: zonk?.z, stun, alarm, lives, hidden, lamps, beams: beams.filter((b) => phase(b) > 3000 - ON) }) },
       step(dt) {
         const q = dt / 1000;
         if (!told) { told = true; a.say(plan); }
+        while (jingle.length && jingle[0][0] <= a.t) a.tone(jingle.shift()[1]);
         if (a.t < stun) return;
+        if (zonk) { const { then } = zonk; zonk = null; then?.(); if (a.t < stun) return; }
         me.walk = false;
+        if (slip) { const v = glide(me, ...mid(slip[0]), 7 * q); if (v) slip.shift(); if (!slip.length) slip = null; aim = null; }
         if (aim) {
           const here = cell(me.x, me.y), to = cell(...aim), f = (v) => floor(v) + min(0.75, max(0.25, v - floor(v)));
           const [tx, ty] = here === to ? aim.map(f) : mid(toward(here, to));
@@ -66,22 +84,33 @@ export const AUSBRUCH = {
         const h = hatches.indexOf(cell(me.x, me.y));
         if (h >= 0 && aim && cell(...aim) === hatches[h] && a.t > dive && hypot(me.x - mid(hatches[h])[0], me.y - mid(hatches[h])[1]) < 0.36) { [me.x, me.y] = mid(hatches[1 - h]); aim = null; dive = a.t + 700; a.tone(300); }
         const k = cell(me.x, me.y); hidden = crates.includes(k) && hypot(me.x - mid(k)[0], me.y - mid(k)[1]) < 0.34;
+        // Bodenfallen lösen genau einmal aus
+        const trap = !slip && floorTraps.find((o) => o.k === k && !o.used && hypot(me.x - mid(k)[0], me.y - mid(k)[1]) < 0.3);
+        if (trap) {
+          trap.used = true;
+          if (trap.z === 'falltuer') return bad('falltuer', { fall: true, then: () => { [me.x, me.y] = mid(start); } });
+          if (trap.z === 'aufzug') { const l = all.filter((m) => m !== k && !crates.includes(m) && !keys.includes(m) && !floorTraps.some((o) => o.k === m && !o.used) && guards.every((g) => hypot(mid(m)[0] - g.x, mid(m)[1] - g.y) > REACH + 0.6)); return bad('aufzug', { fall: true, then: () => { [me.x, me.y] = mid(pick(l) ?? start); } }); }
+          const runs = DIR.map(([dx, dy], d) => { const l = []; for (let m = k; l.length < 4 && open[m][d]; ) { m += dx + dy * C; l.push(m); } return l; }).sort((p, q) => q.length - p.length).slice(0, 2); slip = pick(runs.filter((l) => l.length)); return bad('banane', { ms: 900 });
+        }
+        if (hidden && k === badCrate && !boxed) { boxed = true; return bad('kiste', { then: () => caught('Erwischt!') }); }
+        if (!sneezed && a.t > sneeze) { sneezed = true; hurry = a.t + 1700 + 4500; for (const g of guards) Object.assign(g, { goal: k, rest: 0, next: null }); return bad('niesen'); }
+        if (got.size && !thief) thief = a.t + rnd(1500, 5500);
+        if (got.size && a.t > thief) { thief = 1e9; if (elsewhere(pick([...got]))) return bad('taube'); }
         for (const g of guards) {
           if (g.rest > 0) { g.rest -= dt; g.dir += sin(a.t / 420 + g.goal) * q * 0.9; continue; }
           const at = cell(g.x, g.y), [cx, cy] = mid(at); if (at === g.goal && hypot(g.x - cx, g.y - cy) < 0.02) { g.goal = pick(posts.length > 3 ? posts : all); g.rest = rnd(500, 1300); continue; }
           if (!g.next || at === g.next) g.next = toward(at, g.goal); if (at === g.goal) g.next = at; const [tx, ty] = mid(g.next); let w = atan2(ty - g.y, tx - g.x) - g.dir; w = atan2(sin(w), cos(w));
-          if (hypot(tx - g.x, ty - g.y) > 0.02) g.dir += max(-3.2 * q, min(3.2 * q, w)); if (abs(w) < 0.5 || hypot(tx - g.x, ty - g.y) <= 0.02) { if (glide(g, tx, ty, WALK * q)) g.next = null; }
+          if (hypot(tx - g.x, ty - g.y) > 0.02) g.dir += max(-3.2 * q, min(3.2 * q, w)); if (abs(w) < 0.5 || hypot(tx - g.x, ty - g.y) <= 0.02) { if (glide(g, tx, ty, WALK * (a.t < hurry ? 1.35 : 1) * q)) g.next = null; }
         }
         for (const l of lamps) if (glide(l, l.tx, l.ty, [0.5, 0.7, 0.9, 1.1][L] * q)) { l.tx = rnd(0.5, C - 0.5); l.ty = rnd(0.5, R - 0.5); }
         const zap = beams.some((b) => { const [x0, y0, x1, y1] = beamEnds(b); return beaming(b) && me.x > x0 - 0.1 && me.x < x1 + 0.1 && me.y > y0 - 0.1 && me.y < y1 + 0.1; });
         const lit = guards.some(spots) || lamps.some((l) => !hidden && hypot(me.x - l.x, me.y - l.y) < l.r && hypot(me.x - mid(start)[0], me.y - mid(start)[1]) > 1);
         if (lit && !alarm) a.tone(520); alarm = lit ? alarm + dt / PATIENCE : zap ? 1 : max(0, alarm - dt / 900);
         if (alarm >= 1) {
-          alarm = 0; if (lives-- <= 0) return a.lose('Erwischt!');
-          stun = a.t + 1300; aim = null; [me.x, me.y] = mid(start); a.tone(180); a.say('Erwischt! Zurück in die Zelle'); return;
+          return caught('Erwischt!');
         }
-        for (const o of keys) if (!got.has(o) && hypot(me.x - mid(o)[0], me.y - mid(o)[1]) < 0.42) { got.add(o); const [x, y] = mid(o); if (got.size === keys.length) { a.score = keys.length; a.say('Das Tor ist offen!'); a.tone(1040); } else a.ok(ox + x * S, oy + y * S); }
-        if (got.size === keys.length && k === gate && hypot(me.x - mid(gate)[0], me.y - mid(gate)[1]) < 0.4) a.win('Emil ist frei!');
+        for (const o of keys) if (!got.has(o) && hypot(me.x - mid(o)[0], me.y - mid(o)[1]) < 0.42) { if (o === badKey && !eaten) { eaten = true; if (elsewhere(o)) return bad('schoko'); } got.add(o); const [x, y] = mid(o); if (got.size === keys.length) { a.score = keys.length; a.say('Das Tor ist offen!'); a.tone(1040); } else a.ok(ox + x * S, oy + y * S); }
+        if (got.size === keys.length && k === gate && hypot(me.x - mid(gate)[0], me.y - mid(gate)[1]) < 0.4) { if (director) return bad('direktor', { then: () => a.lose('Zonk! Pech gehabt!') }); a.win('Emil ist frei!'); }
       },
       draw() {
         const t = a.t, X = (x) => ox + x * S, Y = (y) => oy + y * S, free = got.size === keys.length;
@@ -93,6 +122,7 @@ export const AUSBRUCH = {
         if (free) poly(c, [[X(gx) - S * 0.2, Y(gy) + S * 0.16], [X(gx), Y(gy) - S * 0.24], [X(gx) + S * 0.2, Y(gy) + S * 0.16]], '#0f3d20'); else for (let i = -2; i < 3; i++) line(c, X(gx) + i * S * 0.15, Y(gy) - S * 0.34, X(gx) + i * S * 0.15, Y(gy) + S * 0.34, S * 0.05, '#e0a8b0');
         for (const k of keys) if (!got.has(k)) { const [x, y] = mid(k), b = sin(t / 260 + k) * S * 0.05, kx = X(x) - S * 0.12, ky = Y(y) + b; c.globalAlpha = 0.25; circle(c, X(x), ky, S * 0.36, '#ffd23e'); c.globalAlpha = 1; line(c, kx, ky, kx + S * 0.34, ky, S * 0.07, '#ffd23e'); line(c, kx + S * 0.32, ky, kx + S * 0.32, ky + S * 0.12, S * 0.06, '#ffd23e'); line(c, kx + S * 0.2, ky, kx + S * 0.2, ky + S * 0.1, S * 0.06, '#ffd23e'); circle(c, kx, ky, S * 0.12, '#ffd23e'); circle(c, kx, ky, S * 0.05, '#3a3459'); }
         hatches.forEach((k) => { const [x, y] = mid(k); circle(c, X(x), Y(y), S * 0.34, '#8d6bff'); circle(c, X(x), Y(y), S * 0.27, '#120e22'); for (const v of [-0.1, 0.06]) line(c, X(x) - S * 0.12, Y(y) + v * S, X(x) + S * 0.12, Y(y) + v * S, S * 0.05, '#8d6bff'); });
+        for (const o of floorTraps) if (o.used) { const [x, y] = mid(o.k), u = X(x), v = Y(y), z = S * 0.36, live = zonk?.fall && cell(zonk.x, zonk.y) === o.k; if (o.z === 'banane') { for (const w of [0.5, 1.6, 2.7]) line(c, u, v, u + cos(w) * S * 0.2, v + sin(w) * S * 0.15, S * 0.08, '#ffd23e'); circle(c, u, v - S * 0.03, S * 0.06, '#b98a1c'); } else { box(c, u - z, v - z, z * 2, z * 2, S * 0.05, '#07050f'); if (live) { const f = min(1, (t - zonk.at) / 160) * z; box(c, u - z - f * 0.35, v - z, z * 0.3, z * 2, 0, '#8d6bff'); box(c, u + z + f * 0.05, v - z, z * 0.3, z * 2, 0, '#8d6bff'); } else for (const w of [-0.22, 0, 0.22]) line(c, u - z, v + w * S, u + z, v + (w + 0.04) * S, S * 0.15, '#8a6238'); } }
         // Lichtkegel, von Wänden abgeschnitten
         const cone = (g) => {
           const pts = [[X(g.x), Y(g.y)]]; for (let i = 0; i <= 16; i++) { const w = g.dir - WIDE + (i / 16) * WIDE * 2, x = g.x + cos(w) * REACH, y = g.y + sin(w) * REACH, f = see(g.x, g.y, x, y); pts.push([X(g.x + (x - g.x) * f), Y(g.y + (y - g.y) * f)]); }
@@ -113,11 +143,17 @@ export const AUSBRUCH = {
           circle(c, x + cos(g.dir) * r * 0.28 - r * 0.22, y - r * 0.4 + sin(g.dir) * r * 0.15, r * 0.1, '#1b1420'); circle(c, x + cos(g.dir) * r * 0.28 + r * 0.22, y - r * 0.4 + sin(g.dir) * r * 0.15, r * 0.1, '#1b1420'); line(c, x + cos(g.dir) * r * 0.6, y + sin(g.dir) * r * 0.6, x + cos(g.dir) * r * 1.2, y + sin(g.dir) * r * 1.2, r * 0.3, '#333');
         }
         if (free && a.t > stun) { const to = mid(gate), d = atan2(to[1] - me.y, to[0] - me.x), m = S * 0.55; if (cell(me.x, me.y) !== gate) poly(c, [[0.16, 0], [-0.08, 0.11], [-0.08, -0.11]].map(([p, q]) => [X(me.x) + cos(d) * m + (p * cos(d) - q * sin(d)) * S, Y(me.y) + sin(d) * m + (p * sin(d) + q * cos(d)) * S]), '#4be07a'); }
-        c.save(); c.translate(X(me.x), Y(me.y) + S * 0.27); c.scale(me.face, 1); drawEmil(c, 0, 0, S / 165, me.walk ? me.step : 0, alarm > 0.1 || a.t < stun); c.restore();
+        c.save(); c.translate(X(me.x), Y(me.y) + S * 0.27); c.scale(me.face, 1); if (slip || zonk?.z === 'banane') c.rotate(-1.2); if (zonk?.fall) { const f = min(1, max(0, (t - zonk.at - 250) / 700)); c.translate(0, -S * 0.27); c.rotate(f * 7); c.scale(max(0.01, 1 - f), max(0.01, 1 - f)); c.translate(0, S * 0.27); } drawEmil(c, 0, 0, S / 165, me.walk ? me.step : 0, alarm > 0.1 || a.t < stun); c.restore();
         if (hidden) crate(cell(me.x, me.y), true);
         if (alarm > 0) { const x = X(me.x), y = Y(me.y) - S * 0.52; box(c, x - S * 0.3, y, S * 0.6, S * 0.1, S * 0.05, '#120e22'); box(c, x - S * 0.3, y, S * 0.6 * min(1, alarm), S * 0.1, S * 0.05, '#ff5a4a'); }
-        if (a.t < stun) { c.globalAlpha = 0.28; c.fillStyle = floor(t / 160) % 2 ? '#ff3a3a' : '#3a6bff'; c.fillRect(0, 0, a.w, a.h); c.globalAlpha = 1; }
+        if (a.t < stun && !zonk) { c.globalAlpha = 0.28; c.fillStyle = floor(t / 160) % 2 ? '#ff3a3a' : '#3a6bff'; c.fillRect(0, 0, a.w, a.h); c.globalAlpha = 1; }
         for (let i = 0; i < lives; i++) circle(c, X(0) + 4 + i * 5, Y(0) + 4, 1.6, '#ff6a7a'); // übrige Versuche
+        if (zonk) { // Tafel mit dem Pech, schüttelt sich kurz
+          const z = min(1, (t - zonk.at) / 220), w = min(a.w * 0.92, a.h * 0.8, 104), h = w * 0.36, x = a.w / 2, y = me.y > R / 2 ? oy + h * 0.62 : oy + R * S - h * 0.62, wob = sin(t / 45) * 0.05 * max(0, 1 - (t - zonk.at) / 700);
+          if (zonk.z === 'taube') { const f = (t - zonk.at) / 1700, u = X(zonk.x) + (a.w + 30 - X(zonk.x)) * f, v = Y(zonk.y) - f * S * 2, k = S * 0.3, up = sin(t / 60) * k; oval(c, u, v, k, k * 0.6, '#c9d2e4'); circle(c, u + k * 0.9, v - k * 0.5, k * 0.42, '#aab6cf'); poly(c, [[u + k * 1.25, v - k * 0.6], [u + k * 1.6, v - k * 0.45], [u + k * 1.25, v - k * 0.3]], '#ffb03c'); poly(c, [[u - k * 0.5, v], [u + k * 0.4, v], [u - k * 0.3, v - up * 1.4]], '#fff'); line(c, u, v + k * 0.6, u, v + k * 1.5, S * 0.07, '#ffd23e'); circle(c, u, v + k * 1.6, S * 0.1, '#ffd23e'); }
+          c.save(); c.translate(x, y); c.rotate(wob - 0.02); c.scale(z, z); box(c, -w / 2 + 1, -h / 2 + 1.6, w, h, 4, 'rgba(0,0,0,.45)'); box(c, -w / 2, -h / 2, w, h, 4, '#e2473a'); box(c, -w / 2 + 1.4, -h / 2 + 1.4, w - 2.8, h - 2.8, 3, '#ffd23e');
+          c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#1b1420'; c.font = `800 ${w * 0.15}px Rubik, sans-serif`; c.fillText('ZONK!', 0, -h * 0.15); c.font = `700 ${w * 0.058}px Rubik, sans-serif`; c.fillText(zonk.text, 0, h * 0.26, w * 0.92); c.restore();
+        }
       },
     };
   },
