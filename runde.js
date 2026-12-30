@@ -19,7 +19,7 @@ export { RUFE };
 export const RUNDE = [
   { id: 'bombe', name: 'Heiße Bombe', secs: 90, how: 'Hast du die Bombe, tippe schnell! Dann fliegt sie weiter. Wer sie beim Knall hat, verliert ein Herz.',
     make(s) {
-      const { c } = s, lives = [0, 0, 3, 2, 1][s.n], calm = Array(s.n).fill(0), think = Array(s.n).fill(0); let who = -1, from = null, fly = 0, fuse = 0, boom = 0, first = true;
+      const { c } = s, lives = [0, 0, 3, 2, 1, 1, 1][s.n], calm = Array(s.n).fill(0), think = Array(s.n).fill(0); let who = -1, from = null, fly = 0, fuse = 0, boom = 0, first = true;
       s.score.fill(lives); s.hearts = lives;
       const send = (to) => { from = who < 0 ? [s.x, s.y] : at(s, who, s.R * 0.62); who = to; fly = s.t; think[to] = s.t + 280 + [900, 650, 430, 300, 209][s.lv[to]] * rnd(0.6, 1.4); s.tone(500); };
       const start = () => { fuse = s.t + rnd(5000, first ? 9000 : 12000); first = false; who = -1; send(pick(s.living())); };
@@ -195,14 +195,14 @@ export const RUNDE = [
 
   { id: 'rennbahn', name: 'Rennbahn', secs: 75, show: (v) => `Runde ${min(5, floor(v) + 1)}`, how: 'Halte den Knopf, um Gas zu geben. Leuchtet dein Tacho rot, bist du zu schnell für die Kurve: loslassen, sonst fliegst du raus! Fünf Runden.',
     make(s) {
-      const { c } = s, { F } = s, tall = F.h > F.w, A = tall ? F.h : F.w, B = tall ? F.w : F.h, r = min(B / 2 - 9, A / 2 - 20), half = A / 2 - r - 9, bend = PI * r, L = 4 * half + 2 * bend, LAPS = 5;
-      const car = s.ang.map((_, i) => ({ d: 0, v: 0, gas: false, off: 0, k: (i - (s.n - 1) / 2) * 3.7, err: 0, slip: 0, warn: 0, beep: 0 })), SAFE = [33.5, 34, 34, 34, 34], TOP = [39, 46, 52, 58, 64];
+      const { c } = s, { F } = s, tall = F.h > F.w, A = tall ? F.h : F.w, B = tall ? F.w : F.h, lane = s.n > 4 ? 2.9 : 3.7, tiny = lane / 3.7, rim = max(9, (s.n * lane + 3) / 2 + 1.4), r = min(B / 2 - rim, A / 2 - 20), half = A / 2 - r - rim, bend = PI * r, L = 4 * half + 2 * bend, LAPS = 5;
+      const car = s.ang.map((_, i) => ({ d: 0, v: 0, gas: false, off: 0, k: (i - (s.n - 1) / 2) * lane, err: 0, slip: 0, warn: 0, beep: 0 })), SAFE = [33.5, 34, 34, 34, 34], TOP = [39, 46, 52, 58, 64];
       // Strecke um die Mitte: gerade, Bogen, gerade, Bogen. Ergibt Ort, Richtung und ob es eine Kurve ist
       const spot = (d, k) => { d = ((d % L) + L) % L; let x, y, a, curve = false; const q = r + k; if (d < 2 * half) { x = -half + d; y = -q; a = 0; } else if (d < 2 * half + bend) { const g = (d - 2 * half) / r - PI / 2; x = half + cos(g) * q; y = sin(g) * q; a = g + PI / 2; curve = true; } else if (d < 4 * half + bend) { x = half - (d - 2 * half - bend); y = q; a = PI; } else { const g = (d - 4 * half - bend) / r + PI / 2; x = -half + cos(g) * q; y = sin(g) * q; a = g + PI / 2; curve = true; } return tall ? { x: s.x - y, y: s.y + x, a: a + PI / 2, curve } : { x: s.x + x, y: s.y + y, a, curve }; };
       // Wie weit es bis zur nächsten Kurve ist, und ob der Bremsweg noch reicht: 0 alles gut, 1 gleich vom Gas, 2 zu schnell
       const ahead = (d) => { d = ((d % L) + L) % (L / 2); return d < 2 * half ? 2 * half - d : 0; }, danger = (p, l) => { const need = max(0, p.v ** 2 - SAFE[l] ** 2) / 96, way = ahead(p.d); return !need ? 0 : way < need + p.v * 0.12 ? 2 : way < need + p.v * 0.55 ? 1 : 0; }, HUE = ['#4be07a', '#ffd23e', '#ff3b30'];
       // Die Tachos stehen innen in einer Reihe, jeder zu seinem Platz gedreht
-      const inner = r - (s.n * 3.7 + 3) / 2 - 2.5, room = 2 * (half + inner), size = min(inner * 0.8, room / s.n / 2.3), row = s.pads.map((p, i) => i).sort((a, b) => (tall ? s.pads[a].y - s.pads[b].y || s.pads[a].x - s.pads[b].x : s.pads[a].x - s.pads[b].x || s.pads[a].y - s.pads[b].y));
+      const inner = r - (s.n * lane + 3) / 2 - 2.5, room = 2 * (half + inner), size = min(inner * 0.8, room / s.n / 2.3), row = s.pads.map((p, i) => i).sort((a, b) => (tall ? s.pads[a].y - s.pads[b].y || s.pads[a].x - s.pads[b].x : s.pads[a].x - s.pads[b].x || s.pads[a].y - s.pads[b].y));
       const dial = (i) => {
         const p = car[i], l = s.lv[i], k = (row.indexOf(i) - (s.n - 1) / 2) * (room / s.n), A0 = PI * 0.8, A1 = PI * 2.2, to = (v) => A0 + (A1 - A0) * min(1, v / TOP[l]), blink = p.warn === 2 && floor(s.t / 90) % 2, bow = (a, b, f, w) => { c.strokeStyle = f; c.lineWidth = w; c.beginPath(); c.arc(0, 0, size * 0.74, a, b); c.stroke(); };
         c.save(); c.translate(s.x + (tall ? 0 : k), s.y + (tall ? k : 0)); c.rotate((s.pads[i].side * TAU) / 4); circle(c, 0, 0, size, s.neon[i]); circle(c, 0, 0, size * 0.9, p.warn === 2 ? (blink ? '#ff3b30' : '#7a1210') : '#1b1420'); bow(A0, to(SAFE[l]), '#4be07a', size * 0.17); bow(to(SAFE[l]), A1, blink ? '#fff' : '#ff3b30', size * 0.17);
@@ -225,12 +225,12 @@ export const RUNDE = [
         },
         warn: (i) => car[i].warn,
         draw() {
-          fill(s, '#58a860', '#2c6b43'); for (let k = 0; k < 26; k++) oval(c, (k * 61.3) % s.W, (k * 43.9) % s.H, 3, 1.4, 'rgba(255,255,255,.07)'); const w = s.n * 3.7 + 3; road(w + 2.6, '#fff'); road(w + 2.6, '#d8322f', [4, 4]); road(w, '#3b3745'); for (let i = 0; i < s.n; i++) { c.globalAlpha = 0.45; c.save(); c.translate(s.x, s.y); if (tall) c.rotate(PI / 2); c.strokeStyle = s.neon[i]; c.lineWidth = 0.5; const q = r + car[i].k; c.beginPath(); c.roundRect(-half - q, -q, 2 * (half + q), 2 * q, q); c.stroke(); c.restore(); c.globalAlpha = 1; }
+          fill(s, '#58a860', '#2c6b43'); for (let k = 0; k < 26; k++) oval(c, (k * 61.3) % s.W, (k * 43.9) % s.H, 3, 1.4, 'rgba(255,255,255,.07)'); const w = s.n * lane + 3; road(w + 2.6, '#fff'); road(w + 2.6, '#d8322f', [4, 4]); road(w, '#3b3745'); for (let i = 0; i < s.n; i++) { c.globalAlpha = 0.45; c.save(); c.translate(s.x, s.y); if (tall) c.rotate(PI / 2); c.strokeStyle = s.neon[i]; c.lineWidth = 0.5; const q = r + car[i].k; c.beginPath(); c.roundRect(-half - q, -q, 2 * (half + q), 2 * q, q); c.stroke(); c.restore(); c.globalAlpha = 1; }
           // Die nächste Kurve leuchtet auf der eigenen Spur, sobald man dafür zu schnell ist
           car.forEach((p, i) => { if (!p.warn || p.off) return; const from = floor(p.d / (L / 2)) * (L / 2) + 2 * half; c.strokeStyle = HUE[p.warn]; c.lineWidth = 2.4; c.globalAlpha = p.warn === 2 && floor(s.t / 90) % 2 ? 1 : 0.6; c.beginPath(); for (let g = 0; g <= 24; g++) { const o = spot(from + (bend * min(23.99, g)) / 24, p.k); c[g ? 'lineTo' : 'moveTo'](o.x, o.y); } c.stroke(); c.globalAlpha = 1; });
           for (let i = 0; i < s.n; i++) dial(i);
           const z = spot(0, 0); c.save(); c.translate(z.x, z.y); c.rotate(z.a); for (let k = 0; k < w; k += 1.6) for (const q of [0, 1]) { c.fillStyle = (floor(k / 1.6) + q) % 2 ? '#fff' : '#1b1420'; c.fillRect(q * 1.6 - 1.6, k - w / 2, 1.6, min(1.6, w - k)); } c.restore();
-          car.forEach((p, i) => { const o = spot(p.d, p.k + p.slip * 5), spin = p.off ? (p.off - s.t) / 90 : p.slip ? 0.15 + p.slip * 0.5 + sin(s.t / 35) * 0.12 : 0; if (p.slip && !p.off) for (let k = 0; k < 4; k++) circle(c, o.x - cos(o.a) * (4 + k * 2) + rnd(-1, 1), o.y - sin(o.a) * (4 + k * 2) + rnd(-1, 1), 1 + k * 0.5, 'rgba(255,255,255,.4)'); if (p.warn && !p.off) ring(c, o.x, o.y, 6.2 + sin(s.t / 60) * 0.5, 1.2, HUE[p.warn]); c.save(); c.translate(o.x, o.y); c.rotate(o.a + spin); if (p.gas && !p.off) poly(c, [[-4.4, -1], [-7 - random() * 1.5, 0], [-4.4, 1]], '#ffb03c'); box(c, -4.4, -2, 8.8, 4, 1.4, '#fff'); box(c, -4, -1.65, 8, 3.3, 1.2, COLORS[s.ps[i].color].bg); box(c, -0.6, -1.3, 2.4, 2.6, 0.6, '#1b2440'); box(c, -3.8, -1.6, 1.1, 3.2, 0.3, s.neon[i]); c.restore(); });
+          car.forEach((p, i) => { const o = spot(p.d, p.k + p.slip * 5), spin = p.off ? (p.off - s.t) / 90 : p.slip ? 0.15 + p.slip * 0.5 + sin(s.t / 35) * 0.12 : 0; if (p.slip && !p.off) for (let k = 0; k < 4; k++) circle(c, o.x - cos(o.a) * (4 + k * 2) + rnd(-1, 1), o.y - sin(o.a) * (4 + k * 2) + rnd(-1, 1), 1 + k * 0.5, 'rgba(255,255,255,.4)'); if (p.warn && !p.off) ring(c, o.x, o.y, 6.2 + sin(s.t / 60) * 0.5, 1.2, HUE[p.warn]); c.save(); c.translate(o.x, o.y); c.rotate(o.a + spin); c.scale(tiny, tiny); if (p.gas && !p.off) poly(c, [[-4.4, -1], [-7 - random() * 1.5, 0], [-4.4, 1]], '#ffb03c'); box(c, -4.4, -2, 8.8, 4, 1.4, '#fff'); box(c, -4, -1.65, 8, 3.3, 1.2, COLORS[s.ps[i].color].bg); box(c, -0.6, -1.3, 2.4, 2.6, 0.6, '#1b2440'); box(c, -3.8, -1.6, 1.1, 3.2, 0.3, s.neon[i]); c.restore(); });
         },
       };
     } },
@@ -270,9 +270,9 @@ export function padsFor(seats, W, H) {
   });
   return pads;
 }
-export const seatsFor = (n) => (n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3]).map((side) => ({ side, at: 0.5 }));
+export const seatsFor = (n) => (n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : n === 4 ? [0, 1, 2, 3] : n === 5 ? [0, 0, 1, 2, 3] : [0, 0, 1, 2, 2, 3]).map((side) => ({ side, at: 0.5 }));
 
-// players: 2 bis 4, seats in derselben Reihenfolge, bots: Nummern, die Emil spielt
+// players: 2 bis 6, seats in derselben Reihenfolge, bots: Nummern, die Emil spielt
 // Ergebnis: { places } mit dem Platz je Spieler ab 1. Gleicher Platz heißt Gleichstand.
 export function playAll(root, game, players, { seats = seatsFor(players.length), tone = () => {}, bots = [], mic = null, probe = false, stop: halt = {} } = {}) {
   return new Promise((resolve) => {
@@ -317,7 +317,7 @@ export function playAll(root, game, players, { seats = seatsFor(players.length),
         if (e) { const all = places.every((v) => v === 1); text(probe ? (all ? 'Probe vorbei!' : best ? 'Vorne!' : `${places[i]}. Platz`) : all ? 'Gleichstand' : best ? 'Gewonnen!' : `${places[i]}. Platz`, 0, 0.6, 7, ink, w - 4); }
         else if (call) text('Du bist dran!', 0, 0.6, 6, ink, w - 4);
         else if (warn) text(warn > 1 ? 'Loslassen!' : 'Achtung, Kurve!', 0, 0.6, 6, ink, w - 4);
-        else if (note) text(note, 0, 0.6, 6.4, players[i].color === 'orange' ? ink : '#ffd23e', w - 4);
+        else if (note) text(note, 0, 0.6, 6.4, col.ink !== '#ffffff' ? ink : '#ffd23e', w - 4);
         else { text(players[i].name, 0, -2.6, 5.2, ink, w - 6); const hearts = s.hearts?.[i] ?? s.hearts; if (hearts) for (let h = 0; h < hearts; h++) heart(c, (h - (hearts - 1) / 2) * 5.4, 4, 2, h < s.score[i] ? '#fff' : 'rgba(0,0,0,.3)'); else text(!s.alive[i] ? 'raus' : game.show?.(s.score[i]) ?? String(s.score[i]), 0, 4, 4.8, ink, w - 6); }
         c.globalAlpha = 1; c.restore();
       });

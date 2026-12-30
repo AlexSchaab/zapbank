@@ -8,10 +8,11 @@ import { sneeze, toot } from './laute.js';
 import { GAMES, CALM, ARCADE, MODERN, PHYSIK, AUSBRUCH, STIMME, NEIGUNG, KOOP, OLYMPIA, LEVELS, levelOf, play as startPlay, wide, IMPOSSIBLE } from './play.js';
 import { ladderOf } from './stimmspiele.js';
 import { opening } from './auftakt.js';
+import { drawSig, enough, flyAway, matches, signPad, valid } from './scheck.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 43; // immer zusammen mit CACHE in sw.js erhöhen
-const { COLORS, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
+const VERSION = 44; // immer zusammen mit CACHE in sw.js erhöhen
+const { COLORS, CARDS, EXTRA, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
 
@@ -123,7 +124,7 @@ function start() {
   cv.width = w * q; cv.height = h * q; c.scale(q, q);
   const k = h / 130;
   c.fillStyle = '#efe9f2'; c.beginPath(); c.ellipse(w / 2, h - 8, w * 0.36, 8, 0, 0, 7); c.fill();
-  Object.values(COLORS).forEach((p, i) => { // vier Karten als Fächer hinter Emil
+  CARDS.map((k) => COLORS[k]).forEach((p, i) => { // vier Karten als Fächer hinter Emil
     c.save(); c.translate(w / 2, h - 10); c.rotate((i - 1.5) * 0.5); c.fillStyle = p.bg; c.beginPath(); c.roundRect(-24 * k, -112 * k, 48 * k, 76 * k, 7 * k); c.fill();
     c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(-16 * k, -102 * k, 14 * k, 10 * k); c.restore();
   });
@@ -208,18 +209,21 @@ function align(next) {
 // ---- Neues Spiel ----
 function setup() {
   let speed = B.TEMPO[store.get('tempo', 0)] ? store.get('tempo', 0) : 0;
-  const old = store.get('people', {}), SEATS = [{ side: 2, at: 0.5 }, { side: 0, at: 0.5 }, { side: 1, at: 0.5 }, { side: 3, at: 0.5 }];
-  const rows = Object.entries(COLORS).map(([color, c], i) => ({ color, c, on: old[color]?.on ?? i < 2, name: old[color]?.name || c.name, age: old[color]?.age || '', seat: old[color]?.seat || SEATS[i] }));
-  let fixed = store.get('fixed', Math.min(innerWidth, innerHeight) >= 600), chosen = rows.find((r) => r.on) || rows[0];
+  const old = store.get('people', {}), SEATS = [{ side: 2, at: 0.5 }, { side: 0, at: 0.5 }, { side: 1, at: 0.5 }, { side: 3, at: 0.5 }, { side: 0, at: 0.8 }, { side: 2, at: 0.2 }];
+  let six = store.get('sechs', false); // Experiment: zwei weitere Spieler ohne Karte
+  const rows = Object.entries(COLORS).map(([color, c], i) => ({ color, c, extra: EXTRA.includes(color), sig: valid(old[color]?.sig) ? old[color].sig : null, on: old[color]?.on ?? i < 2, name: old[color]?.name || c.name, age: old[color]?.age || '', seat: old[color]?.seat || SEATS[i] }));
+  const active = () => rows.filter((r) => r.on && (six || !r.extra));
+  let fixed = store.get('fixed', Math.min(innerWidth, innerHeight) >= 600), chosen = active()[0] || rows[0];
   const money0 = el('input', { type: 'text', inputMode: 'decimal', value: store.get('money', ['15', '2'])[0] });
   const go0 = el('input', { type: 'text', inputMode: 'decimal', value: store.get('money', ['15', '2'])[1] }), options = lastOptions();
-  const go = btn('Los geht’s', () => {
-    const ps = rows.filter((r) => r.on), s = parseAmount(money0.value.trim(), 'M'), g = parseAmount(go0.value.trim(), 'M');
+  const go = btn('Los geht’s', async () => {
+    const ps = active(), s = parseAmount(money0.value.trim(), 'M'), g = parseAmount(go0.value.trim(), 'M');
     if (!s || !g) return toast('Bitte Beträge wie 15 oder 2,5 eingeben');
     if (ps.some((r) => r.age && !(+r.age >= 1 && +r.age <= 120))) return toast('Bitte das Alter in Jahren eingeben');
-    store.set('people', Object.fromEntries(rows.map((r) => [r.color, { on: r.on, name: r.name.trim(), age: +r.age || '', seat: r.seat }]))); store.set('fixed', fixed); store.set('money', [money0.value.trim(), go0.value.trim()]);
+    for (const r of ps) if (r.extra && !r.sig && !(await r.sign())) return; // ohne Unterschrift kein Scheck
+    store.set('people', Object.fromEntries(rows.map((r) => [r.color, { on: r.on, name: r.name.trim(), age: +r.age || '', seat: r.seat, ...(r.sig && { sig: r.sig }) }]))); store.set('fixed', fixed); store.set('money', [money0.value.trim(), go0.value.trim()]);
     if (fixed) ps.sort((a, b) => around(a.seat) - around(b.seat));
-    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat })), { start: s, go: g, fixed, angle: angleNow(), options, tempo: speed, first: Math.floor(Math.random() * ps.length) }); Object.assign(game, { mem: true, played: [], clock: 0 });
+    game = B.newGame(ps.map((r) => ({ color: r.color, name: r.name.trim() || r.c.name, age: +r.age || ADULT, seat: r.seat, sig: r.extra ? r.sig : null })), { start: s, go: g, fixed, angle: angleNow(), options, tempo: speed, first: Math.floor(Math.random() * ps.length) }); Object.assign(game, { mem: true, played: [], clock: 0 });
     note = ''; save(); stayAwake();
     const go2 = () => { table(); toast(`${current(game).name} fängt an`, 2500); };
     if (fixed && options.rand && !store.get('lage', null)?.size && Math.min(innerWidth, innerHeight) >= 600) align(go2); else go2();
@@ -236,34 +240,42 @@ function setup() {
   const plan = el('div', { className: 'plan' }, P('Wer sitzt wo? Zieh jeden Namen an den Rand, an dem er sitzt. Text und Karte richten sich danach, das Gerät bleibt einfach liegen.'), device);
   const lies = btn('Gerät liegt in der Mitte', () => { fixed = true; draw(); }), moves = btn('Wir geben es herum', () => { fixed = false; draw(); });
   const list = rows.map((r) => {
-    const t = btn('', () => { r.on = !r.on; if (r.on) chosen = r; else if (chosen === r) chosen = rows.find((k) => k.on) || r; draw(); });
+    const t = btn('', () => { r.on = !r.on; if (r.on) chosen = r; else if (chosen === r) chosen = active()[0] || r; draw(); });
     const level = el('small');
     const age = () => { level.textContent = `Minispiele: ${LEVELS[levelOf(+r.age || ADULT)]}`; };
     const box = el('div', { className: 'pick', style: paint(r.color) }, t,
       el('div', { className: 'who' },
         el('input', { type: 'text', value: r.name, maxLength: 14, 'aria-label': `Name für ${r.c.name}`, oninput: (e) => { r.name = e.target.value; drawPlan(); } }),
         el('input', { type: 'text', inputMode: 'numeric', value: r.age, maxLength: 3, placeholder: 'Alter', 'aria-label': `Alter für ${r.c.name}`, oninput: (e) => { r.age = e.target.value.trim(); age(); } }), level));
+    if (r.extra) {
+      const cv = el('canvas', { ariaHidden: 'true' }), text = el('span'), b = btn([cv, text], () => r.sign(), 'signed'); box.append(b);
+      r.sign = async () => { const s = await askSignature(r.name.trim() || r.c.name, r.color); if (s) { r.sig = s; r.draw(); } return s; };
+      r.mark = () => { text.textContent = r.sig ? 'Neu unterschreiben' : 'Unterschrift eingeben'; cv.hidden = !r.sig; if (!r.sig) return; const c = cv.getContext('2d'); cv.width = 240; cv.height = 80; drawSig(c, r.sig, 240, '#1b2a6b', 4); };
+    }
     age();
-    r.draw = () => { box.classList.toggle('on', r.on); t.textContent = r.on ? 'Dabei' : r.c.name; t.setAttribute('aria-pressed', r.on); };
+    r.draw = () => { box.hidden = r.extra && !six; r.mark?.(); box.classList.toggle('on', r.on); t.textContent = r.on ? 'Dabei' : r.c.name; t.setAttribute('aria-pressed', r.on); };
     return box;
   });
-  const drawPlan = () => device.replaceChildren(el('span', {}, 'Bildschirm'), ...rows.filter((r) => r.on).map((r) => {
-    const { side } = r.seat, same = rows.filter((k) => k.on && k.seat.side === side).sort((a, b) => a.seat.at - b.seat.at), at = ((same.indexOf(r) + 0.5) / same.length) * 100;
+  const drawPlan = () => device.replaceChildren(el('span', {}, 'Bildschirm'), ...active().map((r) => {
+    const { side } = r.seat, same = active().filter((k) => k.seat.side === side).sort((a, b) => a.seat.at - b.seat.at), at = ((same.indexOf(r) + 0.5) / same.length) * 100;
     const b = btn(r.name.trim() || r.c.name, () => { chosen = r; }, `chip s${side}${r === chosen ? ' sel' : ''}`, { style: `${paint(r.color)};${side % 2 ? 'top' : 'left'}:${at}%`, 'aria-pressed': r === chosen }); b.dataset.color = r.color; return b;
   }));
   // Zahnrad: wie schnell die Partie vorbei sein soll
   const gear = btn('', () => { tempo.hidden = !tempo.hidden; gear.setAttribute('aria-expanded', String(!tempo.hidden)); }, 'gear', { ariaExpanded: 'false' }), tempo = el('div', { className: 'tempo', hidden: true });
-  const lasts = (t) => { const q = Math.round(t.mins[Math.max(2, rows.filter((r) => r.on).length)] / 15), h = Math.floor(q / 4), part = ['', '¼', '½', '¾'][q % 4]; return `etwa ${h}${part} ${q === 4 ? 'Stunde' : 'Stunden'}`; };
+  const lasts = (t) => { const q = Math.round(t.mins[Math.max(2, active().length)] / 15), h = Math.floor(q / 4), part = ['', '¼', '½', '¾'][q % 4]; return `etwa ${h}${part} ${q === 4 ? 'Stunde' : 'Stunden'}`; };
   const drawTempo = () => {
     gear.replaceChildren(el('span', { ariaHidden: 'true' }, '⚙\uFE0E'), el('span', {}, el('b', {}, `Tempo: ${B.TEMPO[speed].name}`), el('small', {}, lasts(B.TEMPO[speed]))));
     tempo.replaceChildren(P('Wie schnell soll das Spiel vorbei sein? Je schneller, desto härter werden Sonderereignisse, Ereignisfelder, Steuern und Mieten. Die Minispiele selbst bleiben gleich schwer.'),
       ...B.TEMPO.map((t, i) => btn([el('b', {}, t.name), el('span', {}, lasts(t)), el('small', {}, t.text)], () => { speed = i; store.set('tempo', i); drawTempo(); }, i === speed ? 'dark' : '', { ariaPressed: String(i === speed) })),
       el('small', {}, 'Die Zeiten sind aus simulierten Partien geschätzt, bis nur noch einer übrig ist.'));
   };
-  const draw = () => { drawTempo(); rows.forEach((r) => r.draw()); go.disabled = rows.filter((r) => r.on).length < 2; plan.hidden = !fixed; lies.classList.toggle('dark', fixed); moves.classList.toggle('dark', !fixed); drawPlan(); };
+  const intro = P(''), crowd = el('label', { className: 'check six' }, el('input', { type: 'checkbox', checked: six, onchange: (e) => {
+    six = e.target.checked; store.set('sechs', six); if (six && !rows.some((r) => r.extra && r.on)) rows.forEach((r) => { if (r.extra) r.on = true; }); if (!active().includes(chosen)) chosen = active()[0] || rows[0]; draw();
+  } }), el('span', {}, el('b', {}, '6-Spieler-Modus ', el('em', {}, 'Experiment')), el('small', {}, 'Zwei Spieler mehr, Rot und Türkis. Für sie gibt es keine Bankkarte: Sie zahlen mit Schecks und unterschreiben auf dem Bildschirm. Ab fünf Spielern wird die Partie härter, damit sie nicht ewig dauert.')));
+  const draw = () => { drawTempo(); rows.forEach((r) => r.draw()); intro.textContent = `Tippe auf die Farbe deiner Karte. Zwei bis ${six ? 'sechs' : 'vier'} Spieler. Das Alter bestimmt, wie schwer die Minispiele sind. Ohne Alter spielst du wie ein Erwachsener.`; go.disabled = active().length < 2; plan.hidden = !fixed; lies.classList.toggle('dark', fixed); moves.classList.toggle('dark', !fixed); drawPlan(); };
   draw();
   show(el('section', { className: 'screen page' }, el('div', {},
-    el('header', { className: 'top' }, el('h2', {}, 'Wer spielt mit?'), gear), tempo, el('p', {}, 'Tippe auf die Farbe deiner Karte. Zwei bis vier Spieler. Das Alter bestimmt, wie schwer die Minispiele sind. Ohne Alter spielst du wie ein Erwachsener.'), list,
+    el('header', { className: 'top' }, el('h2', {}, 'Wer spielt mit?'), gear), tempo, intro, el('div', { className: 'opts' }, crowd), list,
     el('div', { className: 'row' }, lies, moves), plan,
     el('h2', {}, 'Was ist dabei?'), switches(options),
     el('div', { className: 'row' }, el('label', {}, 'Startgeld in Mio', money0), el('label', {}, 'Geld für „Los“ in Mio', go0)),
@@ -288,7 +300,7 @@ function table() {
 // Verteilt die Felder der Spieler um die Mitte: an ihre Plätze oder, ohne feste Plätze, oben und unten.
 function layout(players, cell, mid) {
   const n = players.length, make = (p) => { const b = cell(p); b.classList.add(face(p.color)); return b; };
-  if (!game.fixed) { const top = n === 4 ? 2 : 1; return el('section', { className: `screen table n${n}` }, players.slice(0, top).map(make), mid, players.slice(top).map(make)); }
+  if (!game.fixed) { const top = n > 4 ? 3 : n === 4 ? 2 : 1; return el('section', { className: `screen table n${n}` }, players.slice(0, top).map(make), mid, players.slice(top).map(make)); }
   const strips = [0, 1, 2, 3].map((side) => players.filter((p) => seatOf(p).side === side).sort((a, b) => seatOf(a).at - seatOf(b).at)), has = strips.map((l) => l.length > 0);
   const strip = (side) => has[side] && el('div', { className: `strip s${side}` }, strips[side].map(make));
   const box = el('section', { className: 'screen table fixed' + (has[1] || has[3] ? ' ends' : ''), style: `grid-template-rows:${has[2] ? '1fr' : '0'} ${has[0] || has[2] ? 'auto' : '1fr'} ${has[0] ? '1fr' : '0'};grid-template-columns:${has[1] ? '1fr' : '0'} ${has[1] || has[3] ? 'auto' : '1fr'} ${has[3] ? '1fr' : '0'}` });
@@ -307,7 +319,7 @@ function drawBoard(cv, walk) {
   c.fillStyle = '#dcefe0'; c.fillRect(0, 0, 12, 12);
   if (!walk) { // eigenes Muster: Farbstrahlen in den vier Kartenfarben und Emil in der Mitte
     c.save(); c.beginPath(); c.rect(1.5, 1.5, 9, 9); c.clip(); c.globalAlpha = 0.16;
-    Object.values(COLORS).forEach((p, i) => { for (let k = 0; k < 2; k++) { const g = ((i + k * 4) * Math.PI) / 4 + 0.2; c.fillStyle = p.bg; c.beginPath(); c.moveTo(6, 6); c.arc(6, 6, 8, g, g + Math.PI / 8); c.fill(); } });
+    CARDS.map((k) => COLORS[k]).forEach((p, i) => { for (let k = 0; k < 2; k++) { const g = ((i + k * 4) * Math.PI) / 4 + 0.2; c.fillStyle = p.bg; c.beginPath(); c.moveTo(6, 6); c.arc(6, 6, 8, g, g + Math.PI / 8); c.fill(); } });
     c.globalAlpha = 0.4; drawEmil(c, 5.8, 8, 0.036); c.restore();
   }
   const plain = { L: '#ffd23e', E: '#fff', T: '#fff', J: '#f4b27a', F: '#fff', X: '#f4b27a' }, sign = { L: 'LOS', E: '?', T: '%', F: 'P', X: '!' };
@@ -332,7 +344,7 @@ function drawBoard(cv, walk) {
   const me = current(game), list = B.alive(game).map((p) => (walk && p === me ? { ...p, pos: (walk.from + walk.at) % 40, me: true } : { ...p, me: p === me }));
   for (const p of [...list.filter((x) => !x.me), ...list.filter((x) => x.me)]) { // wer dran ist, liegt obenauf
     const [x, y, w, h] = fieldRect(p.pos), same = list.filter((k) => k.pos === p.pos), n = same.indexOf(p), off = same.length > 1 ? 0.36 : 0, r = p.me ? 0.52 : 0.4;
-    const px = x + w / 2 + off * (n % 2 ? 1 : -1), py = y + h / 2 + (same.length > 2 ? off * (n > 1 ? 1 : -1) : 0);
+    const full = same.length > 4, px = x + w / 2 + (full ? (n % 3 - 1) * 0.4 : off * (n % 2 ? 1 : -1)), py = y + h / 2 + (full ? off * (n > 2 ? 1 : -1) : same.length > 2 ? off * (n > 1 ? 1 : -1) : 0);
     c.fillStyle = p.me ? '#ffd23e' : '#fff'; c.beginPath(); c.arc(px, py, r + 0.12, 0, 7); c.fill(); c.fillStyle = '#1b1420'; c.beginPath(); c.arc(px, py, r + 0.04, 0, 7); c.fill(); c.fillStyle = COLORS[p.color].bg; c.beginPath(); c.arc(px, py, r - 0.04, 0, 7); c.fill();
   }
 }
@@ -443,7 +455,36 @@ function cardSeat(p) {
   const cost = (v) => busy.filter((b) => Math.abs(b - v * size) < near).length * 10 + Math.abs(v - at);
   return { side: s.side, at: [at, ...Array.from({ length: 13 }, (_, k) => 0.14 + k * 0.06)].sort((a, b) => cost(a) - cost(b))[0] };
 }
+// ---- Schecks: Spieler ohne Bankkarte unterschreiben auf dem Bildschirm ----
+const cheque = (color, pad, title, cost) => el('div', { className: 'cheque', style: `--c:${COLORS[color].bg}` },
+  el('div', { className: 'line' }, el('b', {}, 'ZapBank'), el('span', {}, 'Scheck')),
+  cost > 0 && el('div', { className: 'line sum' }, el('span', {}, 'Zahlen Sie bitte'), el('strong', {}, money(cost))),
+  el('div', { className: 'sign' }, pad.cv), el('small', {}, title));
+// Beim Einrichten: Unterschrift hinterlegen. Liefert die Striche oder null
+function askSignature(name, color) {
+  return new Promise((ok) => {
+    const save = btn('Speichern', () => close(pad.sig), 'dark', { disabled: true }), pad = signPad({ onChange: (s) => { save.disabled = !enough(s); } });
+    const box = el('div', { className: 'popup', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Unterschrift hinterlegen' }, el('div', { className: 'signing' }, el('h2', {}, `${name}, unterschreib hier`), P('Damit bezahlst du später deine Schecks. Sie muss dann nur grob passen, also mach es dir leicht. Kinder können auch einfach etwas malen.'), cheque(color, pad, `Unterschrift von ${name}`), el('div', { className: 'row' }, btn('Noch einmal', () => pad.clear()), btn('Zurück', () => close(null))), save));
+    const close = (v) => { box.remove(); ok(v); }; document.body.append(box);
+  });
+}
+function askCheque({ expect, title, cost }) {
+  return new Promise((ok) => {
+    const p = player(game, expect), young = levelOf(p.age) < 2 ? 1.35 : 1; let tries = 0, busy = false;
+    const say = el('p', { role: 'status' }, 'Unterschreib wie beim Einrichten. Es muss nur grob passen.'), pad = signPad({ turn: seatOf(p)?.side ?? 0, onChange: (s) => { give.disabled = busy || !enough(s); } });
+    const paid = async () => { if (busy) return; busy = true; pad.lock(); box.classList.add('sent'); beep(330, 440); setTimeout(() => beep(520, 660, 780, 1040), 700); await flyAway(paper); ok(true); };
+    const give = btn('Scheck abgeben', () => {
+      if (busy) return; if (!p.sig || matches(p.sig, pad.sig, young * (1 + tries * 0.12))) return paid();
+      tries++; beep(200, 150); say.className = 'wrong'; say.textContent = tries < 2 ? 'Das sieht anders aus. Versuch es noch einmal.' : 'Das passt noch nicht. Schau, so sah deine Unterschrift aus.';
+      pad.clear(); if (tries > 1 && p.sig) pad.show(p.sig); vouch.hidden = tries < 3; paper.classList.remove('no'); void paper.offsetWidth; paper.classList.add('no');
+    }, 'main', { disabled: true });
+    const vouch = btn('Der Tisch bestätigt: Das passt', paid, '', { hidden: true }), paper = cheque(expect, pad, `${p.name}, ${title.replace('Karte auflegen ', '')}`, cost);
+    sheet(expect, el('h2', {}, title.replace('Karte auflegen', 'Scheck ausstellen')), funds(expect, cost), paper, say, el('div', { className: 'pair' }, btn('Noch einmal', () => { if (!busy) pad.clear(); }, 'ghost'), btn('Abbrechen', () => { if (!busy) ok(false); }, 'ghost')), vouch, give);
+    const box = app.querySelector('.sheet');
+  });
+}
 function askCard({ expect, title, cost }) {
+  if (EXTRA.includes(expect)) return askCheque({ expect, title, cost });
   return new Promise((resolve) => {
     let reader; const home = cardSeat(player(game, expect));
     const end = (v) => { reader.stop(); resolve(v); }; // Weiter geht es erst, wenn die Karte weg ist. Sonst drückt sie auf dem nächsten Bild Knöpfe.
@@ -507,7 +548,7 @@ async function askSprint() {
 async function sprint() {
   if (!opt('endspurt') || game.clock === undefined) return; const left = B.limitOf(game) - game.clock, s = game.final || 0;
   if (!s && left > 0 && left < 10 * 60_000 && !game.warned) { game.warned = true; save(); await tell(current(game).color, 'Bald beginnt der Endspurt', P(`Noch etwa ${span(left)}. Danach geht es um immer mehr Geld, bis jemand gewinnt.`)); }
-  if (s <= (game.told || 0)) return; const first = !game.told, ko = s >= B.KO && (game.told || 0) < B.KO, t = B.tempoOf(game), players = B.alive(game), at = players.map(seatOf); game.told = s; save(); if (!first && !ko) return; beep(392, 392, 523, 784);
+  if (s <= (game.told || 0)) return; const first = !game.told, ko = s >= B.koOf(game) && (game.told || 0) < B.koOf(game), t = B.tempoOf(game), players = B.alive(game), at = players.map(seatOf); game.told = s; save(); if (!first && !ko) return; beep(392, 392, 523, 784);
   await around4(players, at.every(Boolean) ? at : seatsFor(players.length), [el('small', {}, first ? 'Die Spielzeit ist um' : 'Endspurt, Stufe ' + s), el('h2', {}, ko ? 'Jetzt fliegt jemand raus!' : 'Endspurt!')], () => (ko ? [P('Wer bei einem Sonderereignis Letzter wird und am wenigsten besitzt, ist raus.')] : [P(`Mieten mal ${String(1 + s / 2).replace('.', ',')}, mehr Sonderereignisse, und die Verlierer zahlen an den Sieger. Für „Los“ gibt es nichts mehr.`), P('Alle paar Minuten wird es härter.')]), 'Alles klar', true);
 }
 function turn() {
@@ -872,7 +913,7 @@ async function special() {
   if (g.voice && !opt('stimme')) { e.id = instead(g, RUNDE).id; e.again = false; save(); return special(); } // inzwischen im Menü ausgeschaltet
   const at = players.map(seatOf), seats = at.every(Boolean) ? at : seatsFor(n), rule = s.text(money(e.n), money(e.n * 2), B.tempoOf(game));
   beep(392, 523, 659, 784);
-  const act = await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how), game.final >= B.KO && P('Wer Letzter wird und am wenigsten besitzt, ist raus!')], 'Bereit', true, { swap: e.again && !e.swapped && 'Anderes Spiel', probe: !tried(g), tested: tried(g) });
+  const act = await around4(players, seats, [el('small', {}, 'Sonderereignis'), el('h2', {}, s.name), preview(g, true), el('b', {}, g.name)], () => [el('strong', {}, rule), P(g.how), game.final >= B.koOf(game) && P('Wer Letzter wird und am wenigsten besitzt, ist raus!')], 'Bereit', true, { swap: e.again && !e.swapped && 'Anderes Spiel', probe: !tried(g), tested: tried(g) });
   if (act === 'tausch') { Object.assign(e, { id: instead(g, partyGames()).id, swapped: true }); save(); return special(); }
   const mic = g.voice ? await openMic().catch(() => null) : null;
   if (g.voice && !mic) { deaf = true; e.id = instead(g, RUNDE).id; save(); toast('Kein Mikrofon, darum ein anderes Spiel'); return special(); }

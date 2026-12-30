@@ -11,9 +11,9 @@ const at = (s, i, r) => [s.x + cos(s.ang[i]) * r, s.y + sin(s.ang[i]) * r];
 const star = (c, x, y, r, f) => poly(c, Array.from({ length: 10 }, (_, i) => { const q = i % 2 ? r * 0.45 : r, a = (i * TAU) / 10 - PI / 2; return [x + cos(a) * q, y + sin(a) * q]; }), f);
 const word = (s, t, x, y, size, f = '#fff', turn = 0) => { const { c } = s; c.save(); c.translate(x, y); c.rotate(turn); c.font = `800 ${size}px Rubik, system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = f; c.fillText(t, 0, 0); c.restore(); };
 // Eine Zahl in der Mitte, für jeden Platz in seiner Richtung
-const forAll = (s, t, r, size, f) => s.pads.forEach((p, i) => { const [x, y] = at(s, i, r); word(s, t, x, y, size, f, (p.side * TAU) / 4); });
+const forAll = (s, t, r, size, f) => s.pads.forEach((p, i) => { if (s.pads.findIndex((q) => q.side === p.side) < i) return; const same = s.pads.filter((q) => q.side === p.side), [x, y] = same.length > 1 ? [s.x + [0, -r, 0, r][p.side], s.y + [r, 0, -r, 0][p.side]] : at(s, i, r); word(s, t, x, y, size, f, (p.side * TAU) / 4); });
 const face = (c, x, y, r, f, dir = 0) => { circle(c, x, y, r, f); for (const q of [-0.5, 0.5]) { circle(c, x + cos(dir + q) * r * 0.55, y + sin(dir + q) * r * 0.55, r * 0.3, '#fff'); circle(c, x + cos(dir + q) * r * 0.65, y + sin(dir + q) * r * 0.65, r * 0.16, '#1b1420'); } };
-const lives = (s, list = [5, 4, 3, 3, 3]) => { s.score.forEach((_, i) => { s.score[i] = list[s.lv[i]]; }); s.hearts = [...s.score]; };
+const lives = (s, list = [5, 4, 3, 3, 3]) => { s.score.forEach((_, i) => { s.score[i] = list[Math.min(s.lv[i], list.length - 1)] - (s.n > 4 ? 1 : 0); }); s.hearts = [...s.score]; };
 
 export const RUNDE2 = [
   { id: 'tau', name: 'Tauziehen', secs: 35, show: (v) => `${max(0, v)} %`, how: 'Tippe so schnell du kannst! Jedes Tippen zieht den goldenen Ring ein Stück zu dir. Wer ihn zuerst bei sich hat, gewinnt.',
@@ -184,14 +184,14 @@ export const RUNDE2 = [
 
   { id: 'tor', name: 'Torwächter', secs: 75, how: 'Dein Schläger fährt von allein hin und her. Tippe, damit er umdreht, und lass keinen Ball in dein Tor!',
     make(s) {
-      const { c } = s, R = s.R * 0.97, half = PI / s.n, WIDE = [0.4, 0.34, 0.3, 0.27, 0.243].map((v) => v * min(1.5, 4 / s.n)), pad = s.ang.map(() => ({ a: 0, d: random() < 0.5 ? 1 : -1, w: 0 })), balls = []; lives(s, [6, 5, 4, 4]); let more = 14000;
+      const { c } = s, R = s.R * 0.97, half = PI / s.n, WIDE = [0.4, 0.34, 0.3, 0.27, 0.243].map((v) => v * min(1.5, 4 / s.n)), pad = s.ang.map(() => ({ a: 0, d: random() < 0.5 ? 1 : -1, w: 0 })), balls = []; lives(s, [6, 5, 4, 4]); const EACH = s.n > 4 ? 7000 : 14000; let more = EACH;
       const serve = (b = {}) => { const a = rnd(0, TAU); return Object.assign(b, { x: s.x, y: s.y, a, v: 24 + s.t / 6000, wait: s.t + 900 }); }; balls.push(serve());
       const owner = (a) => { let best = 0; s.ang.forEach((g, i) => { if (abs(near(a - g)) < abs(near(a - s.ang[best]))) best = i; }); return best; };
       return {
         down(i) { pad[i].d *= -1; s.tone(360); },
         bot(i) { const k = pad[i]; if (s.t < k.w) return false; let goal = 0, soon = 1e9; for (const b of balls) { const dx = b.x - s.x, dy = b.y - s.y, vx = cos(b.a), vy = sin(b.a), m = dx * vx + dy * vy, t = -m + sqrt(max(0, m * m - (dx * dx + dy * dy) + (R - 2) ** 2)), a = atan2(dy + vy * t, dx + vx * t); if (owner(a) === i && t < soon) { soon = t; goal = near(a - s.ang[i]); } } const turn = soon < 1e9 && (goal - k.a) * k.d < -[0.3, 0.2, 0.12, 0.08, 0.053][s.lv[i]]; if (turn) k.w = s.t + [520, 330, 210, 150, 107][s.lv[i]] * rnd(0.6, 1.5); return turn; },
         step(dt) {
-          const q = dt / 1000, gone = []; pad.forEach((k, i) => { const m = half - WIDE[s.lv[i]] * 0.8; k.a += k.d * [1.1, 1.3, 1.5, 1.6, 1.7][s.lv[i]] * q; if (abs(k.a) > m) { k.a = sign(k.a) * m; k.d = -sign(k.a); } }); if (s.t > more && balls.length < 2) { balls.push(serve()); s.tone(500); }
+          const q = dt / 1000, gone = []; pad.forEach((k, i) => { const m = half - WIDE[s.lv[i]] * 0.8; k.a += k.d * [1.1, 1.3, 1.5, 1.6, 1.7][s.lv[i]] * q; if (abs(k.a) > m) { k.a = sign(k.a) * m; k.d = -sign(k.a); } }); if (s.t > more && balls.length < (s.n > 4 ? 3 : 2)) { more = s.t + EACH; balls.push(serve()); s.tone(500); }
           for (const b of balls) { if (s.t < b.wait) continue; b.x += cos(b.a) * b.v * q; b.y += sin(b.a) * b.v * q; const dx = b.x - s.x, dy = b.y - s.y; if (hypot(dx, dy) < R - 2.4) continue; const g = atan2(dy, dx), i = owner(g), off = near(g - s.ang[i]) - pad[i].a, wall = !s.alive[i]; if (cos(b.a - g) <= 0) continue;
             if (wall || abs(off) < WIDE[s.lv[i]] + 0.06) { b.a = g + PI - near(b.a - g) * 0.6 + (wall ? rnd(-0.3, 0.3) : (off / WIDE[s.lv[i]]) * 0.55); b.v = min(58, b.v * 1.05); b.x = s.x + cos(g) * (R - 2.6); b.y = s.y + sin(g) * (R - 2.6); s.tone(wall ? 260 : 540); if (!wall) s.burst(b.x, b.y, s.neon[i], 8, 25); }
             else { s.score[i]--; s.note(i, 'Tor!'); s.tone(130); s.burst(b.x, b.y, s.neon[i], 30, 50); if (!s.score[i] && !gone.includes(i)) gone.push(i); serve(b); } } if (gone.length) s.out(...gone);
@@ -206,7 +206,7 @@ export const RUNDE2 = [
 
   { id: 'stuhl', name: 'Reise nach Jerusalem', secs: 110, how: 'Alle laufen im Kreis um die Stühle. Stoppt die Musik, tippe schnell! Es fehlt immer ein Stuhl. Tippst du zu früh, stolperst du.',
     make(s) {
-      const { c } = s, LEAD = [450, 280, 110, 0, 0], SONG = [392, 440, 494, 523, 494, 440, 392, 330, 349, 392, 440, 392, 349, 330, 294, 330]; let mode = 'musik', until = rnd(3000, 6500), from = 0, beat = 0, note = 0, a = 0, order = [], shut = 0, trip = Array(s.n).fill(0), plan = [], loser = -1; const n0 = [0, 0, 3, 2, 1][s.n]; s.score.fill(n0); s.hearts = n0;
+      const { c } = s, LEAD = [450, 280, 110, 0, 0], SONG = [392, 440, 494, 523, 494, 440, 392, 330, 349, 392, 440, 392, 349, 330, 294, 330]; let mode = 'musik', until = rnd(3000, 6500), from = 0, beat = 0, note = 0, a = 0, order = [], shut = 0, trip = Array(s.n).fill(0), plan = [], loser = -1; const n0 = [0, 0, 3, 2, 1, 1, 1][s.n]; s.score.fill(n0); s.hearts = n0;
       const chairs = () => s.living().length - 1, seatAt = (k, m) => [s.x + cos((k * TAU) / max(1, m) + 0.4) * (m > 1 ? 7 : 0), s.y + sin((k * TAU) / max(1, m) + 0.4) * (m > 1 ? 7 : 0)], pos = (i) => { const l = s.living(), k = l.indexOf(i); return a + (k * TAU) / l.length; };
       const judge = () => { const l = s.living(), sat = order.sort((p, q) => p.t - q.t).slice(0, chairs()).map((o) => o.i); order = sat; loser = pick(l.filter((i) => !sat.includes(i))); mode = 'ende'; until = s.t + 1700; s.score[loser]--; s.note(loser, 'Kein Stuhl!'); s.tone(140); };
       return {

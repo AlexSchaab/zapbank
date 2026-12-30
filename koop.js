@@ -74,7 +74,7 @@ export function koopView(me) {
       if (me.t < 0 || me.end) { c.fillStyle = 'rgba(20,14,34,.5)'; c.fillRect(v.l, v.t, v.w, v.h); if (me.end) text(c, me.end.s, FW / 2, FH / 2, 8, '#fff', FW - 4); else { text(c, String(Math.ceil(-me.t / 1000)), FW / 2, FH * 0.42, 24, '#fff'); if (me.probe) text(c, 'Proberunde', FW / 2, FH * 0.72, 6, '#ffd23e'); } } c.restore();
       const u = min(me.W, me.H) / 100;
       for (const a of pads) {
-        const { b } = a, f = COL[a.p.color], ink = a.p.color === 'orange' ? INK : '#fff', name = `${a.p.name}: ${game.roles[a.role].name}`; ctrl[a.role].draw(c, b, f, me.t, a.rot, s.power);
+        const { b } = a, f = COL[a.p.color], ink = ['orange', 'tuerkis'].includes(a.p.color) ? INK : '#fff', name = `${a.p.name}: ${game.roles[a.role].name}`; ctrl[a.role].draw(c, b, f, me.t, a.rot, s.power);
         c.save(); c.translate(b.x + b.w / 2, b.y + b.h / 2); c.rotate((a.rot * TAU) / 4); const h = a.rot % 2 ? b.w : b.h, len = a.rot % 2 ? b.h : b.w; c.font = `800 ${3.2 * u}px Rubik, sans-serif`; const w = min(len, c.measureText(name).width + 5 * u); box(c, -w / 2, -h / 2 - 4.4 * u, w, 5 * u, 2.5 * u, INK); box(c, -w / 2 + 0.4 * u, -h / 2 - 4 * u, w - 0.8 * u, 4.2 * u, 2.1 * u, f); text(c, name, 0, -h / 2 - 1.8 * u, 3.2 * u, ink, w - 3 * u); c.restore();
       }
     },

@@ -8,6 +8,7 @@ Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit H
 - `bank.js`: Regeln und Spielstand: Würfeln, Felder, Miete, Häuser, Hypotheken, Handel, Rückgängig
 - `play.js`: Ablauf der Minispiele, geteilter Bildschirm und Stufen nach Alter
 - `runde.js`: zehn Spiele für zwei bis vier Leute gleichzeitig, je ein Knopf pro Person
+- `scheck.js`: Schecks für Spieler 5 und 6 im 6-Spieler-Modus: Unterschrift aufnehmen, grob vergleichen, Flug
 - `olympia.js`: sechs Disziplinen allein gegen drei Computer
 - `physik.js`, `physikspiele.js`: kleine Physik und zehn Spiele zum Malen, jedes Level wird vorher vom Programm gelöst
 - `modern2.js`, `modern3.js`: fünfzehn weitere moderne Spiele
@@ -16,7 +17,7 @@ Fanprojekt mit eigenem Code, eigener Grafik und eigenen Minispielen. Nicht mit H
 - `ausbruch.js`: Ausbruch aus dem Gefängnis mit zufälligem Grundriss und fünf Varianten
 - `laute.js`: Geräusche wie das Niesen beim Ausbruch
 - `stimme.js`, `stimmspiele.js`: Mikrofon, Lautstärke und die Wörter „links“ und „rechts“, alles auf dem Gerät, und die Spiele damit
-- `runde.js`, `runde2.js`: 20 Spiele für zwei bis vier Personen gleichzeitig und zwei Stimmspiele reihum (`playAll`)
+- `runde.js`, `runde2.js`: 20 Spiele für zwei bis sechs Personen gleichzeitig und zwei Stimmspiele reihum (`playAll`)
 - `koop.js`: fünf Koop-Spiele, zwei Personen mit verschiedenen Aufgaben und einem Ziel (`koopView`), allein übernimmt Emil die andere Aufgabe
 - `neigung.js`, `neigungsspiele.js`: Neigungssensor mit Nullstellung und fünf Spiele für eine Person
 - Tempo: `TEMPO` in `bank.js` legt fest, wie schnell eine Partie vorbei ist (Ereignisse, Rechnungen, Steuern, Mieten)

@@ -4,7 +4,11 @@ export const COLORS = {
   lila: { name: 'Lila', bg: '#8e2c86', ink: '#ffffff' },
   gruen: { name: 'Grün', bg: '#1f7a3a', ink: '#ffffff' },
   orange: { name: 'Orange', bg: '#f08a24', ink: '#1b1420' },
+  rot: { name: 'Rot', bg: '#c81e35', ink: '#ffffff' },
+  tuerkis: { name: 'Türkis', bg: '#27c4cc', ink: '#1b1420' },
 };
+// Nur zu den ersten vier Farben gibt es Bankkarten. Rot und Türkis gehören zum 6-Spieler-Modus und zahlen mit Schecks.
+export const CARDS = Object.keys(COLORS).slice(0, 4), EXTRA = Object.keys(COLORS).slice(4), CROWD = 5;
 export const BANK = 'bank';
 export const JAIL = 10, MAX_TRIES = 3, HOUSES = 32, HOTELS = 12;
 
@@ -51,7 +55,7 @@ export function parseAmount(text, unit) {
 export function newGame(players, { start = 15000, go = 2000, fixed = false, angle = 0, first = 0, options = {}, tempo = 0 } = {}) {
   return {
     v: 2, tempo, go, fixed, angle, options, visited: false, bet: null, turn: first, phase: 'roll', dice: null, doubles: 0, again: false, passed: false, from: 0, event: null,
-    players: players.map((p) => ({ color: p.color, name: p.name, age: p.age || 30, seat: p.seat, balance: start, pos: 0, jail: false, tries: 0, out: false })),
+    players: players.map((p) => ({ color: p.color, name: p.name, age: p.age || 30, seat: p.seat, ...(p.sig && { sig: p.sig }), balance: start, pos: 0, jail: false, tries: 0, out: false })),
     props: {}, log: [], undo: [],
   };
 }
@@ -62,16 +66,19 @@ export function newGame(players, { start = 15000, go = 2000, fixed = false, angl
 // krach: Verlust in Prozent, sonst und für den Letzten. fever: Runden. land: Felder für Sieger, Mitte, Letzten. up: Mieten steigen ab Runde, alle so viele Runden, höchstens auf.
 // Stufe 0 ist das Spiel, wie es immer war. Partien ohne Angabe laufen damit weiter.
 export const TEMPO = [
-  { name: 'Normal', text: 'So wie bisher.', mins: { 2: 160, 3: 170, 4: 195 }, luck: 0.5, party: [0.2, 0.3], gap: 1.5, hard: 1, tax: 1, bill: 1, bonus: 1, kinds: [0.5, 0.82], krach: [10, 20], fever: 2, land: [2, 1, 0] },
-  { name: 'Flott', text: 'Mehr Sonderereignisse, höhere Rechnungen und Steuern. Ab Runde 6 steigen die Mieten.', mins: { 2: 110, 3: 105, 4: 120 }, luck: 0.35, party: [0.3, 0.4], gap: 1, hard: 1.6, tax: 1.5, bill: 2, bonus: 0.8, kinds: [0.45, 0.68], duel: true, krach: [15, 30], fever: 3, land: [3, 2, 1], up: [6, 3, 3] },
-  { name: 'Blitz', text: 'Harte Ereignisse, doppelte Steuern. Die Mieten steigen ab Runde 3.', mins: { 2: 75, 3: 90, 4: 100 }, luck: 0.25, party: [0.4, 0.5], gap: 1, hard: 2.5, tax: 2, bill: 3, bonus: 0.6, kinds: [0.4, 0.55], duel: true, krach: [25, 45], fever: 3, land: [4, 2, 1], up: [3, 2, 5] },
-  { name: 'Turbo', text: 'Gnadenlos: ständig Sonderereignisse, dreifache Steuern. Die Mieten steigen ab Runde 2 jede Runde.', mins: { 2: 55, 3: 75, 4: 90 }, luck: 0.2, party: [0.5, 0.6], gap: 0.7, hard: 4, tax: 3, bill: 5, bonus: 0.5, kinds: [0.35, 0.45], duel: true, krach: [35, 60], fever: 3, land: [4, 3, 2], up: [2, 1, 8] },
+  { name: 'Normal', text: 'So wie bisher.', mins: { 2: 160, 3: 170, 4: 195, 5: 150, 6: 150 }, luck: 0.5, party: [0.2, 0.3], gap: 1.5, hard: 1, tax: 1, bill: 1, bonus: 1, kinds: [0.5, 0.82], krach: [10, 20], fever: 2, land: [2, 1, 0] },
+  { name: 'Flott', text: 'Mehr Sonderereignisse, höhere Rechnungen und Steuern. Ab Runde 6 steigen die Mieten.', mins: { 2: 110, 3: 105, 4: 120, 5: 105, 6: 105 }, luck: 0.35, party: [0.3, 0.4], gap: 1, hard: 1.6, tax: 1.5, bill: 2, bonus: 0.8, kinds: [0.45, 0.68], duel: true, krach: [15, 30], fever: 3, land: [3, 2, 1], up: [6, 3, 3] },
+  { name: 'Blitz', text: 'Harte Ereignisse, doppelte Steuern. Die Mieten steigen ab Runde 3.', mins: { 2: 75, 3: 90, 4: 100, 5: 85, 6: 85 }, luck: 0.25, party: [0.4, 0.5], gap: 1, hard: 2.5, tax: 2, bill: 3, bonus: 0.6, kinds: [0.4, 0.55], duel: true, krach: [25, 45], fever: 3, land: [4, 2, 1], up: [3, 2, 5] },
+  { name: 'Turbo', text: 'Gnadenlos: ständig Sonderereignisse, dreifache Steuern. Die Mieten steigen ab Runde 2 jede Runde.', mins: { 2: 55, 3: 75, 4: 90, 5: 75, 6: 75 }, luck: 0.2, party: [0.5, 0.6], gap: 0.7, hard: 4, tax: 3, bill: 5, bonus: 0.5, kinds: [0.35, 0.45], duel: true, krach: [35, 60], fever: 3, land: [4, 3, 2], up: [2, 1, 8] },
 ];
+// Dasselbe zu fünft und zu sechst: mehr und härtere Sonderereignisse, und die Mieten steigen in jedem Tempo, bei Normal ab Runde 7
+const BUSY = TEMPO.map((t) => ({ ...t, party: t.party.map((x) => Math.min(0.7, x * 1.4)), gap: t.gap * 0.7, hard: t.hard * 1.4, krach: t.krach.map((k) => k + 5), up: t.up ? [Math.max(2, t.up[0] - 1), Math.max(1, t.up[1] - 1), t.up[2] + 1] : [7, 3, 3] }));
 // Endspurt: Ist die geschätzte Spielzeit um, steigt g.final alle paar Minuten um eins. Es geht um immer mehr, und die Verlierer zahlen an den Sieger.
+export const isCrowd = (g) => g.players.length >= CROWD; // 6-Spieler-Modus: Zu fünft und zu sechst würde eine Partie sonst viel länger dauern
 export const STEP = 6, TOP = 6, limitOf = (g) => (TEMPO[g.tempo] || TEMPO[0]).mins[Math.max(2, g.players.length)] * 60000;
-export const stageOf = (g) => ((g.clock || 0) < limitOf(g) ? 0 : Math.min(TOP, 1 + Math.floor((g.clock - limitOf(g)) / (STEP * 60000))));
+export const stageOf = (g) => ((g.clock || 0) < limitOf(g) ? 0 : Math.min(TOP, 1 + Math.floor((g.clock - limitOf(g)) / (STEP * (isCrowd(g) ? 0.6 : 1) * 60000))));
 export function tempoOf(g) {
-  const t = TEMPO[g.tempo] || TEMPO[0], s = g.final; if (!s) return t;
+  const t = isCrowd(g) ? BUSY[g.tempo] || BUSY[0] : TEMPO[g.tempo] || TEMPO[0], s = g.final; if (!s) return t;
   return { ...t, final: s, party: [0.7, 0.7], gap: 0.5, hard: t.hard * (1 + s * 0.5), tax: t.tax * (1 + s * 0.5), bill: t.bill * (1 + s), kinds: [0.7, 0.8], duel: true, krach: t.krach.map((k, i) => Math.min(90, k + s * (i ? 15 : 10))) };
 }
 export const scaled = (n, k) => (k === 1 ? n : Math.max(100, Math.round((n * k) / 100) * 100));
@@ -88,7 +95,7 @@ export const propsOf = (g, color) => Object.keys(g.props).map(Number).filter((i)
 // Gibt zurück, was am Spielstand nicht stimmt, sonst ''.
 export function check(g) {
   const int = Number.isInteger, bad = (p) => !COLORS[p.color] || typeof p.name !== 'string' || !int(p.balance) || p.balance < 0 || !FIELDS[p.pos];
-  if (g?.v !== 2 || !Array.isArray(g.players) || g.players.length < 2 || g.players.length > 4) return 'Mitspieler';
+  if (g?.v !== 2 || !Array.isArray(g.players) || g.players.length < 2 || g.players.length > 6) return 'Mitspieler';
   if (new Set(g.players.map((p) => p.color)).size !== g.players.length || g.players.some(bad)) return 'Konten';
   if (!g.players[g.turn] || !['roll', 'land', 'bail', 'end'].includes(g.phase) || !Array.isArray(g.log) || !Array.isArray(g.undo)) return 'Spielzug';
   if (Object.entries(g.props).some(([i, p]) => !FIELDS[i]?.own || !player(g, p.owner) || !int(p.houses ?? 0))) return 'Besitz';
@@ -412,8 +419,8 @@ export function settleParty(g, places, card) {
 }
 
 // Im Endspurt ist raus, wer weder Geld noch Karten hat. Ab Stufe KO auch, wer Letzter wird und am wenigsten besitzt. worth: Besitz je Farbe
-export const KO = 3;
+export const KO = 3, koOf = (g) => (isCrowd(g) ? 2 : KO);
 export function outOf(g, places, worth) {
   if (!g.final) return []; const all = alive(g), low = Math.max(...all.map((p) => places[p.color])), least = Math.min(...all.map((p) => worth[p.color]));
-  return all.filter((p) => places[p.color] > 1 && ((p.balance <= 0 && !propsOf(g, p.color).length) || (g.final >= KO && places[p.color] === low && worth[p.color] === least)));
+  return all.filter((p) => places[p.color] > 1 && ((p.balance <= 0 && !propsOf(g, p.color).length) || (g.final >= koOf(g) && places[p.color] === low && worth[p.color] === least)));
 }
