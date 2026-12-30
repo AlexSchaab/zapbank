@@ -315,3 +315,4 @@ button.ultra{border:0;border-radius:14px;min-height:46px;font-size:16px}button.u
 .cheque.off{z-index:2;pointer-events:none;animation:abflug 2.1s .6s linear forwards}
 @keyframes abflug{0%{transform:none}14%{transform:translateY(24px) scale(.9) rotate(-3deg)}34%{transform:translate(-20px,-6vmin) scale(.78) rotate(5deg)}54%{transform:translate(26px,-11vmin) scale(.7) rotate(-6deg)}72%{transform:translate(-14px,-24vmin) scale(.6) rotate(5deg)}100%{transform:translate(16vmin,-130vmin) scale(.4) rotate(12deg)}}
 .sheet p.good{font-weight:800;color:#ffd23e}.model{justify-self:center;width:min(60%,240px);aspect-ratio:3/1;background:#fff;border-radius:10px}.model[hidden],.pair>[hidden]{display:none}
+.sheet.probe button.main{min-height:58px}.sheet.probe>div{gap:11px}

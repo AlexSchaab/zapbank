@@ -11,7 +11,7 @@ import { opening } from './auftakt.js';
 import { LIMIT, distance, drawSig, enough, flyAway, matches, signPad, valid } from './scheck.js';
 import { hasTilt, openTilt } from './neigung.js';
 
-const VERSION = 45; // immer zusammen mit CACHE in sw.js erhöhen
+const VERSION = 46; // immer zusammen mit CACHE in sw.js erhöhen
 const { COLORS, CARDS, EXTRA, BANK, FIELDS, GROUPS, MAX_TRIES, money, parseAmount, player, current } = B;
 const BAIL = 500, PRIZE = 1000, UNIT = 100, ADULT = 30;
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
@@ -544,10 +544,10 @@ function signTest() {
   const fly = btn('Scheck fliegen lassen', async () => { if (busy) return; busy = true; pad.lock(); app.firstChild.classList.add('sent'); beep(330, 440, 520, 660); await flyAway(paper); if (paper.isConnected) signTest(); }, '');
   const anew = btn('Andere Unterschrift', () => { if (!busy) signTest(); }, 'ghost');
   const draw = (text, cls = '') => {
-    title.textContent = stored ? 'Unterschreib noch einmal' : 'Unterschrift testen'; go.textContent = stored ? 'Vergleichen' : 'Als Vorlage speichern'; say.textContent = text; say.className = cls; model.hidden = anew.hidden = fly.hidden = !stored; score.textContent = all ? `${good} von ${all} haben gepasst. Unten: blau die Vorlage, pink dein letzter Versuch.` : ''; score.hidden = !all;
+    title.textContent = stored ? 'Unterschreib noch einmal' : 'Unterschrift testen'; go.textContent = stored ? 'Vergleichen' : 'Als Vorlage speichern'; say.textContent = text; say.className = cls; model.hidden = anew.hidden = fly.hidden = !stored; score.textContent = all ? `${good} von ${all} passen. Blau: Vorlage, pink: dein Versuch` : ''; score.hidden = !all;
     if (stored) { model.width = 360; model.height = 120; const c = model.getContext('2d'); drawSig(c, stored, 360, '#1b2a6b', 5); if (last) drawSig(c, last, 360, '#e0559b', 4); } // Blau die Vorlage, pink der letzte Versuch
   };
-  show(el('section', { className: 'screen sheet', style: paint('rot') }, el('div', {}, title, paper, say, score, go, el('div', { className: 'pair' }, btn('Noch einmal', () => { if (!busy) pad.clear(); }, 'ghost'), btn('Zurück', () => { if (!busy) cardTest(); }, 'ghost')), el('div', { className: 'pair' }, anew, fly), model)));
+  show(el('section', { className: 'screen sheet probe', style: paint('rot') }, el('div', {}, title, paper, say, score, go, el('div', { className: 'pair' }, btn('Noch einmal', () => { if (!busy) pad.clear(); }, 'ghost'), btn('Zurück', () => { if (!busy) cardTest(); }, 'ghost')), el('div', { className: 'pair' }, anew, fly), model)));
   draw('So unterschreiben Rot und Türkis im 6-Spieler-Modus. Schreib zuerst deine Vorlage.');
 }
 
